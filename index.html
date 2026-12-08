@@ -718,7 +718,8 @@
         let latestDeployedHtmlContent = null;
         let realtimePollTimer = null;
         let isSyncingNow = false;
-        const EMBEDDED_GH_CONFIG = null; // Se auto-completa automáticamente al desplegar en GitHub
+        const EMBEDDED_GH_CONFIG = null; // Metadatos públicos del repositorio (sin token para evitar revocación)
+        const EMBEDDED_INITIAL_SNAPSHOT = null; // Respaldo sincronizado de usuarios y registros
 
         // Catálogo base inicial de licenciaturas
         const DEFAULT_CAREERS = [
@@ -768,30 +769,66 @@
             }
         ];
 
-        // Cargar configuración de GitHub desde URL compartida (?gh=...), versión desplegada o almacenamiento local
+        // Cargar configuración de GitHub desde URL compartida (?gh=...), versión desplegada, GitHub Pages o almacenamiento local
         function loadSavedGithubConfigLocal() {
             try {
                 const urlParams = new URLSearchParams(window.location.search);
                 const ghParam = urlParams.get('gh');
                 if (ghParam) {
                     const decoded = JSON.parse(decodeURIComponent(escape(atob(ghParam))));
-                    if (decoded && decoded.owner && decoded.repo && decoded.token) {
+                    if (decoded && decoded.owner && decoded.repo) {
                         githubConfig = decoded;
                         localStorage.setItem('gh_config_' + appId, JSON.stringify(decoded));
                         return;
                     }
                 }
-                if (EMBEDDED_GH_CONFIG && EMBEDDED_GH_CONFIG.owner && EMBEDDED_GH_CONFIG.repo && EMBEDDED_GH_CONFIG.token) {
+                const saved = localStorage.getItem('gh_config_' + appId);
+                if (saved) {
+                    const parsedSaved = JSON.parse(saved);
+                    if (parsedSaved && parsedSaved.owner && parsedSaved.repo) {
+                        githubConfig = parsedSaved;
+                        return;
+                    }
+                }
+                if (EMBEDDED_GH_CONFIG && EMBEDDED_GH_CONFIG.owner && EMBEDDED_GH_CONFIG.repo) {
                     githubConfig = { ...EMBEDDED_GH_CONFIG };
                     localStorage.setItem('gh_config_' + appId, JSON.stringify(githubConfig));
                     return;
                 }
-                const saved = localStorage.getItem('gh_config_' + appId);
-                if (saved) {
-                    githubConfig = JSON.parse(saved);
+                // Autodetección automática si se abre desde *.github.io/repositorio
+                const hostMatch = window.location.hostname.match(/^([^\.]+)\.github\.io$/i);
+                if (hostMatch) {
+                    const detectedOwner = hostMatch[1];
+                    const pathParts = window.location.pathname.split('/').filter(Boolean);
+                    const detectedRepo = pathParts[0] || `${detectedOwner}.github.io`;
+                    githubConfig = {
+                        owner: detectedOwner,
+                        repo: detectedRepo,
+                        path: 'data/situaciones_atipicas.json',
+                        token: ''
+                    };
+                    localStorage.setItem('gh_config_' + appId, JSON.stringify(githubConfig));
                 }
             } catch (e) {
                 console.warn("No se pudo leer configuración previa de GitHub:", e);
+            }
+        }
+
+        // Aplica respaldo incrustado en caso de que el dispositivo aún no tenga conexión externa
+        function applyEmbeddedSnapshotIfNeeded() {
+            try {
+                if (!EMBEDDED_INITIAL_SNAPSHOT) return;
+                if (Array.isArray(EMBEDDED_INITIAL_SNAPSHOT.usuariosOperativos) && systemUsersData.length === 0) {
+                    systemUsersData = EMBEDDED_INITIAL_SNAPSHOT.usuariosOperativos.filter(u => u.password);
+                }
+                if (Array.isArray(EMBEDDED_INITIAL_SNAPSHOT.situaciones) && EMBEDDED_INITIAL_SNAPSHOT.situaciones.length > 0) {
+                    situacionesData = EMBEDDED_INITIAL_SNAPSHOT.situaciones;
+                }
+                if (Array.isArray(EMBEDDED_INITIAL_SNAPSHOT.licenciaturas) && EMBEDDED_INITIAL_SNAPSHOT.licenciaturas.length > 0) {
+                    systemCareersData = EMBEDDED_INITIAL_SNAPSHOT.licenciaturas.map((name, idx) => ({ id: 'car-emb-' + idx, name }));
+                }
+            } catch (e) {
+                console.warn("No se pudo aplicar snapshot inicial:", e);
             }
         }
 
@@ -827,7 +864,7 @@
 
         window.forceLoginGlobalSync = async function() {
             updateLoginGlobalSyncStatus(true);
-            if (githubConfig && githubConfig.owner && githubConfig.repo && githubConfig.token) {
+            if (githubConfig && githubConfig.owner && githubConfig.repo) {
                 const ok = await pullFromGithubNow(true);
                 await checkLatestDeployedVersion(true);
                 updateLoginGlobalSyncStatus(false);
@@ -842,18 +879,15 @@
 
         // Verifica si existe una versión más reciente desplegada de la página (index.html) en GitHub
         async function checkLatestDeployedVersion(autoApplyOnLogin = false) {
-            if (!githubConfig || !githubConfig.owner || !githubConfig.repo || !githubConfig.token) return false;
+            if (!githubConfig || !githubConfig.owner || !githubConfig.repo) return false;
 
             const { owner, repo, token } = githubConfig;
             const indexApiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/index.html?t=${Date.now()}`;
+            const reqHeaders = { 'Accept': 'application/vnd.github+json' };
+            if (token) reqHeaders['Authorization'] = `Bearer ${token}`;
 
             try {
-                const resp = await fetch(indexApiUrl, {
-                    headers: {
-                        'Authorization': `Bearer ${token}`,
-                        'Accept': 'application/vnd.github+json'
-                    }
-                });
+                const resp = await fetch(indexApiUrl, { headers: reqHeaders });
                 if (!resp.ok) return false;
 
                 const fileData = await resp.json();
@@ -907,25 +941,39 @@
         function startRealtimeGlobalSync() {
             if (realtimePollTimer) clearInterval(realtimePollTimer);
             realtimePollTimer = setInterval(async () => {
-                if (!githubConfig || !githubConfig.owner || !githubConfig.repo || !githubConfig.token || isSyncingNow) return;
+                if (!githubConfig || !githubConfig.owner || !githubConfig.repo || isSyncingNow) return;
                 const { owner, repo, path, token } = githubConfig;
-                const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${path.replace(/^\/+/, '')}?t=${Date.now()}`;
+                const cleanPath = (path || 'data/situaciones_atipicas.json').replace(/^\/+/, '');
                 try {
-                    const resp = await fetch(apiUrl, {
-                        headers: {
-                            'Authorization': `Bearer ${token}`,
-                            'Accept': 'application/vnd.github+json'
+                    if (token) {
+                        const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${cleanPath}?t=${Date.now()}`;
+                        const resp = await fetch(apiUrl, {
+                            headers: {
+                                'Authorization': `Bearer ${token}`,
+                                'Accept': 'application/vnd.github+json'
+                            }
+                        });
+                        if (resp.ok) {
+                            const fileData = await resp.json();
+                            if (fileData.sha && fileData.sha !== lastGithubSha) {
+                                lastGithubSha = fileData.sha;
+                                await pullFromGithubNow(true);
+                                updateLoginGlobalSyncStatus(false);
+                                const syncText = document.getElementById('live-sync-text');
+                                if (syncText) {
+                                    syncText.textContent = `Actualizado ${new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+                                }
+                            }
                         }
-                    });
-                    if (!resp.ok) return;
-                    const fileData = await resp.json();
-                    if (fileData.sha && fileData.sha !== lastGithubSha) {
-                        lastGithubSha = fileData.sha;
-                        await pullFromGithubNow(true);
-                        updateLoginGlobalSyncStatus(false);
-                        const syncText = document.getElementById('live-sync-text');
-                        if (syncText) {
-                            syncText.textContent = `Actualizado ${new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+                    } else {
+                        // En dispositivos sin token, sincronizar directamente vía raw/API pública
+                        const updated = await pullFromGithubNow(true);
+                        if (updated) {
+                            updateLoginGlobalSyncStatus(false);
+                            const syncText = document.getElementById('live-sync-text');
+                            if (syncText) {
+                                syncText.textContent = `Sincronizado ${new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+                            }
                         }
                     }
                     await checkLatestDeployedVersion(false);
@@ -940,6 +988,7 @@
             const statusDot = document.getElementById('db-status-dot');
             const statusText = document.getElementById('db-status-text');
             loadSavedGithubConfigLocal();
+            applyEmbeddedSnapshotIfNeeded();
             updateLoginGlobalSyncStatus(true);
 
             try {
@@ -962,7 +1011,7 @@
                             statusDot.className = "w-2 h-2 rounded-full bg-emerald-500";
                             statusText.textContent = "Base de datos sincronizada";
                             setupRealtimeListeners();
-                            if (githubConfig && githubConfig.owner && githubConfig.repo && githubConfig.token) {
+                            if (githubConfig && githubConfig.owner && githubConfig.repo) {
                                 await pullFromGithubNow(true);
                                 await checkLatestDeployedVersion(false);
                             }
@@ -976,12 +1025,16 @@
             } catch (error) {
                 console.warn("Ejecutando en modo sincronización independiente:", error.message);
                 isFirebaseReady = false;
-                situacionesData = [...SAMPLE_RECORDS].map((r, idx) => ({ id: 'local-' + idx, ...r }));
-                systemCareersData = DEFAULT_CAREERS.map((name, idx) => ({ id: 'car-' + idx, name }));
+                if (situacionesData.length === 0) {
+                    situacionesData = [...SAMPLE_RECORDS].map((r, idx) => ({ id: 'local-' + idx, ...r }));
+                }
+                if (systemCareersData.length === 0) {
+                    systemCareersData = DEFAULT_CAREERS.map((name, idx) => ({ id: 'car-' + idx, name }));
+                }
                 statusDot.className = "w-2 h-2 rounded-full bg-indigo-500";
                 statusText.textContent = "Sistema listo (Modo Sesión)";
 
-                if (githubConfig && githubConfig.owner && githubConfig.repo && githubConfig.token) {
+                if (githubConfig && githubConfig.owner && githubConfig.repo) {
                     await pullFromGithubNow(true);
                     await checkLatestDeployedVersion(false);
                     statusDot.className = "w-2 h-2 rounded-full bg-emerald-500";
@@ -1065,7 +1118,7 @@
                     localStorage.setItem('gh_config_' + appId, JSON.stringify(remoteCfg));
                     updateGithubConfigUI();
                     updateLoginGlobalSyncStatus(false);
-                    if (needsInitialPull && remoteCfg.owner && remoteCfg.repo && remoteCfg.token) {
+                    if (needsInitialPull && remoteCfg.owner && remoteCfg.repo) {
                         await pullFromGithubNow(true);
                         await checkLatestDeployedVersion(false);
                     }
@@ -1106,8 +1159,8 @@
             if (!code) return;
 
             try {
-                // Sincronizar usuarios y datos globales antes de validar el código
-                if (githubConfig && githubConfig.owner && githubConfig.repo && githubConfig.token) {
+                // Sincronizar usuarios y datos globales antes de validar el código en cualquier dispositivo
+                if (githubConfig && githubConfig.owner && githubConfig.repo) {
                     await pullFromGithubNow(true);
                     updateLoginGlobalSyncStatus(false);
                 }
@@ -2012,15 +2065,30 @@
 
             try {
                 let currentHtml = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
-                const embeddedPayload = JSON.stringify({
+                // Incrustar solo metadatos públicos (sin token) para evitar que GitHub revoque el token en otros dispositivos
+                const publicMetadataPayload = JSON.stringify({
                     owner: githubConfig.owner,
                     repo: githubConfig.repo,
-                    path: githubConfig.path || 'data/situaciones_atipicas.json',
-                    token: githubConfig.token
+                    path: githubConfig.path || 'data/situaciones_atipicas.json'
+                });
+                const snapshotPayload = JSON.stringify({
+                    situaciones: situacionesData,
+                    licenciaturas: systemCareersData.map(c => c.name),
+                    usuariosOperativos: systemUsersData.map(({ id, fullname, username, password, role }) => ({
+                        id,
+                        fullname,
+                        username,
+                        password,
+                        role
+                    }))
                 });
                 currentHtml = currentHtml.replace(
-                    /const EMBEDDED_GH_CONFIG = [\s\S]*?; \/\/ Se auto-completa automáticamente al desplegar en GitHub/,
-                    `const EMBEDDED_GH_CONFIG = ${embeddedPayload}; // Se auto-completa automáticamente al desplegar en GitHub`
+                    /const EMBEDDED_GH_CONFIG = [\s\S]*?; \/\/ Metadatos públicos del repositorio \(sin token para evitar revocación\)/,
+                    `const EMBEDDED_GH_CONFIG = ${publicMetadataPayload}; // Metadatos públicos del repositorio (sin token para evitar revocación)`
+                );
+                currentHtml = currentHtml.replace(
+                    /const EMBEDDED_INITIAL_SNAPSHOT = [\s\S]*?; \/\/ Respaldo sincronizado de usuarios y registros/,
+                    `const EMBEDDED_INITIAL_SNAPSHOT = ${snapshotPayload}; // Respaldo sincronizado de usuarios y registros`
                 );
                 const base64Html = btoa(unescape(encodeURIComponent(currentHtml)));
 
@@ -2167,29 +2235,45 @@
         }
 
         window.pullFromGithubNow = async function(silent = false) {
-            if (!githubConfig || !githubConfig.owner || !githubConfig.repo || !githubConfig.token) {
+            if (!githubConfig || !githubConfig.owner || !githubConfig.repo) {
                 if (!silent) showToast("Primero configure y guarde los datos de su repositorio GitHub", "error");
                 return false;
             }
 
             isSyncingNow = true;
             const { owner, repo, path, token } = githubConfig;
-            const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${path.replace(/^\/+/, '')}?t=${Date.now()}`;
+            const cleanPath = (path || 'data/situaciones_atipicas.json').replace(/^\/+/, '');
+            const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${cleanPath}?t=${Date.now()}`;
 
             try {
-                const resp = await fetch(apiUrl, {
-                    headers: {
-                        'Authorization': `Bearer ${token}`,
-                        'Accept': 'application/vnd.github+json'
-                    }
-                });
-                if (!resp.ok) throw new Error(`No se pudo leer el archivo (HTTP ${resp.status})`);
-                const fileData = await resp.json();
-                lastGithubSha = fileData.sha || lastGithubSha;
-                const decoded = decodeURIComponent(escape(atob(fileData.content.replace(/\n/g, ''))));
-                const parsed = JSON.parse(decoded);
+                let parsed = null;
 
-                if (Array.isArray(parsed.situaciones)) {
+                // 1. Intentar lectura mediante API de GitHub (con token si está disponible, o pública si no)
+                const reqHeaders = { 'Accept': 'application/vnd.github+json' };
+                if (token) reqHeaders['Authorization'] = `Bearer ${token}`;
+
+                const resp = await fetch(apiUrl, { headers: reqHeaders });
+                if (resp.ok) {
+                    const fileData = await resp.json();
+                    lastGithubSha = fileData.sha || lastGithubSha;
+                    const decoded = decodeURIComponent(escape(atob(fileData.content.replace(/\n/g, ''))));
+                    parsed = JSON.parse(decoded);
+                } else {
+                    // 2. Respaldo multi-dispositivo vía raw.githubusercontent.com (funciona sin token en cualquier navegador)
+                    for (const branch of ['main', 'master']) {
+                        const rawUrl = `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${branch}/${cleanPath}?t=${Date.now()}`;
+                        const rawResp = await fetch(rawUrl);
+                        if (rawResp.ok) {
+                            parsed = await rawResp.json();
+                            break;
+                        }
+                    }
+                    if (!parsed) {
+                        throw new Error(`No se pudo leer el archivo desde GitHub (HTTP ${resp.status})`);
+                    }
+                }
+
+                if (parsed && Array.isArray(parsed.situaciones)) {
                     if (isFirebaseReady && currentUserAuth) {
                         const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas');
                         const existingDocs = await getDocs(colRef);
@@ -2256,15 +2340,14 @@
         };
 
         window.copyGlobalShareLink = function() {
-            if (!githubConfig || !githubConfig.owner || !githubConfig.repo || !githubConfig.token) {
+            if (!githubConfig || !githubConfig.owner || !githubConfig.repo) {
                 showToast("Primero guarda la conexión de GitHub para generar la URL global", "info");
                 return;
             }
             const compactCfg = {
                 owner: githubConfig.owner,
                 repo: githubConfig.repo,
-                path: githubConfig.path || 'data/situaciones_atipicas.json',
-                token: githubConfig.token
+                path: githubConfig.path || 'data/situaciones_atipicas.json'
             };
             const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(compactCfg))));
             const baseUrl = window.location.href.split('?')[0];
