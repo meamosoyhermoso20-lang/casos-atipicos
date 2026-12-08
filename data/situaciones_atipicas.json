@@ -1,8 +1,8 @@
 {
-  "ultimaActualizacion": "2026-12-08T21:11:13.777Z",
+  "ultimaActualizacion": "2026-12-08T21:19:10.393Z",
   "actualizadoPor": "Administrador General",
-  "motivo": "Sincronización y auto-despliegue inicial desde Control Escolar",
-  "totalRegistros": 4,
+  "motivo": "Alta de alumno 1123",
+  "totalRegistros": 5,
   "situaciones": [
     {
       "id": "local-1796763135115",
@@ -59,6 +59,20 @@
       "updatedAt": 1796764196915,
       "updatedBy": "admin",
       "createdAt": 1796764196915
+    },
+    {
+      "id": "local-1796764750387",
+      "matricula": "1123",
+      "alumno": "13",
+      "licenciatura": "Licenciatura en Derecho",
+      "grupo": "132",
+      "estado": "pendiente",
+      "incidencia": "132",
+      "accion": "123",
+      "comentario": "",
+      "updatedAt": 1796764750387,
+      "updatedBy": "admin",
+      "createdAt": 1796764750387
     }
   ],
   "licenciaturas": [
