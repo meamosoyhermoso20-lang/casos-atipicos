@@ -1,23 +1,9 @@
 {
-  "ultimaActualizacion": "2026-12-08T20:56:10.795Z",
+  "ultimaActualizacion": "2026-12-08T21:09:29.771Z",
   "actualizadoPor": "Administrador General",
-  "motivo": "Sincronización y auto-despliegue inicial desde Control Escolar",
-  "totalRegistros": 4,
+  "motivo": "Eliminación de 321 - LKJHGVBJKLHGJKLHGJKLGHH",
+  "totalRegistros": 3,
   "situaciones": [
-    {
-      "id": "local-1796763105406",
-      "matricula": "321",
-      "alumno": "LKJHGVBJKLHGJKLHGJKLGHH",
-      "licenciatura": "Licenciatura en Contaduría Pública",
-      "grupo": "6464654",
-      "estado": "pendiente",
-      "incidencia": "ñkjhgñkjghikgh",
-      "accion": "khgvblgbjlhb",
-      "comentario": "",
-      "updatedAt": 1796763105406,
-      "updatedBy": "admin",
-      "createdAt": 1796763105406
-    },
     {
       "id": "local-1796763135115",
       "matricula": "LJKGV",
