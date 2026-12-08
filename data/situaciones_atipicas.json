@@ -1,24 +1,10 @@
 {
-  "revision": 1796766679955,
-  "ultimaActualizacion": "2026-12-08T21:51:19.973Z",
+  "revision": 1796769272868,
+  "ultimaActualizacion": "2026-12-08T22:34:32.887Z",
   "actualizadoPor": "Administrador General",
-  "motivo": "Eliminación de alumno LJKGV",
-  "totalRegistros": 4,
+  "motivo": "Eliminación de alumno 321",
+  "totalRegistros": 3,
   "situaciones": [
-    {
-      "id": "local-1796763314587",
-      "matricula": "321",
-      "alumno": "SDFGHJKLÑ",
-      "licenciatura": "Licenciatura en Derecho",
-      "grupo": "6345",
-      "estado": "pendiente",
-      "incidencia": "321",
-      "accion": "321",
-      "comentario": "",
-      "updatedAt": 1796763314587,
-      "updatedBy": "admin",
-      "createdAt": 1796763314588
-    },
     {
       "id": "local-1796763342170",
       "matricula": "321",
