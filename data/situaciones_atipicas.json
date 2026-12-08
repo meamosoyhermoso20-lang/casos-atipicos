@@ -1,21 +1,9 @@
 {
-  "ultimaActualizacion": "2026-12-08T19:30:50.551Z",
+  "ultimaActualizacion": "2026-12-08T19:33:44.041Z",
   "actualizadoPor": "Administrador General",
-  "motivo": "Sincronización inicial desde Control Escolar",
-  "totalRegistros": 3,
+  "motivo": "Eliminación de registro",
+  "totalRegistros": 2,
   "situaciones": [
-    {
-      "id": "local-0",
-      "matricula": "20241045",
-      "licenciatura": "Licenciatura en Derecho",
-      "alumno": "HERNÁNDEZ SALAZAR CARLOS ALBERTO",
-      "grupo": "301-A",
-      "estado": "resuelto",
-      "incidencia": "Alumno inscrito en sistema con cruce de horario en la asignatura de Derecho Civil II.",
-      "accion": "Se realizó ajuste de carga académica y reasignación de grupo autorizado por Coordinación.",
-      "comentario": "Situación resuelta satisfactoriamente. El alumno ya aparece en listas oficiales del grupo 301-B.",
-      "createdAt": 1796585301990
-    },
     {
       "id": "local-1",
       "matricula": "20230892",
