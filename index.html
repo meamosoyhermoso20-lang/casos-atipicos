@@ -147,7 +147,7 @@
                         <!-- Indicador de Sincronización Global en Tiempo Real -->
                         <div id="live-sync-pill" title="Todos los cambios se guardan y sincronizan globalmente en tiempo real" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                             <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                            <span id="live-sync-text">Desplegado 03:09:33 p.m.</span>
+                            <span id="live-sync-text">Desplegado 03:10:00 p.m.</span>
                         </div>
 
                         <!-- Botón Panel Administrador (Solo visible para Admin) -->
@@ -440,7 +440,7 @@
     </div>
 
     <!-- ==================== MODAL: REGISTRAR / MODIFICAR SITUACIÓN ATÍPICA ==================== -->
-    <div id="record-modal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div id="record-modal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto hidden">
         <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full overflow-hidden border border-slate-200 my-8">
             <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
                 <div class="flex items-center gap-2.5">
@@ -517,7 +517,7 @@
     </div>
 
     <!-- ==================== MODAL: PANEL DE ADMINISTRADOR (GESTIÓN DE USUARIOS Y LICENCIATURAS) ==================== -->
-    <div id="admin-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div id="admin-modal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
         <div class="bg-white rounded-2xl shadow-2xl max-w-4xl w-full overflow-hidden border border-slate-200 my-8">
             <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
                 <div class="flex items-center gap-3">
@@ -554,13 +554,10 @@
             <div id="admin-section-users" class="p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
                 <!-- Formulario para Crear / Modificar Usuario -->
                 <div class="lg:col-span-5 bg-slate-50 p-5 rounded-2xl border border-slate-200/80 h-fit">
-                    <h4 id="user-form-title" class="text-sm font-bold text-slate-900 mb-4 flex items-center gap-2">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="user-plus" aria-hidden="true" class="lucide lucide-user-plus w-4 h-4 text-indigo-600"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><line x1="19" x2="19" y1="8" y2="14"></line><line x1="22" x2="16" y1="11" y2="11"></line></svg>
-                        <span>Dar de Alta Nuevo Usuario</span>
-                    </h4>
+                    <h4 id="user-form-title" class="text-sm font-bold text-slate-900 mb-4 flex items-center gap-2"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="user-cog" aria-hidden="true" class="lucide lucide-user-cog w-4 h-4 text-amber-600"><path d="M10 15H6a4 4 0 0 0-4 4v2"></path><path d="m14.305 16.53.923-.382"></path><path d="m15.228 13.852-.923-.383"></path><path d="m16.852 12.228-.383-.923"></path><path d="m16.852 17.772-.383.924"></path><path d="m19.148 12.228.383-.923"></path><path d="m19.53 18.696-.382-.924"></path><path d="m20.772 13.852.924-.383"></path><path d="m20.772 16.148.924.383"></path><circle cx="18" cy="15" r="3"></circle><circle cx="9" cy="7" r="4"></circle></svg><span>Modificar Usuario Existente</span></h4>
 
                     <form id="user-admin-form" onsubmit="saveSystemUser(event)" class="space-y-3.5">
-                        <input type="hidden" id="edit-user-id">
+                        <input type="hidden" id="edit-user-id" value="usr-1796759214835">
                         
                         <div>
                             <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Nombre del Responsable *</label>
@@ -582,12 +579,12 @@
                         </div>
 
                         <div class="pt-2 flex gap-2">
-                            <button type="button" id="btn-cancel-edit-user" onclick="resetUserForm()" class="hidden flex-1 py-2 px-3 bg-white border border-slate-200 text-slate-600 rounded-xl text-xs font-semibold hover:bg-slate-100">
+                            <button type="button" id="btn-cancel-edit-user" onclick="resetUserForm()" class="flex-1 py-2 px-3 bg-white border border-slate-200 text-slate-600 rounded-xl text-xs font-semibold hover:bg-slate-100">
                                 Cancelar
                             </button>
                             <button type="submit" class="flex-1 py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-all flex items-center justify-center gap-1.5">
                                 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="check" aria-hidden="true" class="lucide lucide-check w-4 h-4"><path d="M20 6 9 17l-5-5"></path></svg>
-                                <span id="btn-save-user-text">Guardar Usuario</span>
+                                <span id="btn-save-user-text">Actualizar Usuario</span>
                             </button>
                         </div>
                     </form>
@@ -615,7 +612,7 @@
                 <tr class="hover:bg-slate-50">
                     <td class="py-2.5 px-3 font-semibold text-slate-800">usuario</td>
                     <td class="py-2.5 px-3">
-                        <span class="inline-block px-2 py-0.5 rounded bg-indigo-50 border border-indigo-100 font-mono text-indigo-700 font-semibold">1234</span>
+                        <span class="inline-block px-2 py-0.5 rounded bg-indigo-50 border border-indigo-100 font-mono text-indigo-700 font-semibold">123</span>
                     </td>
                     <td class="py-2.5 px-3">
                         <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700">
@@ -830,7 +827,7 @@
 
                         <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1.5">
                             <p class="font-semibold text-slate-700">Última sincronización externa (GitHub):</p>
-                            <p id="github-last-sync-info" class="font-mono text-[11px] text-slate-500">8/12/2026, 3:09:33 p.m. • Eliminación de 321 - LKJHGVBJKLHGJKLHGJKLGHH + Web Desplegada</p>
+                            <p id="github-last-sync-info" class="font-mono text-[11px] text-slate-500">8/12/2026, 3:10:00 p.m. • Alta de alumno 321 + Web Desplegada</p>
                         </div>
                     </div>
 
@@ -872,7 +869,7 @@
     </div>
 
     <!-- ==================== NOTIFICACIÓN TOAST FLOTANTE ==================== -->
-    <div id="toast-container" class="fixed bottom-5 right-5 z-[70] flex flex-col gap-2 pointer-events-none"><div class="pointer-events-auto px-4 py-3 rounded-xl shadow-lg border-l-4 text-xs font-medium flex items-center gap-2.5 transform transition-all duration-300 bg-slate-900 text-white border-emerald-500">Registro guardado y sincronizado</div></div>
+    <div id="toast-container" class="fixed bottom-5 right-5 z-[70] flex flex-col gap-2 pointer-events-none"><div class="pointer-events-auto px-4 py-3 rounded-xl shadow-lg border-l-4 text-xs font-medium flex items-center gap-2.5 transform transition-all duration-300 bg-slate-900 text-white border-emerald-500">Usuario guardado y sincronizado</div></div>
 
     <!-- ==================== LÓGICA DE APLICACIÓN Y FIREBASE ==================== -->
     <script type="module">
@@ -902,7 +899,7 @@
         let realtimePollTimer = null;
         let isSyncingNow = false;
         const EMBEDDED_GH_CONFIG = {"owner":"meamosoyhermoso20-lang","repo":"casos-atipicos","path":"data/situaciones_atipicas.json"}; // Metadatos públicos del repositorio (sin token para evitar revocación)
-        const EMBEDDED_INITIAL_SNAPSHOT = {"situaciones":[{"id":"local-1796763135115","matricula":"LJKGV","alumno":"LJK","licenciatura":"Licenciatura en Administración de Empresas","grupo":"6345","estado":"pendiente","incidencia":"ñjkvh","accion":"m,.bn","comentario":"","updatedAt":1796763135115,"updatedBy":"admin","createdAt":1796763135115},{"id":"local-1796763314587","matricula":"321","alumno":"SDFGHJKLÑ","licenciatura":"Licenciatura en Derecho","grupo":"6345","estado":"pendiente","incidencia":"321","accion":"321","comentario":"","updatedAt":1796763314587,"updatedBy":"admin","createdAt":1796763314588},{"id":"local-1796763342170","matricula":"321","alumno":"SDFGHJKLÑ","licenciatura":"Ingeniería en Sistemas Computacionales","grupo":"6345","estado":"pendiente","incidencia":"321","accion":"321","comentario":"","updatedAt":1796763342170,"updatedBy":"admin","createdAt":1796763342170},{"id":"local-1796764196915","matricula":"321","alumno":"SDFGHJKLÑ","licenciatura":"Licenciatura en Derecho","grupo":"6345","estado":"resuelto","incidencia":"6541","accion":"6541","comentario":"6312","updatedAt":1796764196915,"updatedBy":"admin","createdAt":1796764196915}],"licenciaturas":["Licenciatura en Derecho","Licenciatura en Administración de Empresas","Licenciatura en Contaduría Pública","Ingeniería en Sistemas Computacionales","Licenciatura en Psicología","Licenciatura en Pedagogía","Licenciatura en Enfermería"],"usuariosOperativos":[{"id":"usr-1796759214835","fullname":"usuario","username":"usuario","password":"1234","role":"editor"}]}; // Respaldo sincronizado de usuarios y registros
+        const EMBEDDED_INITIAL_SNAPSHOT = {"situaciones":[{"id":"local-1796763135115","matricula":"LJKGV","alumno":"LJK","licenciatura":"Licenciatura en Administración de Empresas","grupo":"6345","estado":"pendiente","incidencia":"ñjkvh","accion":"m,.bn","comentario":"","updatedAt":1796763135115,"updatedBy":"admin","createdAt":1796763135115},{"id":"local-1796763314587","matricula":"321","alumno":"SDFGHJKLÑ","licenciatura":"Licenciatura en Derecho","grupo":"6345","estado":"pendiente","incidencia":"321","accion":"321","comentario":"","updatedAt":1796763314587,"updatedBy":"admin","createdAt":1796763314588},{"id":"local-1796763342170","matricula":"321","alumno":"SDFGHJKLÑ","licenciatura":"Ingeniería en Sistemas Computacionales","grupo":"6345","estado":"pendiente","incidencia":"321","accion":"321","comentario":"","updatedAt":1796763342170,"updatedBy":"admin","createdAt":1796763342170},{"id":"local-1796764196915","matricula":"321","alumno":"SDFGHJKLÑ","licenciatura":"Licenciatura en Derecho","grupo":"6345","estado":"resuelto","incidencia":"6541","accion":"6541","comentario":"6312","updatedAt":1796764196915,"updatedBy":"admin","createdAt":1796764196915}],"licenciaturas":["Licenciatura en Derecho","Licenciatura en Administración de Empresas","Licenciatura en Contaduría Pública","Ingeniería en Sistemas Computacionales","Licenciatura en Psicología","Licenciatura en Pedagogía","Licenciatura en Enfermería"],"usuariosOperativos":[{"id":"usr-1796759214835","fullname":"usuario","username":"usuario","password":"123","role":"editor"}]}; // Respaldo sincronizado de usuarios y registros
 
         // Catálogo base inicial de licenciaturas
         const DEFAULT_CAREERS = [
