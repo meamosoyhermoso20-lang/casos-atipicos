@@ -81,13 +81,28 @@
                     </button>
                 </form>
 
+                <!-- Banner de Detección de Sincronización Global en Inicio de Sesión -->
+                <div id="login-global-sync-banner" class="mt-4 p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span id="login-global-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0"></span>
+                        <div class="truncate">
+                            <p id="login-global-title" class="text-[11px] font-bold text-slate-700 truncate">Detectando sincronización global...</p>
+                            <p id="login-global-subtitle" class="text-[10px] text-slate-500 truncate">Verificando usuarios autorizados en tiempo real</p>
+                        </div>
+                    </div>
+                    <button type="button" onclick="forceLoginGlobalSync()" title="Sincronizar usuarios ahora"
+                        class="p-1.5 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors shrink-0">
+                        <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                    </button>
+                </div>
+
                 <!-- Estado de conexión a base de datos -->
-                <div class="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-400">
+                <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-400">
                     <span class="flex items-center gap-1.5">
                         <span id="db-status-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
                         <span id="db-status-text">Conectando servidor...</span>
                     </span>
-                    <span>v2.5 Auto-GitHub</span>
+                    <span>v2.6 Global-Sync</span>
                 </div>
             </div>
         </div>
@@ -747,6 +762,7 @@
                         githubConfig = decodedCfg;
                         localStorage.setItem('gh_config_' + appId, JSON.stringify(githubConfig));
                         updateGithubConfigUI();
+                        updateLoginGlobalSyncStatus();
                         return;
                     }
                 }
@@ -755,6 +771,7 @@
                     githubConfig = EMBEDDED_GH_CONFIG;
                     localStorage.setItem('gh_config_' + appId, JSON.stringify(githubConfig));
                     updateGithubConfigUI();
+                    updateLoginGlobalSyncStatus();
                     return;
                 }
 
@@ -762,577 +779,56 @@
                 if (raw) {
                     githubConfig = JSON.parse(raw);
                     updateGithubConfigUI();
+                    updateLoginGlobalSyncStatus();
                 }
             } catch (e) {
                 console.warn("No se pudo leer configuración local/URL de GitHub:", e);
             }
         }
 
-        // Sincronizar estado de sesión activa contra la lista global de usuarios en tiempo real
-        function syncActiveSessionWithGlobalUsers() {
-            if (!sessionUser || sessionRole === 'admin') return;
-            const updatedCurrent = systemUsersData.find(u =>
-                (sessionUser.id && u.id === sessionUser.id) || u.password === sessionUser.password
-            );
-            if (!updatedCurrent) {
-                window.logout();
-                showToast("Su acceso ha sido revocado en tiempo real por el Administrador", "error");
-                return;
-            }
-            const roleChanged = sessionRole !== (updatedCurrent.role || 'editor');
-            const nameChanged = sessionUser.fullname !== updatedCurrent.fullname;
-            sessionUser = updatedCurrent;
-            sessionRole = updatedCurrent.role || 'editor';
-            sessionStorage.setItem('active_session_' + appId, JSON.stringify({ role: sessionRole, user: sessionUser }));
+        // Actualiza el indicador visual de sincronización global en la pantalla de Inicio de Sesión
+        function updateLoginGlobalSyncStatus(isRefreshing = false) {
+            const dot = document.getElementById('login-global-dot');
+            const title = document.getElementById('login-global-title');
+            const subtitle = document.getElementById('login-global-subtitle');
+            if (!dot || !title || !subtitle) return;
 
-            if (roleChanged || nameChanged) {
-                const nameEl = document.getElementById('current-user-name');
-                const roleEl = document.getElementById('current-user-role');
-                const roleLabels = {
-                    admin: 'Administrador • Acceso Total',
-                    editor: 'Editor • Captura y Seguimiento',
-                    viewer: 'Operador • Actualización de Estado'
-                };
-                if (nameEl) nameEl.textContent = sessionUser.fullname;
-                if (roleEl) roleEl.textContent = roleLabels[sessionRole] || 'Usuario Operativo';
-                renderTable();
-                showToast("Sus permisos de sesión se actualizaron en tiempo real", "info");
-            }
-        }
+            const hasGithub = Boolean(githubConfig && githubConfig.owner && githubConfig.repo && githubConfig.token);
+            const usersCount = systemUsersData.length;
 
-        // Motor de sincronización continua en tiempo real (funciona en cualquier URL)
-        function startGlobalRealtimeEngine() {
-            if (realtimePollTimer) clearInterval(realtimePollTimer);
-            realtimePollTimer = setInterval(async () => {
-                if (!githubConfig || !githubConfig.owner || !githubConfig.repo || !githubConfig.token || isSyncingNow) {
-                    return;
-                }
-                await checkRemoteGithubUpdates();
-            }, 4000);
-        }
-
-        async function checkRemoteGithubUpdates() {
-            if (!githubConfig || !githubConfig.owner || !githubConfig.repo || !githubConfig.token) return;
-            const { owner, repo, path, token } = githubConfig;
-            const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${path.replace(/^\/+/, '')}?t=${Date.now()}`;
-
-            try {
-                const resp = await fetch(apiUrl, {
-                    headers: {
-                        'Authorization': `Bearer ${token}`,
-                        'Accept': 'application/vnd.github+json'
-                    }
-                });
-                if (!resp.ok) return;
-                const fileData = await resp.json();
-                if (fileData.sha && fileData.sha !== lastGithubSha) {
-                    lastGithubSha = fileData.sha;
-                    await pullFromGithubNow(true);
-                    const syncText = document.getElementById('live-sync-text');
-                    if (syncText) {
-                        syncText.textContent = `Actualizado ${new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
-                    }
-                }
-            } catch (e) {
-                // Silencioso en segundo plano
-            }
-        }
-
-        // Inicialización de Firebase con respaldo local automático si no hay entorno Firebase
-        async function initAppStorage() {
-            const statusDot = document.getElementById('db-status-dot');
-            const statusText = document.getElementById('db-status-text');
-            loadSavedGithubConfigLocal();
-            startGlobalRealtimeEngine();
-
-            try {
-                if (typeof __firebase_config !== 'undefined' && __firebase_config) {
-                    const firebaseConfig = JSON.parse(__firebase_config);
-                    const app = initializeApp(firebaseConfig);
-                    auth = getAuth(app);
-                    db = getFirestore(app);
-
-                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-                        await signInWithCustomToken(auth, __initial_auth_token);
-                    } else {
-                        await signInAnonymously(auth);
-                    }
-
-                    onAuthStateChanged(auth, (user) => {
-                        if (user) {
-                            currentUserAuth = user;
-                            isFirebaseReady = true;
-                            statusDot.className = "w-2 h-2 rounded-full bg-emerald-500";
-                            statusText.textContent = "Base de datos sincronizada";
-                            setupRealtimeListeners();
-                        }
-                    });
-                } else {
-                    throw new Error("Modo local activo");
-                }
-            } catch (error) {
-                console.warn("Ejecutando en modo memoria local:", error.message);
-                isFirebaseReady = false;
-                situacionesData = [...SAMPLE_RECORDS].map((r, idx) => ({ id: 'local-' + idx, ...r }));
-                systemCareersData = DEFAULT_CAREERS.map((name, idx) => ({ id: 'car-' + idx, name }));
-                statusDot.className = "w-2 h-2 rounded-full bg-indigo-500";
-                statusText.textContent = "Sistema listo (Modo Sesión)";
-
-                if (githubConfig && githubConfig.owner && githubConfig.repo && githubConfig.token) {
-                    await pullFromGithubNow(true);
-                    statusDot.className = "w-2 h-2 rounded-full bg-emerald-500";
-                    statusText.textContent = "Conectado en tiempo real (Global)";
-                }
-            }
-
-            // Restaurar sesión vinculada si el usuario ya había iniciado sesión en esta pestaña
-            restoreLinkedSessionIfAvailable();
-        }
-
-        function restoreLinkedSessionIfAvailable() {
-            try {
-                const savedSession = sessionStorage.getItem('active_session_' + appId);
-                if (!savedSession) return;
-                const parsed = JSON.parse(savedSession);
-                if (parsed.role === 'admin') {
-                    sessionRole = 'admin';
-                    sessionUser = parsed.user;
-                    enterApplication();
-                } else if (parsed.user && parsed.user.password) {
-                    const validUser = systemUsersData.find(u => u.password === parsed.user.password);
-                    if (validUser) {
-                        sessionRole = validUser.role || 'editor';
-                        sessionUser = validUser;
-                        enterApplication();
-                    } else {
-                        sessionStorage.removeItem('active_session_' + appId);
-                    }
-                }
-            } catch (e) {
-                sessionStorage.removeItem('active_session_' + appId);
-            }
-        }
-
-        // Suscripción en tiempo real a Firestore
-        function setupRealtimeListeners() {
-            if (!isFirebaseReady || !currentUserAuth) return;
-
-            // 1. Escuchar Situaciones Atípicas
-            const situacionesCol = collection(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas');
-            onSnapshot(situacionesCol, async (snapshot) => {
-                if (snapshot.empty && !localStorage.getItem('seeded_' + appId)) {
-                    localStorage.setItem('seeded_' + appId, 'true');
-                    for (const item of SAMPLE_RECORDS) {
-                        await addDoc(situacionesCol, item);
-                    }
-                    return;
-                }
-
-                situacionesData = snapshot.docs
-                    .map(docSnap => ({ id: docSnap.id, ...docSnap.data() }))
-                    .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-
-                updateLicenciaturaFilter();
-                updateGrupoFilter();
-                updateDashboardStats();
-                renderTable();
-            }, (error) => {
-                console.error("Error leyendo situaciones:", error);
-            });
-
-            // 2. Escuchar Usuarios Operativos creados por el Administrador
-            const usersCol = collection(db, 'artifacts', appId, 'public', 'data', 'usuarios_sistema');
-            onSnapshot(usersCol, (snapshot) => {
-                systemUsersData = snapshot.docs.map(docSnap => ({
-                    id: docSnap.id,
-                    ...docSnap.data()
-                }));
-
-                // Sincronizar sesión activa si el usuario actual fue modificado o revocado en tiempo real
-                syncActiveSessionWithGlobalUsers();
-
-                renderUsersTable();
-            }, (error) => {
-                console.error("Error leyendo usuarios:", error);
-            });
-
-            // 3. Escuchar Catálogo de Licenciaturas
-            const careersCol = collection(db, 'artifacts', appId, 'public', 'data', 'licenciaturas_catalogo');
-            onSnapshot(careersCol, async (snapshot) => {
-                if (snapshot.empty && !localStorage.getItem('seeded_careers_' + appId)) {
-                    localStorage.setItem('seeded_careers_' + appId, 'true');
-                    for (const name of DEFAULT_CAREERS) {
-                        await addDoc(careersCol, { name, createdAt: Date.now() });
-                    }
-                    return;
-                }
-                systemCareersData = snapshot.docs
-                    .map(docSnap => ({ id: docSnap.id, ...docSnap.data() }))
-                    .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
-
-                updateLicenciaturaFilter();
-                updateRecordCareerSelect();
-                updateDashboardStats();
-                renderCareersTable();
-            }, (error) => {
-                console.error("Error leyendo licenciaturas:", error);
-            });
-
-            // 4. Escuchar Configuración Global de GitHub (compartida para sincronización automática)
-            const configDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'configuracion_sistema', 'github_sync');
-            onSnapshot(configDocRef, (docSnap) => {
-                if (docSnap.exists()) {
-                    githubConfig = docSnap.data();
-                    updateGithubConfigUI();
-                }
-            }, (error) => {
-                console.error("Error leyendo configuración GitHub:", error);
-            });
-        }
-
-        // ==================== CONTROL DE ACCESO UNIFICADO Y PERFILES ====================
-        window.handleUnifiedLogin = async function(e) {
-            e.preventDefault();
-            const codeInput = document.getElementById('access-code');
-            const submitBtn = document.getElementById('btn-login-submit');
-            const submitText = document.getElementById('btn-login-text');
-            const code = codeInput.value.trim();
-            if (!code) return;
-
-            if (code === ADMIN_PASSWORD) {
-                sessionRole = 'admin';
-                sessionUser = { fullname: 'Administrador General', username: 'admin', role: 'admin' };
-                sessionStorage.setItem('active_session_' + appId, JSON.stringify({ role: sessionRole, user: sessionUser }));
-                enterApplication();
-                showToast("Bienvenido, Administrador General", "success");
+            if (isRefreshing) {
+                dot.className = "w-2.5 h-2.5 rounded-full bg-indigo-500 animate-ping shrink-0";
+                title.textContent = "Sincronizando usuarios en vivo...";
+                subtitle.textContent = hasGithub ? `Conectado a ${githubConfig.owner}/${githubConfig.repo}` : "Consultando nube compartida";
                 return;
             }
 
-            // Extraer en vivo los usuarios más recientes desde GitHub antes de validar el código
+            if (hasGithub) {
+                dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0";
+                title.textContent = `Sincronizado Global (${githubConfig.owner}/${githubConfig.repo})`;
+                subtitle.textContent = `${usersCount} usuario${usersCount === 1 ? '' : 's'} operativo${usersCount === 1 ? '' : 's'} + Admin listos en vivo`;
+            } else if (isFirebaseReady) {
+                dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0";
+                title.textContent = "Sincronización en Nube Activa";
+                subtitle.textContent = `${usersCount} usuario${usersCount === 1 ? '' : 's'} operativo${usersCount === 1 ? '' : 's'} + Admin sincronizados`;
+            } else {
+                dot.className = "w-2.5 h-2.5 rounded-full bg-indigo-500 shrink-0";
+                title.textContent = "Modo Local • Listo para iniciar";
+                subtitle.textContent = "Ingresa código maestro para vincular repositorio global";
+            }
+        }
+
+        window.forceLoginGlobalSync = async function() {
+            updateLoginGlobalSyncStatus(true);
             if (githubConfig && githubConfig.owner && githubConfig.repo && githubConfig.token) {
-                if (submitBtn) submitBtn.disabled = true;
-                if (submitText) submitText.textContent = "Sincronizando acceso...";
-                await pullFromGithubNow(true);
-                if (submitBtn) submitBtn.disabled = false;
-                if (submitText) submitText.textContent = "Ingresar a mi Perfil";
-            }
-
-            const matchedUser = systemUsersData.find(u => u.password === code);
-            if (matchedUser) {
-                sessionRole = matchedUser.role || 'editor';
-                sessionUser = matchedUser;
-                sessionStorage.setItem('active_session_' + appId, JSON.stringify({ role: sessionRole, user: sessionUser }));
-                enterApplication();
-                showToast(`Bienvenido, ${matchedUser.fullname}`, "success");
-                return;
-            }
-
-            showToast("Código de acceso inválido o no registrado", "error");
-            codeInput.select();
-        };
-
-        function enterApplication() {
-            document.getElementById('login-screen').classList.add('hidden');
-            document.getElementById('app-screen').classList.remove('hidden');
-
-            document.getElementById('current-user-name').textContent = sessionUser.fullname;
-            const roleLabels = {
-                admin: 'Administrador • Acceso Total',
-                editor: 'Editor • Captura y Seguimiento',
-                viewer: 'Operador • Actualización de Estado'
-            };
-            document.getElementById('current-user-role').textContent = roleLabels[sessionRole] || 'Usuario Operativo';
-
-            const btnAdmin = document.getElementById('btn-open-admin-panel');
-            if (sessionRole === 'admin') {
-                btnAdmin.classList.remove('hidden');
-                btnAdmin.classList.add('inline-flex');
-            } else {
-                btnAdmin.classList.add('hidden');
-                btnAdmin.classList.remove('inline-flex');
-            }
-
-            updateLicenciaturaFilter();
-            updateGrupoFilter();
-            updateDashboardStats();
-            renderTable();
-            lucide.createIcons();
-        }
-
-        window.logout = function() {
-            sessionRole = null;
-            sessionUser = null;
-            sessionStorage.removeItem('active_session_' + appId);
-            const codeEl = document.getElementById('access-code');
-            if (codeEl) codeEl.value = '';
-            document.getElementById('app-screen').classList.add('hidden');
-            document.getElementById('login-screen').classList.remove('hidden');
-            showToast("Sesión cerrada. Los cambios permanecen guardados.", "info");
-        };
-
-        window.setStatusFilter = function(status) {
-            activeStatusFilter = (activeStatusFilter === status && status !== 'all') ? 'all' : status;
-
-            const cardConfigs = {
-                all: { el: document.getElementById('kpi-card-all'), active: 'border-indigo-500 ring-2 ring-indigo-500/15' },
-                resuelto: { el: document.getElementById('kpi-card-resuelto'), active: 'border-emerald-500 ring-2 ring-emerald-500/15' },
-                pendiente: { el: document.getElementById('kpi-card-pendiente'), active: 'border-amber-500 ring-2 ring-amber-500/15' },
-                critica: { el: document.getElementById('kpi-card-critica'), active: 'border-rose-500 ring-2 ring-rose-500/15' }
-            };
-
-            Object.entries(cardConfigs).forEach(([key, cfg]) => {
-                if (!cfg.el) return;
-                cfg.el.className = `bg-white p-4 rounded-2xl border-2 shadow-sm flex items-center justify-between cursor-pointer hover:shadow-md transition-all select-none ${
-                    activeStatusFilter === key ? cfg.active : 'border-slate-200/80'
-                }`;
-            });
-
-            renderTable();
-        };
-
-        function getRecordStatus(item) {
-            if (item.estado === 'resuelto' || item.estado === 'pendiente' || item.estado === 'critica') {
-                return item.estado;
-            }
-            if (item.comentario && item.comentario.trim().length > 0 && !item.comentario.toLowerCase().includes('pendiente')) {
-                return 'resuelto';
-            }
-            return 'pendiente';
-        }
-
-        function updateDashboardStats() {
-            const careerFilter = document.getElementById('filter-licenciatura')?.value || '';
-            const groupFilter = document.getElementById('filter-grupo')?.value || '';
-
-            const scopedData = situacionesData.filter(item => {
-                const matchesCareer = !careerFilter || item.licenciatura === careerFilter;
-                const matchesGroup = !groupFilter || (item.grupo || '').trim().toUpperCase() === groupFilter;
-                return matchesCareer && matchesGroup;
-            });
-
-            const total = scopedData.length;
-            const solved = scopedData.filter(item => getRecordStatus(item) === 'resuelto').length;
-            const critical = scopedData.filter(item => getRecordStatus(item) === 'critica').length;
-            const pending = scopedData.filter(item => getRecordStatus(item) === 'pendiente').length;
-
-            document.getElementById('stat-total').textContent = total;
-            document.getElementById('stat-solved').textContent = solved;
-            document.getElementById('stat-pending').textContent = pending;
-            document.getElementById('stat-critical').textContent = critical;
-        }
-
-        window.handleFilterChange = function() {
-            updateGrupoFilter();
-            updateDashboardStats();
-            renderTable();
-        };
-
-        function updateLicenciaturaFilter() {
-            const select = document.getElementById('filter-licenciatura');
-            if (!select) return;
-            const currentVal = select.value;
-            const fromCatalog = systemCareersData.map(c => c.name);
-            const fromRecords = situacionesData.map(s => s.licenciatura);
-            const uniqueCareers = [...new Set([...fromCatalog, ...fromRecords].filter(Boolean))].sort();
-
-            select.innerHTML = `<option value="">Todas las Licenciaturas (${situacionesData.length} casos)</option>`;
-            uniqueCareers.forEach(career => {
-                const count = situacionesData.filter(s => s.licenciatura === career).length;
-                const opt = document.createElement('option');
-                opt.value = career;
-                opt.textContent = `${career} (${count} ${count === 1 ? 'caso' : 'casos'})`;
-                select.appendChild(opt);
-            });
-            select.value = uniqueCareers.includes(currentVal) ? currentVal : '';
-        }
-
-        function updateGrupoFilter() {
-            const select = document.getElementById('filter-grupo');
-            if (!select) return;
-            const currentVal = select.value;
-            const careerFilter = document.getElementById('filter-licenciatura')?.value || '';
-            const sourceRecords = careerFilter
-                ? situacionesData.filter(s => s.licenciatura === careerFilter)
-                : situacionesData;
-
-            const uniqueGroups = [...new Set(sourceRecords.map(s => (s.grupo || '').trim().toUpperCase()).filter(Boolean))].sort();
-
-            select.innerHTML = `<option value="">Todos los Grupos (${sourceRecords.length})</option>`;
-            uniqueGroups.forEach(group => {
-                const count = sourceRecords.filter(s => (s.grupo || '').trim().toUpperCase() === group).length;
-                const opt = document.createElement('option');
-                opt.value = group;
-                opt.textContent = `Grupo ${group} (${count})`;
-                select.appendChild(opt);
-            });
-            select.value = uniqueGroups.includes(currentVal) ? currentVal : '';
-        }
-
-        function updateRecordCareerSelect(selectedValue = '') {
-            const select = document.getElementById('field-licenciatura');
-            if (!select) return;
-            const catalogNames = systemCareersData.map(c => c.name).filter(Boolean);
-            const allOptions = selectedValue && !catalogNames.includes(selectedValue)
-                ? [selectedValue, ...catalogNames]
-                : catalogNames;
-
-            select.innerHTML = '<option value="">Seleccione una licenciatura...</option>';
-            allOptions.forEach(career => {
-                const opt = document.createElement('option');
-                opt.value = career;
-                opt.textContent = career;
-                select.appendChild(opt);
-            });
-            if (selectedValue) {
-                select.value = selectedValue;
-            }
-        }
-
-        window.renderTable = function() {
-            const tbody = document.getElementById('situaciones-tbody');
-            const emptyState = document.getElementById('empty-state');
-            const counterBadge = document.getElementById('table-counter-badge');
-            if (!tbody || !emptyState || !counterBadge) return;
-
-            const query = document.getElementById('search-input').value.toLowerCase().trim();
-            const careerFilter = document.getElementById('filter-licenciatura').value;
-            const groupFilter = document.getElementById('filter-grupo').value;
-
-            const filtered = situacionesData.filter(item => {
-                const status = getRecordStatus(item);
-                const matchesStatus = activeStatusFilter === 'all' || status === activeStatusFilter;
-                const matchesCareer = !careerFilter || item.licenciatura === careerFilter;
-                const matchesGroup = !groupFilter || (item.grupo || '').trim().toUpperCase() === groupFilter;
-                const matchesQuery = !query ||
-                    (item.matricula && item.matricula.toLowerCase().includes(query)) ||
-                    (item.alumno && item.alumno.toLowerCase().includes(query)) ||
-                    (item.licenciatura && item.licenciatura.toLowerCase().includes(query)) ||
-                    (item.grupo && item.grupo.toLowerCase().includes(query)) ||
-                    (item.incidencia && item.incidencia.toLowerCase().includes(query)) ||
-                    (item.accion && item.accion.toLowerCase().includes(query)) ||
-                    (item.comentario && item.comentario.toLowerCase().includes(query));
-                return matchesStatus && matchesCareer && matchesGroup && matchesQuery;
-            });
-
-            const filterLabels = {
-                all: '',
-                resuelto: ' • Filtro: Con Solución Documentada',
-                pendiente: ' • Filtro: En Seguimiento',
-                critica: ' • Filtro: Situación Crítica'
-            };
-
-            const careerPill = document.getElementById('active-career-count-pill');
-            const careerPillText = document.getElementById('active-career-count-text');
-            const tableSubtitle = document.getElementById('table-subtitle');
-
-            if (careerFilter) {
-                const totalInCareer = situacionesData.filter(s => s.licenciatura === careerFilter).length;
-                careerPill.classList.remove('hidden');
-                careerPillText.textContent = `${careerFilter}: ${totalInCareer} ${totalInCareer === 1 ? 'caso' : 'casos'}`;
-                tableSubtitle.textContent = `Registro Oficial — ${careerFilter}`;
-            } else {
-                careerPill.classList.add('hidden');
-                tableSubtitle.textContent = 'Registro Oficial de Situaciones Atípicas';
-            }
-
-            counterBadge.textContent = `Mostrando ${filtered.length} de ${situacionesData.length} registros${filterLabels[activeStatusFilter] || ''}`;
-            const canInteract = sessionRole === 'admin' || sessionRole === 'editor' || sessionRole === 'viewer';
-
-            if (filtered.length === 0) {
-                tbody.innerHTML = '';
-                emptyState.classList.remove('hidden');
-                return;
-            }
-            emptyState.classList.add('hidden');
-
-            tbody.innerHTML = filtered.map((item, index) => {
-                const status = getRecordStatus(item);
-                const statusStyles = {
-                    resuelto: 'bg-emerald-100/80 text-emerald-800 border-emerald-300 focus:ring-emerald-500',
-                    pendiente: 'bg-orange-100/80 text-orange-800 border-orange-300 focus:ring-orange-500',
-                    critica: 'bg-rose-100/80 text-rose-800 border-rose-300 focus:ring-rose-500'
-                };
-                const rowHighlightStyles = {
-                    resuelto: 'bg-emerald-50/75 hover:bg-emerald-100/70 border-l-4 border-l-emerald-500',
-                    pendiente: 'bg-orange-50/75 hover:bg-orange-100/70 border-l-4 border-l-orange-500',
-                    critica: 'bg-rose-50/80 hover:bg-rose-100/75 border-l-4 border-l-rose-600'
-                };
-                const rowHighlight = rowHighlightStyles[status] || 'hover:bg-slate-50/90';
-
-                return `
-                    <tr onclick="if(!event.target.closest('select,button')) openRecordModal('${item.id}')" title="Clic para abrir y modificar este formato" class="${rowHighlight} transition-colors align-top group cursor-pointer">
-                        <td class="py-3.5 px-4 text-center font-bold text-slate-500 text-xs">${index + 1}</td>
-                        <td class="py-3.5 px-4 font-mono text-xs font-semibold text-indigo-700 whitespace-nowrap">${escapeHTML(item.matricula)}</td>
-                        <td class="py-3.5 px-4 text-xs font-medium text-slate-700">${escapeHTML(item.licenciatura)}</td>
-                        <td class="py-3.5 px-4 text-xs font-bold text-slate-900">${escapeHTML(item.alumno)}</td>
-                        <td class="py-3.5 px-4 text-center whitespace-nowrap">
-                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-semibold bg-white/80 text-slate-700 border border-slate-200">
-                                ${escapeHTML(item.grupo)}
-                            </span>
-                        </td>
-                        <td class="py-3.5 px-4 text-xs text-slate-600 leading-relaxed">${escapeHTML(item.incidencia)}</td>
-                        <td class="py-3.5 px-4 text-xs text-slate-600 leading-relaxed">${escapeHTML(item.accion)}</td>
-                        <td class="py-3.5 px-4 text-xs text-slate-700 leading-relaxed">
-                            <div class="mb-1.5" onclick="event.stopPropagation()">
-                                <select onchange="quickUpdateStatus('${item.id}', this.value)"
-                                    class="px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer focus:outline-none focus:ring-2 transition-all ${statusStyles[status]}">
-                                    <option value="pendiente" ${status === 'pendiente' ? 'selected' : ''}>⏳ Pendiente</option>
-                                    <option value="resuelto" ${status === 'resuelto' ? 'selected' : ''}>✅ Resuelto</option>
-                                    <option value="critica" ${status === 'critica' ? 'selected' : ''}>🚨 Situación Crítica</option>
-                                </select>
-                            </div>
-                            <p>${escapeHTML(item.comentario || 'Sin comentario de cierre registrado.')}</p>
-                        </td>
-                        <td class="py-3.5 px-4 text-right whitespace-nowrap no-print" onclick="event.stopPropagation()">
-                            ${canInteract ? `
-                                <div class="inline-flex items-center gap-1">
-                                    <button onclick="openRecordModal('${item.id}')" title="Editar formato completo" class="p-1.5 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors">
-                                        <i data-lucide="pencil" class="w-4 h-4"></i>
-                                    </button>
-                                    <button onclick="confirmDeleteRecord('${item.id}')" title="Eliminar registro" class="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors">
-                                        <i data-lucide="trash-2" class="w-4 h-4"></i>
-                                    </button>
-                                </div>
-                            ` : ''}
-                        </td>
-                    </tr>
-                `;
-            }).join('');
-
-            lucide.createIcons();
-        };
-
-        // Actualización directa y permanente del estado desde la tabla
-        window.quickUpdateStatus = async function(recordId, newStatus) {
-            const labels = {
-                pendiente: 'Pendiente',
-                resuelto: 'Resuelto',
-                critica: 'Situación Crítica'
-            };
-
-            const updatePayload = {
-                estado: newStatus,
-                updatedAt: Date.now(),
-                updatedBy: sessionUser?.fullname || sessionUser?.username || 'sistema'
-            };
-
-            try {
-                if (isFirebaseReady && currentUserAuth) {
-                    const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas', recordId);
-                    await updateDoc(docRef, updatePayload);
-                } else {
-                    const idx = situacionesData.findIndex(r => r.id === recordId);
-                    if (idx !== -1) {
-                        situacionesData[idx] = { ...situacionesData[idx], ...updatePayload };
-                    }
-                    updateDashboardStats();
-                    renderTable();
+                const ok = await pullFromGithubNow(true);
+                updateLoginGlobalSyncStatus(false);
+                if (ok) {
+                    showToast(`Sincronización global completada (${systemUsersData.length} usuarios detectados)`, "success");
                 }
-                await pushSnapshotToGithub(`Actualización de estado: ${labels[newStatus]}`);
-                showToast(`Estado actualizado y sincronizado globalmente: ${labels[newStatus]}`, "success");
-            } catch (error) {
-                console.error("Error actualizando estado:", error);
-                showToast("No se pudo actualizar el estado", "error");
+            } else {
+                updateLoginGlobalSyncStatus(false);
+                showToast("Estado de sesión verificado", "info");
             }
         };
 
@@ -1842,6 +1338,540 @@
             }
         }
 
+        // Sincronización continua en tiempo real para cualquier URL externa
+        function startRealtimePollingLoop() {
+            if (realtimePollTimer) clearInterval(realtimePollTimer);
+            realtimePollTimer = setInterval(async () => {
+                if (isSyncingNow) return;
+                if (!githubConfig || !githubConfig.owner || !githubConfig.repo || !githubConfig.token) return;
+
+                try {
+                    const { owner, repo, path, token } = githubConfig;
+                    const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${path.replace(/^\/+/, '')}?t=${Date.now()}`;
+                    const resp = await fetch(apiUrl, {
+                        headers: {
+                            'Authorization': `Bearer ${token}`,
+                            'Accept': 'application/vnd.github+json'
+                        }
+                    });
+                    if (!resp.ok) return;
+                    const fileData = await resp.json();
+                    if (fileData.sha && fileData.sha !== lastGithubSha) {
+                        lastGithubSha = fileData.sha;
+                        await pullFromGithubNow(true);
+                        updateLoginGlobalSyncStatus(false);
+                        const syncText = document.getElementById('live-sync-text');
+                        if (syncText) {
+                            syncText.textContent = `Actualizado ${new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+                        }
+                    }
+                } catch (e) {
+                    // Silencioso en segundo plano
+                }
+            }, 4000);
+        }
+
+        // Inicialización de Firebase con respaldo local y sincronización global
+        async function initAppStorage() {
+            const statusDot = document.getElementById('db-status-dot');
+            const statusText = document.getElementById('db-status-text');
+
+            loadSavedGithubConfigLocal();
+            startRealtimePollingLoop();
+
+            try {
+                if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+                    const firebaseConfig = JSON.parse(__firebase_config);
+                    const app = initializeApp(firebaseConfig);
+                    auth = getAuth(app);
+                    db = getFirestore(app);
+
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        await signInWithCustomToken(auth, __initial_auth_token);
+                    } else {
+                        await signInAnonymously(auth);
+                    }
+
+                    onAuthStateChanged(auth, (user) => {
+                        if (user) {
+                            currentUserAuth = user;
+                            isFirebaseReady = true;
+                            statusDot.className = "w-2 h-2 rounded-full bg-emerald-500";
+                            statusText.textContent = "Base de datos sincronizada";
+                            updateLoginGlobalSyncStatus(false);
+                            setupRealtimeListeners();
+                        }
+                    });
+                } else {
+                    throw new Error("Modo local activo");
+                }
+            } catch (error) {
+                console.warn("Ejecutando en modo memoria local:", error.message);
+                isFirebaseReady = false;
+                situacionesData = [...SAMPLE_RECORDS].map((r, idx) => ({ id: 'local-' + idx, ...r }));
+                systemCareersData = DEFAULT_CAREERS.map((name, idx) => ({ id: 'car-' + idx, name }));
+                statusDot.className = "w-2 h-2 rounded-full bg-indigo-500";
+                statusText.textContent = "Sistema listo (Modo Sesión)";
+                updateLoginGlobalSyncStatus(false);
+
+                if (githubConfig && githubConfig.owner && githubConfig.repo && githubConfig.token) {
+                    updateLoginGlobalSyncStatus(true);
+                    await pullFromGithubNow(true);
+                    updateLoginGlobalSyncStatus(false);
+                    statusDot.className = "w-2 h-2 rounded-full bg-emerald-500";
+                    statusText.textContent = "Conectado en tiempo real (Global)";
+                }
+            }
+        }
+
+        // Suscripción en tiempo real a Firestore
+        function setupRealtimeListeners() {
+            if (!isFirebaseReady || !currentUserAuth) return;
+
+            // 1. Escuchar Situaciones Atípicas
+            const situacionesCol = collection(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas');
+            onSnapshot(situacionesCol, async (snapshot) => {
+                if (snapshot.empty && !localStorage.getItem('seeded_' + appId)) {
+                    localStorage.setItem('seeded_' + appId, 'true');
+                    for (const item of SAMPLE_RECORDS) {
+                        await addDoc(situacionesCol, item);
+                    }
+                    return;
+                }
+
+                situacionesData = snapshot.docs
+                    .map(docSnap => ({ id: docSnap.id, ...docSnap.data() }))
+                    .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+
+                updateLicenciaturaFilter();
+                updateGrupoFilter();
+                updateDashboardStats();
+                renderTable();
+            }, (error) => {
+                console.error("Error leyendo situaciones:", error);
+            });
+
+            // 2. Escuchar Usuarios Operativos creados por el Administrador
+            const usersCol = collection(db, 'artifacts', appId, 'public', 'data', 'usuarios_sistema');
+            onSnapshot(usersCol, (snapshot) => {
+                systemUsersData = snapshot.docs.map(docSnap => ({
+                    id: docSnap.id,
+                    ...docSnap.data()
+                }));
+
+                syncActiveSessionWithGlobalUsers();
+                updateLoginGlobalSyncStatus(false);
+                renderUsersTable();
+            }, (error) => {
+                console.error("Error leyendo usuarios:", error);
+            });
+
+            // 3. Escuchar Catálogo de Licenciaturas
+            const careersCol = collection(db, 'artifacts', appId, 'public', 'data', 'licenciaturas_catalogo');
+            onSnapshot(careersCol, async (snapshot) => {
+                if (snapshot.empty && !localStorage.getItem('seeded_careers_' + appId)) {
+                    localStorage.setItem('seeded_careers_' + appId, 'true');
+                    for (const name of DEFAULT_CAREERS) {
+                        await addDoc(careersCol, { name, createdAt: Date.now() });
+                    }
+                    return;
+                }
+                systemCareersData = snapshot.docs
+                    .map(docSnap => ({ id: docSnap.id, ...docSnap.data() }))
+                    .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+
+                updateLicenciaturaFilter();
+                updateRecordCareerSelect();
+                updateDashboardStats();
+                renderCareersTable();
+            }, (error) => {
+                console.error("Error leyendo licenciaturas:", error);
+            });
+
+            // 4. Escuchar Configuración Global de GitHub
+            const configDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'configuracion_sistema', 'github_sync');
+            onSnapshot(configDocRef, async (docSnap) => {
+                if (docSnap.exists()) {
+                    githubConfig = docSnap.data();
+                    localStorage.setItem('gh_config_' + appId, JSON.stringify(githubConfig));
+                    updateGithubConfigUI();
+                    updateLoginGlobalSyncStatus(true);
+                    await pullFromGithubNow(true);
+                    updateLoginGlobalSyncStatus(false);
+                }
+            }, (error) => {
+                console.error("Error leyendo configuración GitHub:", error);
+            });
+        }
+
+        // ==================== CONTROL DE ACCESO UNIFICADO Y PERFILES ====================
+        window.handleUnifiedLogin = async function(e) {
+            e.preventDefault();
+            const codeInput = document.getElementById('access-code');
+            const submitBtn = document.getElementById('btn-login-submit');
+            const btnText = document.getElementById('btn-login-text');
+            const code = codeInput.value.trim();
+            if (!code) return;
+
+            if (submitBtn) submitBtn.disabled = true;
+            if (btnText) btnText.textContent = "Verificando en tiempo real...";
+
+            try {
+                // Sincronizar usuarios antes de validar el código
+                if (githubConfig && githubConfig.owner && githubConfig.repo && githubConfig.token) {
+                    await pullFromGithubNow(true);
+                    updateLoginGlobalSyncStatus(false);
+                }
+
+                if (code === ADMIN_PASSWORD) {
+                    sessionRole = 'admin';
+                    sessionUser = { fullname: 'Administrador General', username: 'admin', role: 'admin' };
+                    enterApplication();
+                    showToast("Bienvenido, Administrador General", "success");
+                    return;
+                }
+
+                const matchedUser = systemUsersData.find(u => u.password === code);
+                if (matchedUser) {
+                    sessionRole = matchedUser.role || 'editor';
+                    sessionUser = matchedUser;
+                    enterApplication();
+                    showToast(`Bienvenido, ${matchedUser.fullname}`, "success");
+                    return;
+                }
+
+                showToast("Código de acceso inválido o no registrado", "error");
+                codeInput.select();
+            } finally {
+                if (submitBtn) submitBtn.disabled = false;
+                if (btnText) btnText.textContent = "Ingresar a mi Perfil";
+            }
+        };
+
+        function syncActiveSessionWithGlobalUsers() {
+            if (!sessionUser || sessionRole === 'admin') return;
+            const updatedUser = systemUsersData.find(u => u.id === sessionUser.id || u.password === sessionUser.password);
+            if (!updatedUser) {
+                window.logout();
+                showToast("Su acceso fue revocado por el Administrador", "error");
+                return;
+            }
+            sessionUser = updatedUser;
+            sessionRole = updatedUser.role || 'editor';
+            const nameEl = document.getElementById('current-user-name');
+            const roleEl = document.getElementById('current-user-role');
+            if (nameEl) nameEl.textContent = sessionUser.fullname;
+            if (roleEl) {
+                roleEl.textContent = sessionRole === 'viewer'
+                    ? 'Operador • Actualización de Estado'
+                    : 'Editor • Captura y Seguimiento';
+            }
+        }
+
+        function enterApplication() {
+            document.getElementById('login-screen').classList.add('hidden');
+            document.getElementById('app-screen').classList.remove('hidden');
+
+            document.getElementById('current-user-name').textContent = sessionUser.fullname;
+            const roleLabels = {
+                admin: 'Administrador • Acceso Total',
+                editor: 'Editor • Captura y Seguimiento',
+                viewer: 'Operador • Actualización de Estado'
+            };
+            document.getElementById('current-user-role').textContent = roleLabels[sessionRole] || 'Usuario Operativo';
+
+            const btnAdmin = document.getElementById('btn-open-admin-panel');
+            if (sessionRole === 'admin') {
+                btnAdmin.classList.remove('hidden');
+                btnAdmin.classList.add('inline-flex');
+            } else {
+                btnAdmin.classList.add('hidden');
+                btnAdmin.classList.remove('inline-flex');
+            }
+
+            updateLicenciaturaFilter();
+            updateGrupoFilter();
+            updateDashboardStats();
+            renderTable();
+            lucide.createIcons();
+        }
+
+        window.logout = function() {
+            sessionRole = null;
+            sessionUser = null;
+            document.getElementById('access-code').value = '';
+            document.getElementById('app-screen').classList.add('hidden');
+            document.getElementById('login-screen').classList.remove('hidden');
+            updateLoginGlobalSyncStatus(false);
+            showToast("Sesión cerrada. Los cambios permanecen guardados.", "info");
+        };
+
+        window.setStatusFilter = function(status) {
+            activeStatusFilter = (activeStatusFilter === status && status !== 'all') ? 'all' : status;
+
+            const cardConfigs = {
+                all: { el: document.getElementById('kpi-card-all'), active: 'border-indigo-500 ring-2 ring-indigo-500/15' },
+                resuelto: { el: document.getElementById('kpi-card-resuelto'), active: 'border-emerald-500 ring-2 ring-emerald-500/15' },
+                pendiente: { el: document.getElementById('kpi-card-pendiente'), active: 'border-amber-500 ring-2 ring-amber-500/15' },
+                critica: { el: document.getElementById('kpi-card-critica'), active: 'border-rose-500 ring-2 ring-rose-500/15' }
+            };
+
+            Object.entries(cardConfigs).forEach(([key, cfg]) => {
+                if (!cfg.el) return;
+                cfg.el.className = `bg-white p-4 rounded-2xl border-2 shadow-sm flex items-center justify-between cursor-pointer hover:shadow-md transition-all select-none ${
+                    activeStatusFilter === key ? cfg.active : 'border-slate-200/80'
+                }`;
+            });
+
+            renderTable();
+        };
+
+        function getRecordStatus(item) {
+            if (item.estado === 'resuelto' || item.estado === 'pendiente' || item.estado === 'critica') {
+                return item.estado;
+            }
+            if (item.comentario && item.comentario.trim().length > 0 && !item.comentario.toLowerCase().includes('pendiente')) {
+                return 'resuelto';
+            }
+            return 'pendiente';
+        }
+
+        function updateDashboardStats() {
+            const careerFilter = document.getElementById('filter-licenciatura')?.value || '';
+            const groupFilter = document.getElementById('filter-grupo')?.value || '';
+
+            const scopedData = situacionesData.filter(item => {
+                const matchesCareer = !careerFilter || item.licenciatura === careerFilter;
+                const matchesGroup = !groupFilter || (item.grupo || '').trim().toUpperCase() === groupFilter;
+                return matchesCareer && matchesGroup;
+            });
+
+            const total = scopedData.length;
+            const solved = scopedData.filter(item => getRecordStatus(item) === 'resuelto').length;
+            const critical = scopedData.filter(item => getRecordStatus(item) === 'critica').length;
+            const pending = scopedData.filter(item => getRecordStatus(item) === 'pendiente').length;
+
+            document.getElementById('stat-total').textContent = total;
+            document.getElementById('stat-solved').textContent = solved;
+            document.getElementById('stat-pending').textContent = pending;
+            document.getElementById('stat-critical').textContent = critical;
+        }
+
+        window.handleFilterChange = function() {
+            updateGrupoFilter();
+            updateDashboardStats();
+            renderTable();
+        };
+
+        function updateLicenciaturaFilter() {
+            const select = document.getElementById('filter-licenciatura');
+            if (!select) return;
+            const currentVal = select.value;
+            const fromCatalog = systemCareersData.map(c => c.name);
+            const fromRecords = situacionesData.map(s => s.licenciatura);
+            const uniqueCareers = [...new Set([...fromCatalog, ...fromRecords].filter(Boolean))].sort();
+
+            select.innerHTML = `<option value="">Todas las Licenciaturas (${situacionesData.length} casos)</option>`;
+            uniqueCareers.forEach(career => {
+                const count = situacionesData.filter(s => s.licenciatura === career).length;
+                const opt = document.createElement('option');
+                opt.value = career;
+                opt.textContent = `${career} (${count} ${count === 1 ? 'caso' : 'casos'})`;
+                select.appendChild(opt);
+            });
+            select.value = uniqueCareers.includes(currentVal) ? currentVal : '';
+        }
+
+        function updateGrupoFilter() {
+            const select = document.getElementById('filter-grupo');
+            if (!select) return;
+            const currentVal = select.value;
+            const careerFilter = document.getElementById('filter-licenciatura')?.value || '';
+            const sourceRecords = careerFilter
+                ? situacionesData.filter(s => s.licenciatura === careerFilter)
+                : situacionesData;
+
+            const uniqueGroups = [...new Set(sourceRecords.map(s => (s.grupo || '').trim().toUpperCase()).filter(Boolean))].sort();
+
+            select.innerHTML = `<option value="">Todos los Grupos (${sourceRecords.length})</option>`;
+            uniqueGroups.forEach(group => {
+                const count = sourceRecords.filter(s => (s.grupo || '').trim().toUpperCase() === group).length;
+                const opt = document.createElement('option');
+                opt.value = group;
+                opt.textContent = `Grupo ${group} (${count})`;
+                select.appendChild(opt);
+            });
+            select.value = uniqueGroups.includes(currentVal) ? currentVal : '';
+        }
+
+        function updateRecordCareerSelect(selectedValue = '') {
+            const select = document.getElementById('field-licenciatura');
+            if (!select) return;
+            const catalogNames = systemCareersData.map(c => c.name).filter(Boolean);
+            const allOptions = selectedValue && !catalogNames.includes(selectedValue)
+                ? [selectedValue, ...catalogNames]
+                : catalogNames;
+
+            select.innerHTML = '<option value="">Seleccione una licenciatura...</option>';
+            allOptions.forEach(career => {
+                const opt = document.createElement('option');
+                opt.value = career;
+                opt.textContent = career;
+                select.appendChild(opt);
+            });
+            if (selectedValue) {
+                select.value = selectedValue;
+            }
+        }
+
+        window.renderTable = function() {
+            const tbody = document.getElementById('situaciones-tbody');
+            const emptyState = document.getElementById('empty-state');
+            const counterBadge = document.getElementById('table-counter-badge');
+            if (!tbody || !emptyState || !counterBadge) return;
+
+            const query = document.getElementById('search-input').value.toLowerCase().trim();
+            const careerFilter = document.getElementById('filter-licenciatura').value;
+            const groupFilter = document.getElementById('filter-grupo').value;
+
+            const filtered = situacionesData.filter(item => {
+                const status = getRecordStatus(item);
+                const matchesStatus = activeStatusFilter === 'all' || status === activeStatusFilter;
+                const matchesCareer = !careerFilter || item.licenciatura === careerFilter;
+                const matchesGroup = !groupFilter || (item.grupo || '').trim().toUpperCase() === groupFilter;
+                const matchesQuery = !query ||
+                    (item.matricula && item.matricula.toLowerCase().includes(query)) ||
+                    (item.alumno && item.alumno.toLowerCase().includes(query)) ||
+                    (item.licenciatura && item.licenciatura.toLowerCase().includes(query)) ||
+                    (item.grupo && item.grupo.toLowerCase().includes(query)) ||
+                    (item.incidencia && item.incidencia.toLowerCase().includes(query)) ||
+                    (item.accion && item.accion.toLowerCase().includes(query)) ||
+                    (item.comentario && item.comentario.toLowerCase().includes(query));
+                return matchesStatus && matchesCareer && matchesGroup && matchesQuery;
+            });
+
+            const filterLabels = {
+                all: '',
+                resuelto: ' • Filtro: Con Solución Documentada',
+                pendiente: ' • Filtro: En Seguimiento',
+                critica: ' • Filtro: Situación Crítica'
+            };
+
+            const careerPill = document.getElementById('active-career-count-pill');
+            const careerPillText = document.getElementById('active-career-count-text');
+            const tableSubtitle = document.getElementById('table-subtitle');
+
+            if (careerFilter) {
+                const totalInCareer = situacionesData.filter(s => s.licenciatura === careerFilter).length;
+                careerPill.classList.remove('hidden');
+                careerPillText.textContent = `${careerFilter}: ${totalInCareer} ${totalInCareer === 1 ? 'caso' : 'casos'}`;
+                tableSubtitle.textContent = `Registro Oficial — ${careerFilter}`;
+            } else {
+                careerPill.classList.add('hidden');
+                tableSubtitle.textContent = 'Registro Oficial de Situaciones Atípicas';
+            }
+
+            counterBadge.textContent = `Mostrando ${filtered.length} de ${situacionesData.length} registros${filterLabels[activeStatusFilter] || ''}`;
+            const canInteract = sessionRole === 'admin' || sessionRole === 'editor' || sessionRole === 'viewer';
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                return;
+            }
+            emptyState.classList.add('hidden');
+
+            tbody.innerHTML = filtered.map((item, index) => {
+                const status = getRecordStatus(item);
+                const statusStyles = {
+                    resuelto: 'bg-emerald-100/80 text-emerald-800 border-emerald-300 focus:ring-emerald-500',
+                    pendiente: 'bg-orange-100/80 text-orange-800 border-orange-300 focus:ring-orange-500',
+                    critica: 'bg-rose-100/80 text-rose-800 border-rose-300 focus:ring-rose-500'
+                };
+                const rowHighlightStyles = {
+                    resuelto: 'bg-emerald-50/75 hover:bg-emerald-100/70 border-l-4 border-l-emerald-500',
+                    pendiente: 'bg-orange-50/75 hover:bg-orange-100/70 border-l-4 border-l-orange-500',
+                    critica: 'bg-rose-50/80 hover:bg-rose-100/75 border-l-4 border-l-rose-600'
+                };
+                const rowHighlight = rowHighlightStyles[status] || 'hover:bg-slate-50/90';
+
+                return `
+                    <tr onclick="if(!event.target.closest('select,button')) openRecordModal('${item.id}')" title="Clic para abrir y modificar este formato" class="${rowHighlight} transition-colors align-top group cursor-pointer">
+                        <td class="py-3.5 px-4 text-center font-bold text-slate-500 text-xs">${index + 1}</td>
+                        <td class="py-3.5 px-4 font-mono text-xs font-semibold text-indigo-700 whitespace-nowrap">${escapeHTML(item.matricula)}</td>
+                        <td class="py-3.5 px-4 text-xs font-medium text-slate-700">${escapeHTML(item.licenciatura)}</td>
+                        <td class="py-3.5 px-4 text-xs font-bold text-slate-900">${escapeHTML(item.alumno)}</td>
+                        <td class="py-3.5 px-4 text-center whitespace-nowrap">
+                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-semibold bg-white/80 text-slate-700 border border-slate-200">
+                                ${escapeHTML(item.grupo)}
+                            </span>
+                        </td>
+                        <td class="py-3.5 px-4 text-xs text-slate-600 leading-relaxed">${escapeHTML(item.incidencia)}</td>
+                        <td class="py-3.5 px-4 text-xs text-slate-600 leading-relaxed">${escapeHTML(item.accion)}</td>
+                        <td class="py-3.5 px-4 text-xs text-slate-700 leading-relaxed">
+                            <div class="mb-1.5" onclick="event.stopPropagation()">
+                                <select onchange="quickUpdateStatus('${item.id}', this.value)"
+                                    class="px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer focus:outline-none focus:ring-2 transition-all ${statusStyles[status]}">
+                                    <option value="pendiente" ${status === 'pendiente' ? 'selected' : ''}>⏳ Pendiente</option>
+                                    <option value="resuelto" ${status === 'resuelto' ? 'selected' : ''}>✅ Resuelto</option>
+                                    <option value="critica" ${status === 'critica' ? 'selected' : ''}>🚨 Situación Crítica</option>
+                                </select>
+                            </div>
+                            <p>${escapeHTML(item.comentario || 'Sin comentario de cierre registrado.')}</p>
+                        </td>
+                        <td class="py-3.5 px-4 text-right whitespace-nowrap no-print" onclick="event.stopPropagation()">
+                            ${canInteract ? `
+                                <div class="inline-flex items-center gap-1">
+                                    <button onclick="openRecordModal('${item.id}')" title="Editar formato completo" class="p-1.5 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors">
+                                        <i data-lucide="pencil" class="w-4 h-4"></i>
+                                    </button>
+                                    <button onclick="confirmDeleteRecord('${item.id}')" title="Eliminar registro" class="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors">
+                                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                    </button>
+                                </div>
+                            ` : ''}
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+
+            lucide.createIcons();
+        };
+
+        // Actualización directa y permanente del estado desde la tabla
+        window.quickUpdateStatus = async function(recordId, newStatus) {
+            const labels = {
+                pendiente: 'Pendiente',
+                resuelto: 'Resuelto',
+                critica: 'Situación Crítica'
+            };
+
+            const updatePayload = {
+                estado: newStatus,
+                updatedAt: Date.now(),
+                updatedBy: sessionUser?.fullname || sessionUser?.username || 'sistema'
+            };
+
+            try {
+                if (isFirebaseReady && currentUserAuth) {
+                    const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas', recordId);
+                    await updateDoc(docRef, updatePayload);
+                } else {
+                    const idx = situacionesData.findIndex(r => r.id === recordId);
+                    if (idx !== -1) {
+                        situacionesData[idx] = { ...situacionesData[idx], ...updatePayload };
+                    }
+                    updateDashboardStats();
+                    renderTable();
+                }
+                await pushSnapshotToGithub(`Actualización de estado: ${labels[newStatus]}`);
+                showToast(`Estado actualizado y sincronizado globalmente: ${labels[newStatus]}`, "success");
+            } catch (error) {
+                console.error("Error actualizando estado:", error);
+                showToast("No se pudo actualizar el estado", "error");
+            }
+        };
+
         window.saveGithubConfig = async function(e) {
             e.preventDefault();
             const configData = {
@@ -1853,7 +1883,7 @@
             };
 
             githubConfig = configData;
-            localStorage.setItem('gh_config_' + appId, JSON.stringify(configData));
+            localStorage.setItem('gh_config_' + appId, JSON.stringify(githubConfig));
 
             try {
                 if (isFirebaseReady && currentUserAuth) {
@@ -1861,7 +1891,6 @@
                     await setDoc(configDocRef, configData, { merge: true });
                 }
 
-                // Intentar extraer primero si ya existe el archivo en GitHub; si no existe, crear/subir snapshot inicial
                 const pulled = await pullFromGithubNow(true);
                 if (pulled) {
                     await autoDeployWebAppToGithub("Sincronización y despliegue inicial");
@@ -1872,26 +1901,22 @@
                         showToast("Repositorio GitHub conectado y página auto-desplegada", "success");
                     }
                 }
+                updateLoginGlobalSyncStatus(false);
             } catch (err) {
                 console.error("Error guardando configuración GitHub:", err);
                 showToast("Error al guardar configuración de GitHub", "error");
             }
         };
 
-        // Auto-despliega la última versión completa de la página (index.html) en GitHub para reflejar cambios en cualquier URL
-        async function autoDeployWebAppToGithub(reason = "Auto-despliegue de versión") {
+        // Auto-desplegar index.html actualizado con la vinculación global incrustada
+        async function autoDeployWebAppToGithub(reason = "Auto-despliegue de aplicación") {
             if (!githubConfig || !githubConfig.owner || !githubConfig.repo || !githubConfig.token) return false;
+
             const { owner, repo, token } = githubConfig;
             const indexApiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/index.html`;
 
             try {
-                // Clonar el HTML actual limpio (sin estados modales abiertos)
                 const docClone = document.documentElement.cloneNode(true);
-                const modalIds = ['record-modal', 'admin-modal', 'confirm-modal'];
-                modalIds.forEach(id => {
-                    const el = docClone.querySelector('#' + id);
-                    if (el && !el.classList.contains('hidden')) el.classList.add('hidden');
-                });
                 const loginEl = docClone.querySelector('#login-screen');
                 const appEl = docClone.querySelector('#app-screen');
                 if (loginEl) loginEl.classList.remove('hidden');
@@ -1905,11 +1930,11 @@
                     token: githubConfig.token
                 });
                 fullHtml = fullHtml.replace(
-                    /const EMBEDDED_GH_CONFIG = .*?;/,
+                    'const EMBEDDED_GH_CONFIG = null;',
                     `const EMBEDDED_GH_CONFIG = ${embeddedPayload};`
                 );
-                const base64Html = btoa(unescape(encodeURIComponent(fullHtml)));
 
+                const base64Html = btoa(unescape(encodeURIComponent(fullHtml)));
                 let indexSha = null;
                 const getIndexResp = await fetch(indexApiUrl, {
                     headers: {
@@ -2112,6 +2137,7 @@
                         renderUsersTable();
                         renderCareersTable();
                         syncActiveSessionWithGlobalUsers();
+                        updateLoginGlobalSyncStatus(false);
                     }
                     if (!silentIfNotFound) {
                         showToast(`Se extrajeron ${parsed.situaciones.length} registros, usuarios y licenciaturas desde GitHub`, "success");
