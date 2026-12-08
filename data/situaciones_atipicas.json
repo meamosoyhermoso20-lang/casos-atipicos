@@ -1,8 +1,8 @@
 {
-  "ultimaActualizacion": "2026-12-08T19:57:28.595Z",
+  "ultimaActualizacion": "2026-12-08T20:51:21.693Z",
   "actualizadoPor": "Administrador General",
-  "motivo": "Modificación de usuario usuario",
-  "totalRegistros": 1,
+  "motivo": "Alta de alumno 321",
+  "totalRegistros": 2,
   "situaciones": [
     {
       "id": "local-2",
@@ -15,6 +15,20 @@
       "accion": "Depuración de registro duplicado en base de datos central y unificación de historial.",
       "comentario": "Solucionado. Se mantiene activa únicamente la matrícula 20241120.",
       "createdAt": 1796758101990
+    },
+    {
+      "id": "local-1796763081687",
+      "matricula": "321",
+      "alumno": "SDFGHJKLÑ",
+      "licenciatura": "Ingeniería en Sistemas Computacionales",
+      "grupo": "321",
+      "estado": "pendiente",
+      "incidencia": ",bn{ljnñ{lnl",
+      "accion": "lknñlnñlnkñljn",
+      "comentario": "",
+      "updatedAt": 1796763081687,
+      "updatedBy": "admin",
+      "createdAt": 1796763081687
     }
   ],
   "licenciaturas": [
