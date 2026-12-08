@@ -720,6 +720,8 @@
         let isSyncingNow = false;
         let lastLocalMutationAt = 0; // Protege los cambios recién guardados contra caché atrasada de CDN
         let currentStateRevision = 0; // Número de versión secuencial de los datos
+        let githubPushQueue = Promise.resolve(); // Cola atómica para evitar colisiones de SHA en guardados rápidos
+        let pendingPushReason = null;
         let localBroadcastChannel = null;
         try {
             if (typeof BroadcastChannel !== 'undefined') {
@@ -1151,42 +1153,11 @@
             const runSyncCycle = async () => {
                 if (document.hidden) return;
                 if (isSyncingNow) return;
-                if (Date.now() - lastLocalMutationAt < 5000) return;
+                if (Date.now() - lastLocalMutationAt < 2500) return;
 
                 isSyncingNow = true;
                 try {
-                    if (isFirebaseReady && db) {
-                        const [sitSnap, usrSnap, carSnap] = await Promise.all([
-                            getDocs(collection(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas')),
-                            getDocs(collection(db, 'artifacts', appId, 'public', 'data', 'usuarios_sistema')),
-                            getDocs(collection(db, 'artifacts', appId, 'public', 'data', 'licenciaturas_catalogo'))
-                        ]);
-                        const remoteSit = sitSnap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-                        const remoteUsr = usrSnap.docs.map(d => ({ id: d.id, ...d.data() }));
-                        const remoteCar = carSnap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.name || '').localeCompare(b.name || ''));
-
-                        const localSig = JSON.stringify({ s: situacionesData, u: systemUsersData, c: systemCareersData });
-                        const remoteSig = JSON.stringify({ s: remoteSit, u: remoteUsr, c: remoteCar });
-
-                        if (localSig !== remoteSig && (remoteSit.length > 0 || situacionesData.length > 0)) {
-                            situacionesData = remoteSit;
-                            systemUsersData = remoteUsr;
-                            if (remoteCar.length > 0) systemCareersData = remoteCar;
-                            persistStateSnapshotLocally(false);
-                            updateLicenciaturaFilter();
-                            updateGrupoFilter();
-                            updateRecordCareerSelect(document.getElementById('field-licenciatura')?.value || '');
-                            updateDashboardStats();
-                            renderTable();
-                            renderUsersTable();
-                            renderCareersTable();
-                            updateLoginGlobalSyncStatus(false);
-                            syncActiveUserSession();
-                            const liveText = document.getElementById('live-sync-text');
-                            if (liveText) liveText.textContent = `Actualizado • ${new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
-                        }
-                    }
-
+// ... existing code ... -->
                     if (githubConfig && githubConfig.owner && githubConfig.repo) {
                         await pullFromGithubNow(true);
                         await checkLatestDeployedWebVersion();
@@ -1196,7 +1167,7 @@
                 }
             };
 
-            realtimePollTimer = setInterval(runSyncCycle, 1200);
+            realtimePollTimer = setInterval(runSyncCycle, 350);
             document.addEventListener('visibilitychange', () => {
                 if (!document.hidden) runSyncCycle();
             });
@@ -2041,6 +2012,24 @@
                 return false;
             }
 
+            pendingPushReason = reason;
+            githubPushQueue = githubPushQueue.then(async () => {
+                const currentReason = pendingPushReason || reason;
+                pendingPushReason = null;
+                return await executeAtomicGithubPush(currentReason);
+            }).catch((err) => {
+                console.error("Error en cola de sincronización GitHub:", err);
+                return false;
+            });
+
+            return await githubPushQueue;
+        }
+
+        async function executeAtomicGithubPush(reason = "Actualización automática") {
+            if (!githubConfig || !githubConfig.owner || !githubConfig.repo || !githubConfig.token) {
+                return false;
+            }
+
             const { owner, repo, path, token } = githubConfig;
             const cleanPath = (path || 'data/situaciones_atipicas.json').replace(/^\/+/, '');
             const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${cleanPath}`;
@@ -2060,13 +2049,14 @@
             const base64Content = btoa(unescape(encodeURIComponent(jsonString)));
 
             try {
-                let currentSha = null;
-                const getResp = await fastFetch(apiUrl, {
+                let currentSha = lastGithubSha;
+                const getResp = await fastFetch(`${apiUrl}?t=${Date.now()}`, {
                     headers: {
                         'Authorization': `Bearer ${token}`,
                         'Accept': 'application/vnd.github+json'
-                    }
-                }, 3500);
+                    },
+                    cache: 'no-store'
+                }, 2500);
 
                 if (getResp.ok) {
                     const existingFile = await getResp.json();
@@ -2087,7 +2077,7 @@
                         'Content-Type': 'application/json'
                     },
                     body: JSON.stringify(putBody)
-                }, 4000);
+                }, 3000);
 
                 if (!putResp.ok) {
                     const errJson = await putResp.json().catch(() => ({}));
@@ -2104,7 +2094,7 @@
                 updateGithubConfigUI();
 
                 const liveText = document.getElementById('live-sync-text');
-                if (liveText) liveText.textContent = `En vivo • ${reason}`;
+                if (liveText) liveText.textContent = `Guardado en vivo • ${reason}`;
 
                 if (isFirebaseReady && currentUserAuth) {
                     const configDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'configuracion_sistema', 'github_sync');
@@ -2135,11 +2125,11 @@
             let parsed = null;
             let remoteSha = null;
 
-            // Carrera paralela entre API de GitHub y Raw CDN para obtener la respuesta más rápida
+            // Carrera paralela entre API de GitHub y Raw CDN sin caché para obtener el dato más reciente al instante
             const fetchFromApi = async () => {
                 const headers = { 'Accept': 'application/vnd.github+json' };
                 if (token) headers['Authorization'] = `Bearer ${token}`;
-                const resp = await fastFetch(`${apiUrl}?t=${Date.now()}`, { headers, cache: 'no-store' }, 3000);
+                const resp = await fastFetch(`${apiUrl}?t=${Date.now()}`, { headers, cache: 'no-store' }, 2200);
                 if (!resp.ok) throw new Error(`API HTTP ${resp.status}`);
                 const fileData = await resp.json();
                 if (silent && lastGithubSha && fileData.sha === lastGithubSha) {
@@ -2153,7 +2143,7 @@
                 const branches = ['main', 'master'];
                 return await Promise.any(branches.map(async (branch) => {
                     const rawUrl = `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${branch}/${cleanPath}?t=${Date.now()}`;
-                    const rawResp = await fastFetch(rawUrl, { cache: 'no-store' }, 3000);
+                    const rawResp = await fastFetch(rawUrl, { cache: 'no-store' }, 2200);
                     if (!rawResp.ok) throw new Error(`RAW HTTP ${rawResp.status}`);
                     const text = await rawResp.text();
                     return { parsed: JSON.parse(text), sha: null };
@@ -2171,12 +2161,14 @@
             }
 
             if (!parsed) return;
-            if (remoteSha) lastGithubSha = remoteSha;
 
-            // Ignorar si la revisión remota es más antigua que una modificación local reciente
-            if (silent && typeof parsed.revision === 'number' && parsed.revision < currentStateRevision) {
+            // Ignorar cualquier versión atrasada respecto al estado actual guardado
+            if (silent && typeof parsed.revision === 'number' && parsed.revision <= currentStateRevision) {
+                if (remoteSha && parsed.revision === currentStateRevision) lastGithubSha = remoteSha;
                 return;
             }
+
+            if (remoteSha) lastGithubSha = remoteSha;
             if (typeof parsed.revision === 'number') {
                 currentStateRevision = Math.max(currentStateRevision, parsed.revision);
             }
