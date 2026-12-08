@@ -1,8 +1,8 @@
 {
-  "ultimaActualizacion": "2026-12-08T20:55:14.590Z",
+  "ultimaActualizacion": "2026-12-08T20:55:42.171Z",
   "actualizadoPor": "Administrador General",
   "motivo": "Alta de alumno 321",
-  "totalRegistros": 3,
+  "totalRegistros": 4,
   "situaciones": [
     {
       "id": "local-1796763105406",
@@ -45,6 +45,20 @@
       "updatedAt": 1796763314587,
       "updatedBy": "admin",
       "createdAt": 1796763314588
+    },
+    {
+      "id": "local-1796763342170",
+      "matricula": "321",
+      "alumno": "SDFGHJKLÑ",
+      "licenciatura": "Ingeniería en Sistemas Computacionales",
+      "grupo": "6345",
+      "estado": "pendiente",
+      "incidencia": "321",
+      "accion": "321",
+      "comentario": "",
+      "updatedAt": 1796763342170,
+      "updatedBy": "admin",
+      "createdAt": 1796763342170
     }
   ],
   "licenciaturas": [
