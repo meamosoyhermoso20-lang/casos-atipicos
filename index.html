@@ -147,7 +147,7 @@
                         <!-- Indicador de Conexión al Servidor y Sincronización Global Activa -->
                         <div id="live-sync-pill" onclick="forceGlobalServerSync(false)" title="Clic para sincronizar con el servidor ahora • Sincronización global activa" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 cursor-pointer hover:bg-amber-100 transition-colors max-w-[190px] sm:max-w-sm">
                             <span id="live-sync-dot" class="w-2 h-2 rounded-full bg-amber-500 animate-ping shrink-0"></span>
-                            <span id="live-sync-text" class="truncate">Desplegando v1796766679958...</span>
+                            <span id="live-sync-text" class="truncate">Desplegando v1796766679959...</span>
                         </div>
 
                         <!-- Botón Panel Administrador (Solo visible para Admin) -->
@@ -180,7 +180,7 @@
                 <div id="kpi-card-all" onclick="setStatusFilter('all')" title="Clic para ver todas las situaciones" class="bg-white p-4 rounded-2xl border-2 border-indigo-500 ring-2 ring-indigo-500/15 shadow-sm flex items-center justify-between cursor-pointer hover:shadow-md transition-all select-none">
                     <div>
                         <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Total Situaciones</p>
-                        <p id="stat-total" class="text-2xl font-bold text-slate-900 mt-1">5</p>
+                        <p id="stat-total" class="text-2xl font-bold text-slate-900 mt-1">6</p>
                     </div>
                     <div class="w-11 h-11 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
                         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="layers" aria-hidden="true" class="lucide lucide-layers w-5 h-5"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"></path><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"></path><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"></path></svg>
@@ -189,7 +189,7 @@
                 <div id="kpi-card-resuelto" onclick="setStatusFilter('resuelto')" title="Clic para filtrar casos con solución documentada" class="bg-white p-4 rounded-2xl border-2 border-slate-200/80 shadow-sm flex items-center justify-between cursor-pointer hover:border-emerald-300 hover:shadow-md transition-all select-none">
                     <div>
                         <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Con Solución Documentada</p>
-                        <p id="stat-solved" class="text-2xl font-bold text-emerald-600 mt-1">1</p>
+                        <p id="stat-solved" class="text-2xl font-bold text-emerald-600 mt-1">2</p>
                     </div>
                     <div class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
                         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="check-circle-2" aria-hidden="true" class="lucide lucide-check-circle-2 w-5 h-5"><circle cx="12" cy="12" r="10"></circle><path d="m16 9-5.5 5.5L8 12"></path></svg>
@@ -225,8 +225,8 @@
                         </span>
                         <input type="text" id="search-input" oninput="renderTable()" placeholder="Buscar por matrícula, alumno, grupo o incidencia..." class="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all">
                     </div>
-                    <select id="filter-licenciatura" onchange="handleFilterChange()" class="px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500"><option value="">Todas las Licenciaturas (5 casos)</option><option value="Ingeniería en Sistemas Computacionales">Ingeniería en Sistemas Computacionales (3 casos)</option><option value="Licenciatura en Administración de Empresas">Licenciatura en Administración de Empresas (1 caso)</option><option value="Licenciatura en Contaduría Pública">Licenciatura en Contaduría Pública (0 casos)</option><option value="Licenciatura en Derecho">Licenciatura en Derecho (1 caso)</option><option value="Licenciatura en Enfermería">Licenciatura en Enfermería (0 casos)</option><option value="Licenciatura en Pedagogía">Licenciatura en Pedagogía (0 casos)</option><option value="Licenciatura en Psicología">Licenciatura en Psicología (0 casos)</option></select>
-                    <select id="filter-grupo" onchange="handleFilterChange()" class="px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"><option value="">Todos los Grupos (5)</option><option value="123">Grupo 123 (1)</option><option value="132">Grupo 132 (3)</option><option value="6345">Grupo 6345 (1)</option></select>
+                    <select id="filter-licenciatura" onchange="handleFilterChange()" class="px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500"><option value="">Todas las Licenciaturas (6 casos)</option><option value="Ingeniería en Sistemas Computacionales">Ingeniería en Sistemas Computacionales (3 casos)</option><option value="Licenciatura en Administración de Empresas">Licenciatura en Administración de Empresas (2 casos)</option><option value="Licenciatura en Contaduría Pública">Licenciatura en Contaduría Pública (0 casos)</option><option value="Licenciatura en Derecho">Licenciatura en Derecho (1 caso)</option><option value="Licenciatura en Enfermería">Licenciatura en Enfermería (0 casos)</option><option value="Licenciatura en Pedagogía">Licenciatura en Pedagogía (0 casos)</option><option value="Licenciatura en Psicología">Licenciatura en Psicología (0 casos)</option></select>
+                    <select id="filter-grupo" onchange="handleFilterChange()" class="px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"><option value="">Todos los Grupos (6)</option><option value="123">Grupo 123 (1)</option><option value="132">Grupo 132 (4)</option><option value="6345">Grupo 6345 (1)</option></select>
                 </div>
 
                 <!-- Botones de Acción -->
@@ -259,7 +259,7 @@
                             <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="graduation-cap" aria-hidden="true" class="lucide lucide-graduation-cap w-3.5 h-3.5"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"></path><path d="M22 10v6"></path><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"></path></svg>
                             <span id="active-career-count-text"></span>
                         </span>
-                        <span id="table-counter-badge" class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-white/10 text-slate-200 w-fit">Mostrando 5 de 5 registros</span>
+                        <span id="table-counter-badge" class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-white/10 text-slate-200 w-fit">Mostrando 6 de 6 registros</span>
                     </div>
                 </div>
 
@@ -374,7 +374,7 @@
     </div>
 
     <!-- ==================== MODAL: PANEL DE ADMINISTRADOR (GESTIÓN DE USUARIOS Y LICENCIATURAS) ==================== -->
-    <div id="admin-modal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div id="admin-modal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto hidden">
         <div class="bg-white rounded-2xl shadow-2xl max-w-4xl w-full overflow-hidden border border-slate-200 my-8">
             <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
                 <div class="flex items-center gap-3">
@@ -601,7 +601,7 @@
 
                         <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1.5">
                             <p class="font-semibold text-slate-700">Última sincronización externa (GitHub):</p>
-                            <p id="github-last-sync-info" class="font-mono text-[11px] text-slate-500">8/12/2026, 4:47:55 p.m. • Sincronización inicial desde Control Escolar</p>
+                            <p id="github-last-sync-info" class="font-mono text-[11px] text-slate-500">8/12/2026, 4:50:24 p.m. • Alta de alumno 123</p>
                         </div>
                     </div>
 
@@ -647,7 +647,7 @@
     </div>
 
     <!-- ==================== NOTIFICACIÓN TOAST FLOTANTE ==================== -->
-    <div id="toast-container" class="fixed bottom-5 right-5 z-[70] flex flex-col gap-2 pointer-events-none"><div class="pointer-events-auto px-4 py-3 rounded-xl shadow-lg border-l-4 text-xs font-medium flex items-center gap-2.5 transform transition-all duration-300 bg-slate-900 text-white border-emerald-500">Registro guardado y sincronizado globalmente</div></div>
+    <div id="toast-container" class="fixed bottom-5 right-5 z-[70] flex flex-col gap-2 pointer-events-none"><div class="pointer-events-auto px-4 py-3 rounded-xl shadow-lg border-l-4 text-xs font-medium flex items-center gap-2.5 transform transition-all duration-300 bg-slate-900 text-white border-emerald-500">Registro guardado y sincronizado globalmente</div><div class="pointer-events-auto px-4 py-3 rounded-xl shadow-lg border-l-4 text-xs font-medium flex items-center gap-2.5 transform transition-all duration-300 bg-slate-900 text-white border-emerald-500">Registro guardado y sincronizado globalmente</div></div>
 
     <!-- ==================== LÓGICA DE APLICACIÓN Y FIREBASE ==================== -->
     <script type="module">
@@ -684,7 +684,7 @@
         let localBroadcastChannel = null;
 
         const EMBEDDED_GH_CONFIG = {"owner":"meamosoyhermoso20-lang","repo":"casos-atipicos","path":"data/situaciones_atipicas.json"};
-        const EMBEDDED_INITIAL_SNAPSHOT = {"revision":1796766679958,"deployedAt":"2026-12-08T22:48:09.419Z","reason":"Despliegue manual desde Panel","situaciones":[{"id":"local-1796763342170","matricula":"321","alumno":"SDFGHJKLÑ","licenciatura":"Ingeniería en Sistemas Computacionales","grupo":"6345","estado":"pendiente","incidencia":"321","accion":"321","comentario":"","updatedAt":1796763342170,"updatedBy":"admin","createdAt":1796763342170},{"id":"local-1796764750387","matricula":"1123","alumno":"13","licenciatura":"Licenciatura en Derecho","grupo":"132","estado":"pendiente","incidencia":"132","accion":"123","comentario":"","updatedAt":1796764750387,"updatedBy":"admin","createdAt":1796764750387},{"id":"local-1796766024977","matricula":"123","alumno":"132","licenciatura":"Ingeniería en Sistemas Computacionales","grupo":"132","estado":"pendiente","incidencia":"123","accion":"132","comentario":"","updatedAt":1796766024977,"updatedBy":"admin","createdAt":1796766024977},{"id":"local-1796769917350","matricula":"12","alumno":"132","licenciatura":"Licenciatura en Administración de Empresas","grupo":"123","estado":"pendiente","incidencia":"132","accion":"132","comentario":"","updatedAt":1796769917350,"updatedBy":"admin","createdAt":1796769917350},{"id":"local-1796769969176","matricula":"132","alumno":"132","licenciatura":"Ingeniería en Sistemas Computacionales","grupo":"132","estado":"resuelto","incidencia":"12","accion":"132","comentario":"132","updatedAt":1796769969176,"updatedBy":"admin","createdAt":1796769969176}],"licenciaturas":["Licenciatura en Derecho","Licenciatura en Administración de Empresas","Licenciatura en Contaduría Pública","Ingeniería en Sistemas Computacionales","Licenciatura en Psicología","Licenciatura en Pedagogía","Licenciatura en Enfermería"],"usuariosOperativos":[{"id":"usr-1796759214835","fullname":"usuario","username":"usuario","password":"123","role":"editor"}]};
+        const EMBEDDED_INITIAL_SNAPSHOT = {"revision":1796766679959,"deployedAt":"2026-12-08T22:50:24.645Z","reason":"Alta de alumno 123","situaciones":[{"id":"local-1796763342170","matricula":"321","alumno":"SDFGHJKLÑ","licenciatura":"Ingeniería en Sistemas Computacionales","grupo":"6345","estado":"pendiente","incidencia":"321","accion":"321","comentario":"","updatedAt":1796763342170,"updatedBy":"admin","createdAt":1796763342170},{"id":"local-1796764750387","matricula":"1123","alumno":"13","licenciatura":"Licenciatura en Derecho","grupo":"132","estado":"pendiente","incidencia":"132","accion":"123","comentario":"","updatedAt":1796764750387,"updatedBy":"admin","createdAt":1796764750387},{"id":"local-1796766024977","matricula":"123","alumno":"132","licenciatura":"Ingeniería en Sistemas Computacionales","grupo":"132","estado":"pendiente","incidencia":"123","accion":"132","comentario":"","updatedAt":1796766024977,"updatedBy":"admin","createdAt":1796766024977},{"id":"local-1796769917350","matricula":"12","alumno":"132","licenciatura":"Licenciatura en Administración de Empresas","grupo":"123","estado":"pendiente","incidencia":"132","accion":"132","comentario":"","updatedAt":1796769917350,"updatedBy":"admin","createdAt":1796769917350},{"id":"local-1796769969176","matricula":"132","alumno":"132","licenciatura":"Ingeniería en Sistemas Computacionales","grupo":"132","estado":"resuelto","incidencia":"12","accion":"132","comentario":"132","updatedAt":1796769969176,"updatedBy":"admin","createdAt":1796769969176},{"id":"local-1796770222591","matricula":"123","alumno":"132","licenciatura":"Licenciatura en Administración de Empresas","grupo":"132","estado":"resuelto","incidencia":"132","accion":"132","comentario":"132","updatedAt":1796770222591,"updatedBy":"admin","createdAt":1796770222591}],"licenciaturas":["Licenciatura en Derecho","Licenciatura en Administración de Empresas","Licenciatura en Contaduría Pública","Ingeniería en Sistemas Computacionales","Licenciatura en Psicología","Licenciatura en Pedagogía","Licenciatura en Enfermería"],"usuariosOperativos":[{"id":"usr-1796759214835","fullname":"usuario","username":"usuario","password":"123","role":"editor"}]};
 
         const DEFAULT_CAREERS = [
             "Licenciatura en Derecho",
