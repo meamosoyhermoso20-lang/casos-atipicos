@@ -147,7 +147,7 @@
                         <!-- Indicador de Sincronización Global en Tiempo Real -->
                         <div id="live-sync-pill" title="Todos los cambios se guardan y sincronizan globalmente en tiempo real" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                             <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                            <span id="live-sync-text">Desplegado 02:53:36 p.m.</span>
+                            <span id="live-sync-text">Desplegado 02:53:48 p.m.</span>
                         </div>
 
                         <!-- Botón Panel Administrador (Solo visible para Admin) -->
@@ -177,16 +177,16 @@
             
             <!-- Tarjetas de Resumen (KPIs) -->
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 no-print">
-                <div id="kpi-card-all" onclick="setStatusFilter('all')" title="Clic para ver todas las situaciones" class="bg-white p-4 rounded-2xl border-2 shadow-sm flex items-center justify-between cursor-pointer hover:shadow-md transition-all select-none border-indigo-500 ring-2 ring-indigo-500/15">
+                <div id="kpi-card-all" onclick="setStatusFilter('all')" title="Clic para ver todas las situaciones" class="bg-white p-4 rounded-2xl border-2 shadow-sm flex items-center justify-between cursor-pointer hover:shadow-md transition-all select-none border-slate-200/80">
                     <div>
                         <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Total Situaciones</p>
-                        <p id="stat-total" class="text-2xl font-bold text-slate-900 mt-1">2</p>
+                        <p id="stat-total" class="text-2xl font-bold text-slate-900 mt-1">3</p>
                     </div>
                     <div class="w-11 h-11 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
                         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="layers" aria-hidden="true" class="lucide lucide-layers w-5 h-5"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"></path><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"></path><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"></path></svg>
                     </div>
                 </div>
-                <div id="kpi-card-resuelto" onclick="setStatusFilter('resuelto')" title="Clic para filtrar casos con solución documentada" class="bg-white p-4 rounded-2xl border-2 shadow-sm flex items-center justify-between cursor-pointer hover:shadow-md transition-all select-none border-slate-200/80">
+                <div id="kpi-card-resuelto" onclick="setStatusFilter('resuelto')" title="Clic para filtrar casos con solución documentada" class="bg-white p-4 rounded-2xl border-2 shadow-sm flex items-center justify-between cursor-pointer hover:shadow-md transition-all select-none border-emerald-500 ring-2 ring-emerald-500/15">
                     <div>
                         <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Con Solución Documentada</p>
                         <p id="stat-solved" class="text-2xl font-bold text-emerald-600 mt-1">0</p>
@@ -198,7 +198,7 @@
                 <div id="kpi-card-pendiente" onclick="setStatusFilter('pendiente')" title="Clic para filtrar casos en seguimiento" class="bg-white p-4 rounded-2xl border-2 shadow-sm flex items-center justify-between cursor-pointer hover:shadow-md transition-all select-none border-slate-200/80">
                     <div>
                         <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">En Seguimiento</p>
-                        <p id="stat-pending" class="text-2xl font-bold text-amber-600 mt-1">2</p>
+                        <p id="stat-pending" class="text-2xl font-bold text-amber-600 mt-1">3</p>
                     </div>
                     <div class="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
                         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="clock" aria-hidden="true" class="lucide lucide-clock w-5 h-5"><circle cx="12" cy="12" r="10"></circle><path d="M12 6v6l4 2"></path></svg>
@@ -225,8 +225,8 @@
                         </span>
                         <input type="text" id="search-input" oninput="renderTable()" placeholder="Buscar por matrícula, alumno, grupo o incidencia..." class="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all">
                     </div>
-                    <select id="filter-licenciatura" onchange="handleFilterChange()" class="px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500"><option value="">Todas las Licenciaturas (5 casos)</option><option value="Ingeniería en Sistemas Computacionales">Ingeniería en Sistemas Computacionales (1 caso)</option><option value="Licenciatura en Administración de Empresas">Licenciatura en Administración de Empresas (3 casos)</option><option value="Licenciatura en Contaduría Pública">Licenciatura en Contaduría Pública (1 caso)</option><option value="Licenciatura en Derecho">Licenciatura en Derecho (0 casos)</option><option value="Licenciatura en Enfermería">Licenciatura en Enfermería (0 casos)</option><option value="Licenciatura en Pedagogía">Licenciatura en Pedagogía (0 casos)</option><option value="Licenciatura en Psicología">Licenciatura en Psicología (0 casos)</option></select>
-                    <select id="filter-grupo" onchange="handleFilterChange()" class="px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"><option value="">Todos los Grupos (5)</option><option value="101-A">Grupo 101-A (1)</option><option value="321">Grupo 321 (1)</option><option value="6345">Grupo 6345 (1)</option><option value="6464654">Grupo 6464654 (1)</option><option value="LJKGH">Grupo LJKGH (1)</option></select>
+                    <select id="filter-licenciatura" onchange="handleFilterChange()" class="px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500"><option value="">Todas las Licenciaturas (3 casos)</option><option value="Ingeniería en Sistemas Computacionales">Ingeniería en Sistemas Computacionales (0 casos)</option><option value="Licenciatura en Administración de Empresas">Licenciatura en Administración de Empresas (1 caso)</option><option value="Licenciatura en Contaduría Pública">Licenciatura en Contaduría Pública (1 caso)</option><option value="Licenciatura en Derecho">Licenciatura en Derecho (1 caso)</option><option value="Licenciatura en Enfermería">Licenciatura en Enfermería (0 casos)</option><option value="Licenciatura en Pedagogía">Licenciatura en Pedagogía (0 casos)</option><option value="Licenciatura en Psicología">Licenciatura en Psicología (0 casos)</option></select>
+                    <select id="filter-grupo" onchange="handleFilterChange()" class="px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"><option value="">Todos los Grupos (3)</option><option value="6345">Grupo 6345 (2)</option><option value="6464654">Grupo 6464654 (1)</option></select>
                 </div>
 
                 <!-- Botones de Acción -->
@@ -259,7 +259,7 @@
                             <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="graduation-cap" aria-hidden="true" class="lucide lucide-graduation-cap w-3.5 h-3.5"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"></path><path d="M22 10v6"></path><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"></path></svg>
                             <span id="active-career-count-text"></span>
                         </span>
-                        <span id="table-counter-badge" class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-white/10 text-slate-200 w-fit">Mostrando 2 de 2 registros</span>
+                        <span id="table-counter-badge" class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-white/10 text-slate-200 w-fit">Mostrando 0 de 3 registros • Filtro: Con Solución Documentada</span>
                     </div>
                 </div>
 
@@ -279,84 +279,12 @@
                                 <th class="py-3.5 px-4 text-right w-24 no-print">ACCIONES</th>
                             </tr>
                         </thead>
-                        <tbody id="situaciones-tbody" class="divide-y divide-slate-200 text-sm">
-                    <tr onclick="if(!event.target.closest('select,button')) openRecordModal('local-1796763105406')" title="Clic para abrir y modificar este formato" class="bg-orange-50/75 hover:bg-orange-100/70 border-l-4 border-l-orange-500 transition-colors align-top group cursor-pointer">
-                        <td class="py-3.5 px-4 text-center font-bold text-slate-500 text-xs">1</td>
-                        <td class="py-3.5 px-4 font-mono text-xs font-semibold text-indigo-700 whitespace-nowrap">321</td>
-                        <td class="py-3.5 px-4 text-xs font-medium text-slate-700">Licenciatura en Contaduría Pública</td>
-                        <td class="py-3.5 px-4 text-xs font-bold text-slate-900">LKJHGVBJKLHGJKLHGJKLGHH</td>
-                        <td class="py-3.5 px-4 text-center whitespace-nowrap">
-                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-semibold bg-white/80 text-slate-700 border border-slate-200">
-                                6464654
-                            </span>
-                        </td>
-                        <td class="py-3.5 px-4 text-xs text-slate-600 leading-relaxed">ñkjhgñkjghikgh</td>
-                        <td class="py-3.5 px-4 text-xs text-slate-600 leading-relaxed">khgvblgbjlhb</td>
-                        <td class="py-3.5 px-4 text-xs text-slate-700 leading-relaxed">
-                            <div class="mb-1.5" onclick="event.stopPropagation()">
-                                <select onchange="quickUpdateStatus('local-1796763105406', this.value)" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer focus:outline-none focus:ring-2 transition-all bg-orange-100/80 text-orange-800 border-orange-300 focus:ring-orange-500">
-                                    <option value="pendiente" selected="">⏳ Pendiente</option>
-                                    <option value="resuelto">✅ Resuelto</option>
-                                    <option value="critica">🚨 Situación Crítica</option>
-                                </select>
-                            </div>
-                            <p>Sin comentario de cierre registrado.</p>
-                        </td>
-                        <td class="py-3.5 px-4 text-right whitespace-nowrap no-print" onclick="event.stopPropagation()">
-                            
-                                <div class="inline-flex items-center gap-1">
-                                    <button onclick="openRecordModal('local-1796763105406')" title="Editar formato completo" class="p-1.5 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors">
-                                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="pencil" aria-hidden="true" class="lucide lucide-pencil w-4 h-4"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"></path><path d="m15 5 4 4"></path></svg>
-                                    </button>
-                                    <button onclick="confirmDeleteRecord('local-1796763105406')" title="Eliminar registro" class="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors">
-                                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="trash-2" aria-hidden="true" class="lucide lucide-trash-2 w-4 h-4"><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"></path><path d="M3 6h18"></path><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
-                                    </button>
-                                </div>
-                            
-                        </td>
-                    </tr>
-                
-                    <tr onclick="if(!event.target.closest('select,button')) openRecordModal('local-1796763135115')" title="Clic para abrir y modificar este formato" class="bg-orange-50/75 hover:bg-orange-100/70 border-l-4 border-l-orange-500 transition-colors align-top group cursor-pointer">
-                        <td class="py-3.5 px-4 text-center font-bold text-slate-500 text-xs">2</td>
-                        <td class="py-3.5 px-4 font-mono text-xs font-semibold text-indigo-700 whitespace-nowrap">LJKGV</td>
-                        <td class="py-3.5 px-4 text-xs font-medium text-slate-700">Licenciatura en Administración de Empresas</td>
-                        <td class="py-3.5 px-4 text-xs font-bold text-slate-900">LJK</td>
-                        <td class="py-3.5 px-4 text-center whitespace-nowrap">
-                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-semibold bg-white/80 text-slate-700 border border-slate-200">
-                                6345
-                            </span>
-                        </td>
-                        <td class="py-3.5 px-4 text-xs text-slate-600 leading-relaxed">ñjkvh</td>
-                        <td class="py-3.5 px-4 text-xs text-slate-600 leading-relaxed">m,.bn</td>
-                        <td class="py-3.5 px-4 text-xs text-slate-700 leading-relaxed">
-                            <div class="mb-1.5" onclick="event.stopPropagation()">
-                                <select onchange="quickUpdateStatus('local-1796763135115', this.value)" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer focus:outline-none focus:ring-2 transition-all bg-orange-100/80 text-orange-800 border-orange-300 focus:ring-orange-500">
-                                    <option value="pendiente" selected="">⏳ Pendiente</option>
-                                    <option value="resuelto">✅ Resuelto</option>
-                                    <option value="critica">🚨 Situación Crítica</option>
-                                </select>
-                            </div>
-                            <p>Sin comentario de cierre registrado.</p>
-                        </td>
-                        <td class="py-3.5 px-4 text-right whitespace-nowrap no-print" onclick="event.stopPropagation()">
-                            
-                                <div class="inline-flex items-center gap-1">
-                                    <button onclick="openRecordModal('local-1796763135115')" title="Editar formato completo" class="p-1.5 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors">
-                                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="pencil" aria-hidden="true" class="lucide lucide-pencil w-4 h-4"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"></path><path d="m15 5 4 4"></path></svg>
-                                    </button>
-                                    <button onclick="confirmDeleteRecord('local-1796763135115')" title="Eliminar registro" class="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors">
-                                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="trash-2" aria-hidden="true" class="lucide lucide-trash-2 w-4 h-4"><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"></path><path d="M3 6h18"></path><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
-                                    </button>
-                                </div>
-                            
-                        </td>
-                    </tr>
-                </tbody>
+                        <tbody id="situaciones-tbody" class="divide-y divide-slate-200 text-sm"></tbody>
                     </table>
                 </div>
 
                 <!-- Estado Vacío -->
-                <div id="empty-state" class="py-14 px-6 text-center hidden">
+                <div id="empty-state" class="py-14 px-6 text-center">
                     <div class="inline-flex items-center justify-center w-12 h-12 rounded-full bg-slate-100 text-slate-400 mb-3">
                         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="inbox" aria-hidden="true" class="lucide lucide-inbox w-6 h-6"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11"></path></svg>
                     </div>
@@ -368,7 +296,7 @@
     </div>
 
     <!-- ==================== MODAL: REGISTRAR / MODIFICAR SITUACIÓN ATÍPICA ==================== -->
-    <div id="record-modal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto hidden">
+    <div id="record-modal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
         <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full overflow-hidden border border-slate-200 my-8">
             <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
                 <div class="flex items-center gap-2.5">
@@ -758,7 +686,7 @@
 
                         <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1.5">
                             <p class="font-semibold text-slate-700">Última sincronización externa (GitHub):</p>
-                            <p id="github-last-sync-info" class="font-mono text-[11px] text-slate-500">8/12/2026, 2:53:36 p.m. • Eliminación de registro + Web Desplegada</p>
+                            <p id="github-last-sync-info" class="font-mono text-[11px] text-slate-500">8/12/2026, 2:53:48 p.m. • Eliminación de registro + Web Desplegada</p>
                         </div>
                     </div>
 
@@ -800,7 +728,7 @@
     </div>
 
     <!-- ==================== NOTIFICACIÓN TOAST FLOTANTE ==================== -->
-    <div id="toast-container" class="fixed bottom-5 right-5 z-[70] flex flex-col gap-2 pointer-events-none"></div>
+    <div id="toast-container" class="fixed bottom-5 right-5 z-[70] flex flex-col gap-2 pointer-events-none"><div class="pointer-events-auto px-4 py-3 rounded-xl shadow-lg border-l-4 text-xs font-medium flex items-center gap-2.5 transform transition-all duration-300 bg-slate-900 text-white border-emerald-500">Registro guardado y sincronizado</div></div>
 
     <!-- ==================== LÓGICA DE APLICACIÓN Y FIREBASE ==================== -->
     <script type="module">
@@ -830,7 +758,7 @@
         let realtimePollTimer = null;
         let isSyncingNow = false;
         const EMBEDDED_GH_CONFIG = {"owner":"meamosoyhermoso20-lang","repo":"casos-atipicos","path":"data/situaciones_atipicas.json"}; // Metadatos públicos del repositorio (sin token para evitar revocación)
-        const EMBEDDED_INITIAL_SNAPSHOT = {"situaciones":[{"id":"local-1796763105406","matricula":"321","alumno":"LKJHGVBJKLHGJKLHGJKLGHH","licenciatura":"Licenciatura en Contaduría Pública","grupo":"6464654","estado":"pendiente","incidencia":"ñkjhgñkjghikgh","accion":"khgvblgbjlhb","comentario":"","updatedAt":1796763105406,"updatedBy":"admin","createdAt":1796763105406},{"id":"local-1796763135115","matricula":"LJKGV","alumno":"LJK","licenciatura":"Licenciatura en Administración de Empresas","grupo":"6345","estado":"pendiente","incidencia":"ñjkvh","accion":"m,.bn","comentario":"","updatedAt":1796763135115,"updatedBy":"admin","createdAt":1796763135115}],"licenciaturas":["Licenciatura en Derecho","Licenciatura en Administración de Empresas","Licenciatura en Contaduría Pública","Ingeniería en Sistemas Computacionales","Licenciatura en Psicología","Licenciatura en Pedagogía","Licenciatura en Enfermería"],"usuariosOperativos":[{"id":"usr-1796759214835","fullname":"usuario","username":"usuario","password":"1234","role":"editor"}]}; // Respaldo sincronizado de usuarios y registros
+        const EMBEDDED_INITIAL_SNAPSHOT = {"situaciones":[{"id":"local-1796763105406","matricula":"321","alumno":"LKJHGVBJKLHGJKLHGJKLGHH","licenciatura":"Licenciatura en Contaduría Pública","grupo":"6464654","estado":"pendiente","incidencia":"ñkjhgñkjghikgh","accion":"khgvblgbjlhb","comentario":"","updatedAt":1796763105406,"updatedBy":"admin","createdAt":1796763105406},{"id":"local-1796763135115","matricula":"LJKGV","alumno":"LJK","licenciatura":"Licenciatura en Administración de Empresas","grupo":"6345","estado":"pendiente","incidencia":"ñjkvh","accion":"m,.bn","comentario":"","updatedAt":1796763135115,"updatedBy":"admin","createdAt":1796763135115},{"id":"local-1796763314587","matricula":"321","alumno":"SDFGHJKLÑ","licenciatura":"Licenciatura en Derecho","grupo":"6345","estado":"pendiente","incidencia":"321","accion":"321","comentario":"","updatedAt":1796763314587,"updatedBy":"admin","createdAt":1796763314588}],"licenciaturas":["Licenciatura en Derecho","Licenciatura en Administración de Empresas","Licenciatura en Contaduría Pública","Ingeniería en Sistemas Computacionales","Licenciatura en Psicología","Licenciatura en Pedagogía","Licenciatura en Enfermería"],"usuariosOperativos":[{"id":"usr-1796759214835","fullname":"usuario","username":"usuario","password":"1234","role":"editor"}]}; // Respaldo sincronizado de usuarios y registros
 
         // Catálogo base inicial de licenciaturas
         const DEFAULT_CAREERS = [
