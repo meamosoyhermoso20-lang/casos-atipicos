@@ -148,11 +148,11 @@
 
                     <!-- Controles de Usuario y Administrador -->
                     <div class="flex items-center gap-2 sm:gap-3">
-                        <!-- Indicador de Sincronización Global en Tiempo Real -->
-                        <div id="live-sync-pill" title="Todos los cambios se guardan y sincronizan globalmente en tiempo real"
-                            class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                            <span id="live-sync-text">Sincronizado en vivo</span>
+                        <!-- Indicador de Sincronización Global en Tiempo Real (Visible en todos los dispositivos) -->
+                        <div id="live-sync-pill" onclick="pullFromGithubNow(false)" title="Clic para sincronizar ahora • Todos los cambios se reflejan en tiempo real"
+                            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-pointer hover:bg-emerald-100 transition-colors max-w-[165px] sm:max-w-xs">
+                            <span id="live-sync-dot" class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
+                            <span id="live-sync-text" class="truncate">Sincronizado en vivo</span>
                         </div>
 
                         <!-- Botón Panel Administrador (Solo visible para Admin) -->
@@ -1151,19 +1151,52 @@
             const runSyncCycle = async () => {
                 if (document.hidden) return;
                 if (isSyncingNow) return;
-                if (Date.now() - lastLocalMutationAt < 8000) return;
-                if (!githubConfig || !githubConfig.owner || !githubConfig.repo) return;
+                if (Date.now() - lastLocalMutationAt < 5000) return;
 
                 isSyncingNow = true;
                 try {
-                    await pullFromGithubNow(true);
-                    await checkLatestDeployedWebVersion();
+                    if (isFirebaseReady && db) {
+                        const [sitSnap, usrSnap, carSnap] = await Promise.all([
+                            getDocs(collection(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas')),
+                            getDocs(collection(db, 'artifacts', appId, 'public', 'data', 'usuarios_sistema')),
+                            getDocs(collection(db, 'artifacts', appId, 'public', 'data', 'licenciaturas_catalogo'))
+                        ]);
+                        const remoteSit = sitSnap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+                        const remoteUsr = usrSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+                        const remoteCar = carSnap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+
+                        const localSig = JSON.stringify({ s: situacionesData, u: systemUsersData, c: systemCareersData });
+                        const remoteSig = JSON.stringify({ s: remoteSit, u: remoteUsr, c: remoteCar });
+
+                        if (localSig !== remoteSig && (remoteSit.length > 0 || situacionesData.length > 0)) {
+                            situacionesData = remoteSit;
+                            systemUsersData = remoteUsr;
+                            if (remoteCar.length > 0) systemCareersData = remoteCar;
+                            persistStateSnapshotLocally(false);
+                            updateLicenciaturaFilter();
+                            updateGrupoFilter();
+                            updateRecordCareerSelect(document.getElementById('field-licenciatura')?.value || '');
+                            updateDashboardStats();
+                            renderTable();
+                            renderUsersTable();
+                            renderCareersTable();
+                            updateLoginGlobalSyncStatus(false);
+                            syncActiveUserSession();
+                            const liveText = document.getElementById('live-sync-text');
+                            if (liveText) liveText.textContent = `Actualizado • ${new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+                        }
+                    }
+
+                    if (githubConfig && githubConfig.owner && githubConfig.repo) {
+                        await pullFromGithubNow(true);
+                        await checkLatestDeployedWebVersion();
+                    }
                 } finally {
                     isSyncingNow = false;
                 }
             };
 
-            realtimePollTimer = setInterval(runSyncCycle, 800);
+            realtimePollTimer = setInterval(runSyncCycle, 1200);
             document.addEventListener('visibilitychange', () => {
                 if (!document.hidden) runSyncCycle();
             });
@@ -1343,12 +1376,12 @@
             const select = document.getElementById('field-licenciatura');
             if (!select) return;
             const catalogNames = systemCareersData.map(c => c.name).filter(Boolean);
-            const allOptions = selectedValue && !catalogNames.includes(selectedValue)
-                ? [selectedValue, ...catalogNames]
-                : catalogNames;
+            const recordNames = situacionesData.map(s => s.licenciatura).filter(Boolean);
+            const baseSource = catalogNames.length > 0 ? catalogNames : DEFAULT_CAREERS;
+            const mergedCareers = [...new Set([...baseSource, ...recordNames, ...(selectedValue ? [selectedValue] : [])])].sort();
 
             select.innerHTML = '<option value="">Seleccione una licenciatura...</option>';
-            allOptions.forEach(career => {
+            mergedCareers.forEach(career => {
                 const opt = document.createElement('option');
                 opt.value = career;
                 opt.textContent = career;
@@ -1363,7 +1396,6 @@
             const tbody = document.getElementById('situaciones-tbody');
             const emptyState = document.getElementById('empty-state');
             const counterBadge = document.getElementById('table-counter-badge');
-            if (!tbody || !emptyState || !counterBadge) return;
 
             const query = document.getElementById('search-input').value.toLowerCase().trim();
             const careerFilter = document.getElementById('filter-licenciatura').value;
@@ -2149,6 +2181,12 @@
                 currentStateRevision = Math.max(currentStateRevision, parsed.revision);
             }
 
+            const prevSignature = JSON.stringify({
+                s: situacionesData,
+                u: systemUsersData,
+                c: systemCareersData.map(c => c.name)
+            });
+
             if (Array.isArray(parsed.situaciones)) {
                 situacionesData = parsed.situaciones;
             }
@@ -2161,20 +2199,30 @@
                 );
             }
 
-            persistStateSnapshotLocally(false);
-            updateLicenciaturaFilter();
-            updateGrupoFilter();
-            updateRecordCareerSelect();
-            updateDashboardStats();
-            renderTable();
-            renderUsersTable();
-            renderCareersTable();
-            updateLoginGlobalSyncStatus(false);
-            syncActiveUserSession();
+            const nextSignature = JSON.stringify({
+                s: situacionesData,
+                u: systemUsersData,
+                c: systemCareersData.map(c => c.name)
+            });
 
-            const liveText = document.getElementById('live-sync-text');
-            if (liveText && parsed.motivo) {
-                liveText.textContent = `En vivo • ${parsed.motivo}`;
+            if (prevSignature !== nextSignature || !silent) {
+                persistStateSnapshotLocally(false);
+                updateLicenciaturaFilter();
+                updateGrupoFilter();
+                updateRecordCareerSelect(document.getElementById('field-licenciatura')?.value || '');
+                updateDashboardStats();
+                renderTable();
+                renderUsersTable();
+                renderCareersTable();
+                updateLoginGlobalSyncStatus(false);
+                syncActiveUserSession();
+
+                const liveText = document.getElementById('live-sync-text');
+                if (liveText) {
+                    liveText.textContent = parsed.motivo
+                        ? `En vivo • ${parsed.motivo}`
+                        : `Sincronizado • ${new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+                }
             }
 
             if (!silent) {
