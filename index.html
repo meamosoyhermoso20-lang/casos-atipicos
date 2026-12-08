@@ -70,29 +70,44 @@
                             <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-400">
                                 <i data-lucide="key-round" class="w-4 h-4"></i>
                             </span>
-                            <input type="password" id="access-code" required autofocus placeholder="Ingrese su código personal o maestro"
+                            <input type="password" id="access-code" required autofocus placeholder="Ingrese su código de acceso"
                                 class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm tracking-wider focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all">
                         </div>
                         <p class="text-[11px] text-slate-400 mt-1.5">El sistema identificará automáticamente su perfil y permisos asignados.</p>
                     </div>
-                    <button type="submit" id="btn-login-submit" class="w-full py-3 px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl text-sm shadow-md shadow-indigo-600/20 transition-all flex items-center justify-center gap-2">
-                        <span id="btn-login-text">Ingresar a mi Perfil</span>
+                    <button type="submit" class="w-full py-3 px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl text-sm shadow-md shadow-indigo-600/20 transition-all flex items-center justify-center gap-2">
+                        <span>Ingresar a mi Perfil</span>
                         <i data-lucide="arrow-right" class="w-4 h-4"></i>
                     </button>
                 </form>
 
-                <!-- Banner de Detección de Sincronización Global en Inicio de Sesión -->
-                <div id="login-global-sync-banner" class="mt-4 p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2">
-                    <div class="flex items-center gap-2 min-w-0">
-                        <span id="login-global-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0"></span>
-                        <div class="truncate">
-                            <p id="login-global-title" class="text-[11px] font-bold text-slate-700 truncate">Detectando sincronización global...</p>
-                            <p id="login-global-subtitle" class="text-[10px] text-slate-500 truncate">Verificando usuarios autorizados en tiempo real</p>
+                <!-- Indicador de Sincronización Global en Inicio de Sesión -->
+                <div id="login-global-sync-box" class="mt-5 p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <span id="login-sync-dot" class="w-2.5 h-2.5 rounded-full bg-indigo-500 animate-pulse shrink-0"></span>
+                        <div class="min-w-0">
+                            <p id="login-sync-title" class="text-[11px] font-bold text-slate-700 truncate">Sincronización global activa</p>
+                            <p id="login-sync-subtitle" class="text-[10px] text-slate-500 truncate">Verificando perfiles autorizados...</p>
                         </div>
                     </div>
-                    <button type="button" onclick="forceLoginGlobalSync()" title="Sincronizar usuarios ahora"
+                    <button type="button" onclick="forceLoginGlobalSync()" title="Sincronizar usuarios y versión ahora"
                         class="p-1.5 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors shrink-0">
                         <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                    </button>
+                </div>
+
+                <!-- Banner de Actualización Automática a la Última Versión Desplegada -->
+                <div id="login-version-update-banner" class="hidden mt-3 p-3 rounded-xl bg-indigo-50 border border-indigo-200 flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                        <p class="text-[11px] font-bold text-indigo-900 flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-indigo-600 animate-ping"></span>
+                            <span>Nueva versión actual detectada</span>
+                        </p>
+                        <p id="login-version-detail" class="text-[10px] text-indigo-700 truncate">Sincronizada con el último despliegue</p>
+                    </div>
+                    <button type="button" onclick="applyLatestDeployedVersion()"
+                        class="px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[11px] font-semibold shadow-sm transition-all shrink-0">
+                        Actualizar
                     </button>
                 </div>
 
@@ -699,6 +714,8 @@
         let isFirebaseReady = false;
         let activeStatusFilter = 'all'; // 'all' | 'resuelto' | 'pendiente' | 'critica'
         let lastGithubSha = null;
+        let lastDeployedHtmlSha = null;
+        let latestDeployedHtmlContent = null;
         let realtimePollTimer = null;
         let isSyncingNow = false;
         const EMBEDDED_GH_CONFIG = null; // Se auto-completa automáticamente al desplegar en GitHub
@@ -751,70 +768,60 @@
             }
         ];
 
-        // Cargar configuración de GitHub guardada en localStorage, incrustada en la página o desde parámetro URL global (?gh=...)
+        // Cargar configuración de GitHub desde URL compartida (?gh=...), versión desplegada o almacenamiento local
         function loadSavedGithubConfigLocal() {
             try {
                 const urlParams = new URLSearchParams(window.location.search);
-                const encodedGh = urlParams.get('gh');
-                if (encodedGh) {
-                    const decodedCfg = JSON.parse(decodeURIComponent(escape(atob(encodedGh))));
-                    if (decodedCfg && decodedCfg.owner && decodedCfg.repo && decodedCfg.token) {
-                        githubConfig = decodedCfg;
-                        localStorage.setItem('gh_config_' + appId, JSON.stringify(githubConfig));
-                        updateGithubConfigUI();
-                        updateLoginGlobalSyncStatus();
+                const ghParam = urlParams.get('gh');
+                if (ghParam) {
+                    const decoded = JSON.parse(decodeURIComponent(escape(atob(ghParam))));
+                    if (decoded && decoded.owner && decoded.repo && decoded.token) {
+                        githubConfig = decoded;
+                        localStorage.setItem('gh_config_' + appId, JSON.stringify(decoded));
                         return;
                     }
                 }
-
                 if (EMBEDDED_GH_CONFIG && EMBEDDED_GH_CONFIG.owner && EMBEDDED_GH_CONFIG.repo && EMBEDDED_GH_CONFIG.token) {
-                    githubConfig = EMBEDDED_GH_CONFIG;
+                    githubConfig = { ...EMBEDDED_GH_CONFIG };
                     localStorage.setItem('gh_config_' + appId, JSON.stringify(githubConfig));
-                    updateGithubConfigUI();
-                    updateLoginGlobalSyncStatus();
                     return;
                 }
-
-                const raw = localStorage.getItem('gh_config_' + appId);
-                if (raw) {
-                    githubConfig = JSON.parse(raw);
-                    updateGithubConfigUI();
-                    updateLoginGlobalSyncStatus();
+                const saved = localStorage.getItem('gh_config_' + appId);
+                if (saved) {
+                    githubConfig = JSON.parse(saved);
                 }
             } catch (e) {
-                console.warn("No se pudo leer configuración local/URL de GitHub:", e);
+                console.warn("No se pudo leer configuración previa de GitHub:", e);
             }
         }
 
-        // Actualiza el indicador visual de sincronización global en la pantalla de Inicio de Sesión
-        function updateLoginGlobalSyncStatus(isRefreshing = false) {
-            const dot = document.getElementById('login-global-dot');
-            const title = document.getElementById('login-global-title');
-            const subtitle = document.getElementById('login-global-subtitle');
+        // Actualiza el indicador visual de sincronización global en la pantalla de inicio de sesión
+        function updateLoginGlobalSyncStatus(syncing = false) {
+            const dot = document.getElementById('login-sync-dot');
+            const title = document.getElementById('login-sync-title');
+            const subtitle = document.getElementById('login-sync-subtitle');
             if (!dot || !title || !subtitle) return;
 
-            const hasGithub = Boolean(githubConfig && githubConfig.owner && githubConfig.repo && githubConfig.token);
-            const usersCount = systemUsersData.length;
-
-            if (isRefreshing) {
-                dot.className = "w-2.5 h-2.5 rounded-full bg-indigo-500 animate-ping shrink-0";
-                title.textContent = "Sincronizando usuarios en vivo...";
-                subtitle.textContent = hasGithub ? `Conectado a ${githubConfig.owner}/${githubConfig.repo}` : "Consultando nube compartida";
+            if (syncing) {
+                dot.className = "w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping shrink-0";
+                title.textContent = "Sincronizando perfiles en vivo...";
+                subtitle.textContent = "Conectando con la base global";
                 return;
             }
 
-            if (hasGithub) {
-                dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0";
-                title.textContent = `Sincronizado Global (${githubConfig.owner}/${githubConfig.repo})`;
-                subtitle.textContent = `${usersCount} usuario${usersCount === 1 ? '' : 's'} operativo${usersCount === 1 ? '' : 's'} + Admin listos en vivo`;
+            const totalUsers = systemUsersData.length;
+            if (githubConfig && githubConfig.owner && githubConfig.repo) {
+                dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0";
+                title.textContent = `Nube Global Activa (${githubConfig.owner}/${githubConfig.repo})`;
+                subtitle.textContent = `${totalUsers} usuario${totalUsers === 1 ? '' : 's'} operativo${totalUsers === 1 ? '' : 's'} sincronizado${totalUsers === 1 ? '' : 's'}`;
             } else if (isFirebaseReady) {
-                dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0";
-                title.textContent = "Sincronización en Nube Activa";
-                subtitle.textContent = `${usersCount} usuario${usersCount === 1 ? '' : 's'} operativo${usersCount === 1 ? '' : 's'} + Admin sincronizados`;
+                dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0";
+                title.textContent = "Servidor en Tiempo Real Activo";
+                subtitle.textContent = `${totalUsers} usuario${totalUsers === 1 ? '' : 's'} listo${totalUsers === 1 ? '' : 's'} para ingresar`;
             } else {
                 dot.className = "w-2.5 h-2.5 rounded-full bg-indigo-500 shrink-0";
-                title.textContent = "Modo Local • Listo para iniciar";
-                subtitle.textContent = "Ingresa código maestro para vincular repositorio global";
+                title.textContent = "Modo Sesión Listo";
+                subtitle.textContent = "Ingresa tu código de acceso para continuar";
             }
         }
 
@@ -822,6 +829,7 @@
             updateLoginGlobalSyncStatus(true);
             if (githubConfig && githubConfig.owner && githubConfig.repo && githubConfig.token) {
                 const ok = await pullFromGithubNow(true);
+                await checkLatestDeployedVersion(true);
                 updateLoginGlobalSyncStatus(false);
                 if (ok) {
                     showToast(`Sincronización global completada (${systemUsersData.length} usuarios detectados)`, "success");
@@ -832,522 +840,77 @@
             }
         };
 
-        // ==================== CRUD DE SITUACIONES ATÍPICAS ====================
-        window.openRecordModal = function(recordId = null) {
-            const modal = document.getElementById('record-modal');
-            const title = document.getElementById('record-modal-title');
-            const form = document.getElementById('record-form');
-            form.reset();
+        // Verifica si existe una versión más reciente desplegada de la página (index.html) en GitHub
+        async function checkLatestDeployedVersion(autoApplyOnLogin = false) {
+            if (!githubConfig || !githubConfig.owner || !githubConfig.repo || !githubConfig.token) return false;
 
-            if (recordId) {
-                const record = situacionesData.find(r => r.id === recordId);
-                if (!record) return;
-                title.textContent = "Modificar Situación Atípica";
-                document.getElementById('record-id').value = record.id;
-                document.getElementById('field-matricula').value = record.matricula;
-                document.getElementById('field-alumno').value = record.alumno;
-                updateRecordCareerSelect(record.licenciatura);
-                document.getElementById('field-grupo').value = record.grupo;
-                document.getElementById('field-estado').value = getRecordStatus(record);
-                document.getElementById('field-incidencia').value = record.incidencia;
-                document.getElementById('field-accion').value = record.accion;
-                document.getElementById('field-comentario').value = record.comentario || '';
-            } else {
-                title.textContent = "Registrar Nueva Situación Atípica";
-                document.getElementById('record-id').value = '';
-                updateRecordCareerSelect();
-                document.getElementById('field-estado').value = 'pendiente';
-            }
-
-            modal.classList.remove('hidden');
-            lucide.createIcons();
-        };
-
-        window.closeRecordModal = function() {
-            document.getElementById('record-modal').classList.add('hidden');
-        };
-
-        window.saveRecord = async function(e) {
-            e.preventDefault();
-            const id = document.getElementById('record-id').value;
-            const payload = {
-                matricula: document.getElementById('field-matricula').value.trim().toUpperCase(),
-                alumno: document.getElementById('field-alumno').value.trim().toUpperCase(),
-                licenciatura: document.getElementById('field-licenciatura').value.trim(),
-                grupo: document.getElementById('field-grupo').value.trim().toUpperCase(),
-                estado: document.getElementById('field-estado').value,
-                incidencia: document.getElementById('field-incidencia').value.trim(),
-                accion: document.getElementById('field-accion').value.trim(),
-                comentario: document.getElementById('field-comentario').value.trim(),
-                updatedAt: Date.now(),
-                updatedBy: sessionUser?.username || 'sistema'
-            };
+            const { owner, repo, token } = githubConfig;
+            const indexApiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/index.html?t=${Date.now()}`;
 
             try {
-                if (isFirebaseReady && currentUserAuth) {
-                    if (id) {
-                        const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas', id);
-                        await updateDoc(docRef, payload);
-                        showToast("Situación atípica actualizada correctamente", "success");
-                    } else {
-                        const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas');
-                        await addDoc(colRef, { ...payload, createdAt: Date.now() });
-                        showToast("Nueva situación atípica registrada", "success");
-                    }
-                } else {
-                    if (id) {
-                        const idx = situacionesData.findIndex(r => r.id === id);
-                        if (idx !== -1) situacionesData[idx] = { ...situacionesData[idx], ...payload };
-                    } else {
-                        situacionesData.push({ id: 'local-' + Date.now(), ...payload, createdAt: Date.now() });
-                    }
-                    updateLicenciaturaFilter();
-                    updateGrupoFilter();
-                    updateDashboardStats();
-                    renderTable();
-                    showToast("Registro guardado y desplegado", "success");
-                }
-                await pushSnapshotToGithub(id ? `Modificación de alumno ${payload.matricula}` : `Alta de alumno ${payload.matricula}`);
-                closeRecordModal();
-            } catch (error) {
-                console.error("Error guardando registro:", error);
-                showToast("Ocurrió un error al guardar el registro", "error");
-            }
-        };
-
-        window.confirmDeleteRecord = function(recordId) {
-            openConfirmModal(
-                "Eliminar Situación Atípica",
-                "¿Está seguro de eliminar permanentemente este registro del formato de Control Escolar?",
-                async () => {
-                    try {
-                        if (isFirebaseReady && currentUserAuth) {
-                            await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas', recordId));
-                        } else {
-                            situacionesData = situacionesData.filter(r => r.id !== recordId);
-                            updateDashboardStats();
-                            renderTable();
-                        }
-                        await pushSnapshotToGithub(`Eliminación de registro`);
-                        showToast("Registro eliminado y sincronizado", "info");
-                    } catch (err) {
-                        showToast("No se pudo eliminar el registro", "error");
-                    }
-                }
-            );
-        };
-
-        // ==================== PANEL DE ADMINISTRADOR (GESTIÓN DE USUARIOS, LICENCIATURAS Y GITHUB) ====================
-        window.switchAdminSubtab = function(tab) {
-            const btnUsers = document.getElementById('admin-subtab-users');
-            const btnCareers = document.getElementById('admin-subtab-careers');
-            const btnGithub = document.getElementById('admin-subtab-github');
-            const secUsers = document.getElementById('admin-section-users');
-            const secCareers = document.getElementById('admin-section-careers');
-            const secGithub = document.getElementById('admin-section-github');
-
-            const activeClass = "px-4 py-2.5 text-xs font-bold rounded-t-xl bg-white text-indigo-600 border-t border-x border-slate-200 -mb-px flex items-center gap-2";
-            const inactiveClass = "px-4 py-2.5 text-xs font-bold rounded-t-xl text-slate-500 hover:text-slate-800 flex items-center gap-2";
-
-            btnUsers.className = tab === 'users' ? activeClass : inactiveClass;
-            btnCareers.className = tab === 'careers' ? activeClass : inactiveClass;
-            btnGithub.className = tab === 'github' ? activeClass : inactiveClass;
-
-            secUsers.classList.toggle('hidden', tab !== 'users');
-            secCareers.classList.toggle('hidden', tab !== 'careers');
-            secGithub.classList.toggle('hidden', tab !== 'github');
-
-            if (tab === 'github') updateGithubConfigUI();
-            lucide.createIcons();
-        };
-
-        window.openAdminModal = function() {
-            if (sessionRole !== 'admin') return;
-            switchAdminSubtab('users');
-            resetUserForm();
-            renderUsersTable();
-            renderCareersTable();
-            document.getElementById('admin-modal').classList.remove('hidden');
-            lucide.createIcons();
-        };
-
-        window.closeAdminModal = function() {
-            document.getElementById('admin-modal').classList.add('hidden');
-        };
-
-        window.resetUserForm = function() {
-            document.getElementById('user-admin-form').reset();
-            document.getElementById('edit-user-id').value = '';
-            document.getElementById('user-form-title').innerHTML = '<i data-lucide="user-plus" class="w-4 h-4 text-indigo-600"></i><span>Dar de Alta Nuevo Usuario</span>';
-            document.getElementById('btn-save-user-text').textContent = 'Guardar Usuario';
-            document.getElementById('btn-cancel-edit-user').classList.add('hidden');
-            lucide.createIcons();
-        };
-
-        window.editSystemUser = function(userId) {
-            const user = systemUsersData.find(u => u.id === userId);
-            if (!user) return;
-
-            document.getElementById('edit-user-id').value = user.id;
-            document.getElementById('sys-user-fullname').value = user.fullname;
-            document.getElementById('sys-user-password').value = user.password;
-            document.getElementById('sys-user-role').value = user.role || 'editor';
-
-            document.getElementById('user-form-title').innerHTML = '<i data-lucide="user-cog" class="w-4 h-4 text-amber-600"></i><span>Modificar Usuario Existente</span>';
-            document.getElementById('btn-save-user-text').textContent = 'Actualizar Usuario';
-            document.getElementById('btn-cancel-edit-user').classList.remove('hidden');
-            lucide.createIcons();
-        };
-
-        window.saveSystemUser = async function(e) {
-            e.preventDefault();
-            const userId = document.getElementById('edit-user-id').value;
-            const fullname = document.getElementById('sys-user-fullname').value.trim();
-            const password = document.getElementById('sys-user-password').value.trim();
-            const role = document.getElementById('sys-user-role').value;
-
-            if (password === ADMIN_PASSWORD) {
-                showToast("Ese código está reservado para el Administrador", "error");
-                return;
-            }
-
-            const duplicate = systemUsersData.find(u => u.password === password && u.id !== userId);
-            if (duplicate) {
-                showToast("Ese código de acceso ya está asignado a otro usuario", "error");
-                return;
-            }
-
-            const userPayload = {
-                fullname,
-                username: fullname.toLowerCase().replace(/\s+/g, '.'),
-                password,
-                role,
-                updatedAt: Date.now()
-            };
-
-            try {
-                if (isFirebaseReady && currentUserAuth) {
-                    if (userId) {
-                        await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'usuarios_sistema', userId), userPayload);
-                        showToast("Usuario actualizado correctamente", "success");
-                    } else {
-                        await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'usuarios_sistema'), {
-                            ...userPayload,
-                            createdAt: Date.now()
-                        });
-                        showToast("Usuario creado y habilitado para acceder", "success");
-                    }
-                } else {
-                    if (userId) {
-                        const idx = systemUsersData.findIndex(u => u.id === userId);
-                        if (idx !== -1) systemUsersData[idx] = { ...systemUsersData[idx], ...userPayload };
-                    } else {
-                        systemUsersData.push({ id: 'usr-' + Date.now(), ...userPayload });
-                    }
-                    renderUsersTable();
-                    showToast("Usuario guardado y sincronizado", "success");
-                }
-                await pushSnapshotToGithub(userId ? `Modificación de usuario ${fullname}` : `Alta de usuario ${fullname}`);
-                resetUserForm();
-            } catch (error) {
-                console.error("Error guardando usuario:", error);
-                showToast("No se pudo guardar el usuario", "error");
-            }
-        };
-
-        window.confirmDeleteUser = function(userId) {
-            openConfirmModal(
-                "Revocar Acceso de Usuario",
-                "¿Desea eliminar este usuario? Ya no podrá iniciar sesión en el sistema.",
-                async () => {
-                    try {
-                        if (isFirebaseReady && currentUserAuth) {
-                            await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'usuarios_sistema', userId));
-                        } else {
-                            systemUsersData = systemUsersData.filter(u => u.id !== userId);
-                            renderUsersTable();
-                        }
-                        await pushSnapshotToGithub("Eliminación de usuario operativo");
-                        showToast("Usuario eliminado del sistema", "info");
-                    } catch (err) {
-                        showToast("Error al eliminar usuario", "error");
-                    }
-                }
-            );
-        };
-
-        function renderUsersTable() {
-            const tbody = document.getElementById('users-tbody');
-            const badge = document.getElementById('users-count-badge');
-            if (!tbody || !badge) return;
-            badge.textContent = `${systemUsersData.length} usuario${systemUsersData.length === 1 ? '' : 's'}`;
-
-            if (systemUsersData.length === 0) {
-                tbody.innerHTML = `
-                    <tr>
-                        <td colspan="4" class="py-8 text-center text-slate-400">
-                            No hay usuarios operativos registrados.<br>Cree uno desde el formulario izquierdo.
-                        </td>
-                    </tr>
-                `;
-                return;
-            }
-
-            tbody.innerHTML = systemUsersData.map(u => `
-                <tr class="hover:bg-slate-50">
-                    <td class="py-2.5 px-3 font-semibold text-slate-800">${escapeHTML(u.fullname)}</td>
-                    <td class="py-2.5 px-3">
-                        <span class="inline-block px-2 py-0.5 rounded bg-indigo-50 border border-indigo-100 font-mono text-indigo-700 font-semibold">${escapeHTML(u.password)}</span>
-                    </td>
-                    <td class="py-2.5 px-3">
-                        <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${u.role === 'viewer' ? 'bg-indigo-50 text-indigo-700' : 'bg-emerald-50 text-emerald-700'}">
-                            ${u.role === 'viewer' ? 'Operador Estado' : 'Editor'}
-                        </span>
-                    </td>
-                    <td class="py-2.5 px-3 text-right whitespace-nowrap">
-                        <button onclick="editSystemUser('${u.id}')" title="Modificar usuario" class="p-1 text-slate-500 hover:text-indigo-600 rounded">
-                            <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
-                        </button>
-                        <button onclick="confirmDeleteUser('${u.id}')" title="Eliminar usuario" class="p-1 text-slate-500 hover:text-rose-600 rounded">
-                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                        </button>
-                    </td>
-                </tr>
-            `).join('');
-
-            lucide.createIcons();
-        }
-
-        // ==================== GESTIÓN DE CATÁLOGO DE LICENCIATURAS ====================
-        window.saveSystemCareer = async function(e) {
-            e.preventDefault();
-            const input = document.getElementById('sys-career-name');
-            const name = input.value.trim();
-            if (!name) return;
-
-            const duplicate = systemCareersData.find(c => c.name.toLowerCase() === name.toLowerCase());
-            if (duplicate) {
-                showToast("Esta licenciatura ya está registrada", "error");
-                return;
-            }
-
-            try {
-                if (isFirebaseReady && currentUserAuth) {
-                    const careersCol = collection(db, 'artifacts', appId, 'public', 'data', 'licenciaturas_catalogo');
-                    await addDoc(careersCol, { name, createdAt: Date.now() });
-                } else {
-                    systemCareersData.push({ id: 'car-' + Date.now(), name });
-                    systemCareersData.sort((a, b) => a.name.localeCompare(b.name));
-                    updateLicenciaturaFilter();
-                    updateRecordCareerSelect();
-                    renderCareersTable();
-                }
-                await pushSnapshotToGithub(`Alta de licenciatura: ${name}`);
-                input.value = '';
-                showToast("Licenciatura agregada al catálogo", "success");
-            } catch (error) {
-                console.error("Error guardando licenciatura:", error);
-                showToast("No se pudo guardar la licenciatura", "error");
-            }
-        };
-
-        window.confirmDeleteCareer = function(careerId) {
-            openConfirmModal(
-                "Eliminar Licenciatura del Catálogo",
-                "¿Desea quitar esta licenciatura de la lista desplegable? Los registros existentes conservarán su nombre.",
-                async () => {
-                    try {
-                        if (isFirebaseReady && currentUserAuth) {
-                            await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'licenciaturas_catalogo', careerId));
-                        } else {
-                            systemCareersData = systemCareersData.filter(c => c.id !== careerId);
-                            updateLicenciaturaFilter();
-                            updateRecordCareerSelect();
-                            renderCareersTable();
-                        }
-                        await pushSnapshotToGithub("Eliminación de licenciatura del catálogo");
-                        showToast("Licenciatura eliminada del catálogo", "info");
-                    } catch (err) {
-                        showToast("Error al eliminar licenciatura", "error");
-                    }
-                }
-            );
-        };
-
-        function renderCareersTable() {
-            const tbody = document.getElementById('careers-tbody');
-            const badge = document.getElementById('careers-count-badge');
-            if (!tbody || !badge) return;
-
-            badge.textContent = `${systemCareersData.length} licenciatura${systemCareersData.length === 1 ? '' : 's'}`;
-
-            if (systemCareersData.length === 0) {
-                tbody.innerHTML = `
-                    <tr>
-                        <td colspan="2" class="py-8 text-center text-slate-400">
-                            No hay licenciaturas registradas en el catálogo.
-                        </td>
-                    </tr>
-                `;
-                return;
-            }
-
-            tbody.innerHTML = systemCareersData.map(c => `
-                <tr class="hover:bg-slate-50">
-                    <td class="py-2.5 px-4 font-medium text-slate-800">${escapeHTML(c.name)}</td>
-                    <td class="py-2.5 px-4 text-right">
-                        <button onclick="confirmDeleteCareer('${c.id}')" title="Eliminar licenciatura" class="p-1 text-slate-500 hover:text-rose-600 rounded">
-                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                        </button>
-                    </td>
-                </tr>
-            `).join('');
-
-            lucide.createIcons();
-        }
-
-        // ==================== SINCRONIZACIÓN CON GITHUB, AUTODETECCIÓN Y RESPALDO JSON ====================
-        window.autoExtractFromGithubUrl = function(rawUrl) {
-            const url = (rawUrl || '').trim();
-            if (!url) return;
-
-            try {
-                const rawMatch = url.match(/raw\.githubusercontent\.com\/([^\/]+)\/([^\/]+)\/[^\/]+\/(.+)$/i);
-                if (rawMatch) {
-                    document.getElementById('gh-owner').value = rawMatch[1];
-                    document.getElementById('gh-repo').value = rawMatch[2];
-                    document.getElementById('gh-path').value = rawMatch[3];
-                    showToast("Datos extraídos automáticamente desde URL raw de GitHub", "success");
-                    return;
-                }
-
-                const ghMatch = url.match(/github\.com\/([^\/]+)\/([^\/?#]+)(?:\/(?:blob|tree)\/[^\/]+\/(.+))?/i);
-                if (ghMatch) {
-                    document.getElementById('gh-owner').value = ghMatch[1];
-                    document.getElementById('gh-repo').value = ghMatch[2].replace(/\.git$/i, '');
-                    if (ghMatch[3]) {
-                        document.getElementById('gh-path').value = ghMatch[3];
-                    }
-                    showToast("Usuario y repositorio extraídos automáticamente", "success");
-                }
-            } catch (err) {
-                console.warn("No se pudo parsear URL de GitHub:", err);
-            }
-        };
-
-        window.autoDetectGithubFromToken = async function() {
-            const token = document.getElementById('gh-token').value.trim();
-            if (!token) {
-                showToast("Ingresa primero tu Personal Access Token en el campo de abajo", "error");
-                document.getElementById('gh-token').focus();
-                return;
-            }
-
-            try {
-                showToast("Consultando tus repositorios en GitHub...", "info");
-                const resp = await fetch('https://api.github.com/user/repos?sort=updated&per_page=30', {
+                const resp = await fetch(indexApiUrl, {
                     headers: {
                         'Authorization': `Bearer ${token}`,
                         'Accept': 'application/vnd.github+json'
                     }
                 });
-                if (!resp.ok) throw new Error(`Token inválido o sin permisos (HTTP ${resp.status})`);
-                const repos = await resp.json();
+                if (!resp.ok) return false;
 
-                if (!Array.isArray(repos) || repos.length === 0) {
-                    showToast("No se encontraron repositorios accesibles con este token", "error");
-                    return;
+                const fileData = await resp.json();
+                if (!fileData.sha || !fileData.content) return false;
+
+                const localVersionSha = localStorage.getItem('deployed_html_sha_' + appId);
+                if (!localVersionSha) {
+                    localStorage.setItem('deployed_html_sha_' + appId, fileData.sha);
+                    lastDeployedHtmlSha = fileData.sha;
+                    return false;
                 }
 
-                const wrapper = document.getElementById('gh-detected-repos-wrapper');
-                const select = document.getElementById('gh-detected-repos');
-                select.innerHTML = '<option value="">Selecciona un repositorio detectado...</option>';
-                repos.forEach(r => {
-                    const opt = document.createElement('option');
-                    opt.value = `${r.owner.login}/${r.name}`;
-                    opt.textContent = `${r.full_name} ${r.private ? '(Privado)' : '(Público)'}`;
-                    select.appendChild(opt);
-                });
-                wrapper.classList.remove('hidden');
+                if (fileData.sha !== localVersionSha) {
+                    lastDeployedHtmlSha = fileData.sha;
+                    latestDeployedHtmlContent = decodeURIComponent(escape(atob(fileData.content.replace(/\n/g, ''))));
 
-                const preferred = repos.find(r => /control|escolar|atipic|situacion/i.test(r.name)) || repos[0];
-                select.value = `${preferred.owner.login}/${preferred.name}`;
-                await window.selectDetectedRepo(select.value);
-            } catch (err) {
-                console.error("Error autodetectando repositorios:", err);
-                showToast(`Error GitHub: ${err.message}`, "error");
-            }
-        };
+                    const banner = document.getElementById('login-version-update-banner');
+                    const detail = document.getElementById('login-version-detail');
+                    if (banner) banner.classList.remove('hidden');
+                    if (detail) detail.textContent = `Versión sincronizada (${new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })})`;
 
-        window.selectDetectedRepo = async function(fullName) {
-            if (!fullName || !fullName.includes('/')) return;
-            const [owner, repo] = fullName.split('/');
-            document.getElementById('gh-owner').value = owner;
-            document.getElementById('gh-repo').value = repo;
-
-            const token = document.getElementById('gh-token').value.trim();
-            if (!token) return;
-
-            try {
-                const candidatePaths = [
-                    document.getElementById('gh-path').value.trim() || 'data/situaciones_atipicas.json',
-                    'situaciones_atipicas.json',
-                    'data/db.json',
-                    'db.json'
-                ];
-                for (const candidate of candidatePaths) {
-                    const checkUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${candidate}`;
-                    const checkResp = await fetch(checkUrl, {
-                        headers: {
-                            'Authorization': `Bearer ${token}`,
-                            'Accept': 'application/vnd.github+json'
-                        }
-                    });
-                    if (checkResp.ok) {
-                        document.getElementById('gh-path').value = candidate;
-                        showToast(`Archivo detectado en ${fullName}: ${candidate}`, "success");
-                        return;
+                    if (autoApplyOnLogin && !sessionUser) {
+                        window.applyLatestDeployedVersion();
                     }
+                    return true;
                 }
-                showToast(`Repositorio ${fullName} seleccionado`, "info");
-            } catch (err) {
-                console.warn("Error buscando archivo JSON en repo:", err);
-            }
-        };
-
-        function updateGithubConfigUI() {
-            const badge = document.getElementById('github-sync-badge');
-            const info = document.getElementById('github-last-sync-info');
-            if (!badge || !info) return;
-
-            if (githubConfig && githubConfig.owner && githubConfig.repo && githubConfig.token) {
-                document.getElementById('gh-owner').value = githubConfig.owner || '';
-                document.getElementById('gh-repo').value = githubConfig.repo || '';
-                document.getElementById('gh-path').value = githubConfig.path || 'data/situaciones_atipicas.json';
-                document.getElementById('gh-token').value = githubConfig.token || '';
-
-                badge.className = "px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800";
-                badge.textContent = `Conectado: ${githubConfig.owner}/${githubConfig.repo}`;
-                if (githubConfig.lastSyncAt) {
-                    const dateStr = new Date(githubConfig.lastSyncAt).toLocaleString('es-MX');
-                    info.textContent = `${dateStr} • ${githubConfig.lastCommitMsg || 'Sincronizado'}`;
-                }
-            } else {
-                badge.className = "px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-200 text-slate-700";
-                badge.textContent = "No configurado";
+                return false;
+            } catch (e) {
+                return false;
             }
         }
 
-        // Sincronización continua en tiempo real para cualquier URL externa
-        function startRealtimePollingLoop() {
+        // Aplica al instante la última versión desplegada de la página conservando la conexión global
+        window.applyLatestDeployedVersion = function() {
+            if (lastDeployedHtmlSha) {
+                localStorage.setItem('deployed_html_sha_' + appId, lastDeployedHtmlSha);
+            }
+            if (githubConfig) {
+                localStorage.setItem('gh_config_' + appId, JSON.stringify(githubConfig));
+            }
+            if (latestDeployedHtmlContent) {
+                document.open();
+                document.write(latestDeployedHtmlContent);
+                document.close();
+            } else {
+                window.location.reload();
+            }
+        };
+
+        // Motor de sincronización continua en segundo plano para cualquier URL externa
+        function startRealtimeGlobalSync() {
             if (realtimePollTimer) clearInterval(realtimePollTimer);
             realtimePollTimer = setInterval(async () => {
-                if (isSyncingNow) return;
-                if (!githubConfig || !githubConfig.owner || !githubConfig.repo || !githubConfig.token) return;
-
+                if (!githubConfig || !githubConfig.owner || !githubConfig.repo || !githubConfig.token || isSyncingNow) return;
+                const { owner, repo, path, token } = githubConfig;
+                const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${path.replace(/^\/+/, '')}?t=${Date.now()}`;
                 try {
-                    const { owner, repo, path, token } = githubConfig;
-                    const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${path.replace(/^\/+/, '')}?t=${Date.now()}`;
                     const resp = await fetch(apiUrl, {
                         headers: {
                             'Authorization': `Bearer ${token}`,
@@ -1365,6 +928,7 @@
                             syncText.textContent = `Actualizado ${new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
                         }
                     }
+                    await checkLatestDeployedVersion(false);
                 } catch (e) {
                     // Silencioso en segundo plano
                 }
@@ -1375,9 +939,8 @@
         async function initAppStorage() {
             const statusDot = document.getElementById('db-status-dot');
             const statusText = document.getElementById('db-status-text');
-
             loadSavedGithubConfigLocal();
-            startRealtimePollingLoop();
+            updateLoginGlobalSyncStatus(true);
 
             try {
                 if (typeof __firebase_config !== 'undefined' && __firebase_config) {
@@ -1392,35 +955,40 @@
                         await signInAnonymously(auth);
                     }
 
-                    onAuthStateChanged(auth, (user) => {
+                    onAuthStateChanged(auth, async (user) => {
                         if (user) {
                             currentUserAuth = user;
                             isFirebaseReady = true;
                             statusDot.className = "w-2 h-2 rounded-full bg-emerald-500";
                             statusText.textContent = "Base de datos sincronizada";
-                            updateLoginGlobalSyncStatus(false);
                             setupRealtimeListeners();
+                            if (githubConfig && githubConfig.owner && githubConfig.repo && githubConfig.token) {
+                                await pullFromGithubNow(true);
+                                await checkLatestDeployedVersion(false);
+                            }
+                            updateLoginGlobalSyncStatus(false);
+                            startRealtimeGlobalSync();
                         }
                     });
                 } else {
-                    throw new Error("Modo local activo");
+                    throw new Error("Modo independiente activo");
                 }
             } catch (error) {
-                console.warn("Ejecutando en modo memoria local:", error.message);
+                console.warn("Ejecutando en modo sincronización independiente:", error.message);
                 isFirebaseReady = false;
                 situacionesData = [...SAMPLE_RECORDS].map((r, idx) => ({ id: 'local-' + idx, ...r }));
                 systemCareersData = DEFAULT_CAREERS.map((name, idx) => ({ id: 'car-' + idx, name }));
                 statusDot.className = "w-2 h-2 rounded-full bg-indigo-500";
                 statusText.textContent = "Sistema listo (Modo Sesión)";
-                updateLoginGlobalSyncStatus(false);
 
                 if (githubConfig && githubConfig.owner && githubConfig.repo && githubConfig.token) {
-                    updateLoginGlobalSyncStatus(true);
                     await pullFromGithubNow(true);
-                    updateLoginGlobalSyncStatus(false);
+                    await checkLatestDeployedVersion(false);
                     statusDot.className = "w-2 h-2 rounded-full bg-emerald-500";
                     statusText.textContent = "Conectado en tiempo real (Global)";
                 }
+                updateLoginGlobalSyncStatus(false);
+                startRealtimeGlobalSync();
             }
         }
 
@@ -1458,10 +1026,9 @@
                     id: docSnap.id,
                     ...docSnap.data()
                 }));
-
-                syncActiveSessionWithGlobalUsers();
-                updateLoginGlobalSyncStatus(false);
                 renderUsersTable();
+                updateLoginGlobalSyncStatus(false);
+                syncActiveUserSession();
             }, (error) => {
                 console.error("Error leyendo usuarios:", error);
             });
@@ -1492,32 +1059,54 @@
             const configDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'configuracion_sistema', 'github_sync');
             onSnapshot(configDocRef, async (docSnap) => {
                 if (docSnap.exists()) {
-                    githubConfig = docSnap.data();
-                    localStorage.setItem('gh_config_' + appId, JSON.stringify(githubConfig));
+                    const remoteCfg = docSnap.data();
+                    const needsInitialPull = !githubConfig || githubConfig.token !== remoteCfg.token || githubConfig.repo !== remoteCfg.repo;
+                    githubConfig = remoteCfg;
+                    localStorage.setItem('gh_config_' + appId, JSON.stringify(remoteCfg));
                     updateGithubConfigUI();
-                    updateLoginGlobalSyncStatus(true);
-                    await pullFromGithubNow(true);
                     updateLoginGlobalSyncStatus(false);
+                    if (needsInitialPull && remoteCfg.owner && remoteCfg.repo && remoteCfg.token) {
+                        await pullFromGithubNow(true);
+                        await checkLatestDeployedVersion(false);
+                    }
                 }
             }, (error) => {
                 console.error("Error leyendo configuración GitHub:", error);
             });
         }
 
+        // Sincroniza en tiempo real el perfil del usuario actualmente conectado
+        function syncActiveUserSession() {
+            if (!sessionUser || sessionRole === 'admin') return;
+            const latestUser = systemUsersData.find(u => u.id === sessionUser.id || u.password === sessionUser.password);
+            if (!latestUser) {
+                window.logout();
+                showToast("Tu acceso fue revocado por el Administrador", "error");
+                return;
+            }
+            sessionUser = latestUser;
+            sessionRole = latestUser.role || 'editor';
+            const nameEl = document.getElementById('current-user-name');
+            const roleEl = document.getElementById('current-user-role');
+            if (nameEl) nameEl.textContent = sessionUser.fullname;
+            if (roleEl) {
+                const roleLabels = {
+                    editor: 'Editor • Captura y Seguimiento',
+                    viewer: 'Operador • Actualización de Estado'
+                };
+                roleEl.textContent = roleLabels[sessionRole] || 'Usuario Operativo';
+            }
+        }
+
         // ==================== CONTROL DE ACCESO UNIFICADO Y PERFILES ====================
         window.handleUnifiedLogin = async function(e) {
             e.preventDefault();
             const codeInput = document.getElementById('access-code');
-            const submitBtn = document.getElementById('btn-login-submit');
-            const btnText = document.getElementById('btn-login-text');
             const code = codeInput.value.trim();
             if (!code) return;
 
-            if (submitBtn) submitBtn.disabled = true;
-            if (btnText) btnText.textContent = "Verificando en tiempo real...";
-
             try {
-                // Sincronizar usuarios antes de validar el código
+                // Sincronizar usuarios y datos globales antes de validar el código
                 if (githubConfig && githubConfig.owner && githubConfig.repo && githubConfig.token) {
                     await pullFromGithubNow(true);
                     updateLoginGlobalSyncStatus(false);
@@ -1542,31 +1131,11 @@
 
                 showToast("Código de acceso inválido o no registrado", "error");
                 codeInput.select();
-            } finally {
-                if (submitBtn) submitBtn.disabled = false;
-                if (btnText) btnText.textContent = "Ingresar a mi Perfil";
+            } catch (err) {
+                console.error("Error en inicio de sesión:", err);
+                showToast("Error al verificar credenciales", "error");
             }
         };
-
-        function syncActiveSessionWithGlobalUsers() {
-            if (!sessionUser || sessionRole === 'admin') return;
-            const updatedUser = systemUsersData.find(u => u.id === sessionUser.id || u.password === sessionUser.password);
-            if (!updatedUser) {
-                window.logout();
-                showToast("Su acceso fue revocado por el Administrador", "error");
-                return;
-            }
-            sessionUser = updatedUser;
-            sessionRole = updatedUser.role || 'editor';
-            const nameEl = document.getElementById('current-user-name');
-            const roleEl = document.getElementById('current-user-role');
-            if (nameEl) nameEl.textContent = sessionUser.fullname;
-            if (roleEl) {
-                roleEl.textContent = sessionRole === 'viewer'
-                    ? 'Operador • Actualización de Estado'
-                    : 'Editor • Captura y Seguimiento';
-            }
-        }
 
         function enterApplication() {
             document.getElementById('login-screen').classList.add('hidden');
@@ -1872,6 +1441,539 @@
             }
         };
 
+        // ==================== CRUD DE SITUACIONES ATÍPICAS ====================
+        window.openRecordModal = function(recordId = null) {
+            const modal = document.getElementById('record-modal');
+            const title = document.getElementById('record-modal-title');
+            const form = document.getElementById('record-form');
+            form.reset();
+
+            if (recordId) {
+                const record = situacionesData.find(r => r.id === recordId);
+                if (!record) return;
+                title.textContent = "Modificar Situación Atípica";
+                document.getElementById('record-id').value = record.id;
+                document.getElementById('field-matricula').value = record.matricula;
+                document.getElementById('field-alumno').value = record.alumno;
+                updateRecordCareerSelect(record.licenciatura);
+                document.getElementById('field-grupo').value = record.grupo;
+                document.getElementById('field-estado').value = getRecordStatus(record);
+                document.getElementById('field-incidencia').value = record.incidencia;
+                document.getElementById('field-accion').value = record.accion;
+                document.getElementById('field-comentario').value = record.comentario || '';
+            } else {
+                title.textContent = "Registrar Nueva Situación Atípica";
+                document.getElementById('record-id').value = '';
+                updateRecordCareerSelect();
+                document.getElementById('field-estado').value = 'pendiente';
+            }
+
+            modal.classList.remove('hidden');
+            lucide.createIcons();
+        };
+
+        window.closeRecordModal = function() {
+            document.getElementById('record-modal').classList.add('hidden');
+        };
+
+        window.saveRecord = async function(e) {
+            e.preventDefault();
+            const id = document.getElementById('record-id').value;
+            const payload = {
+                matricula: document.getElementById('field-matricula').value.trim().toUpperCase(),
+                alumno: document.getElementById('field-alumno').value.trim().toUpperCase(),
+                licenciatura: document.getElementById('field-licenciatura').value.trim(),
+                grupo: document.getElementById('field-grupo').value.trim().toUpperCase(),
+                estado: document.getElementById('field-estado').value,
+                incidencia: document.getElementById('field-incidencia').value.trim(),
+                accion: document.getElementById('field-accion').value.trim(),
+                comentario: document.getElementById('field-comentario').value.trim(),
+                updatedAt: Date.now(),
+                updatedBy: sessionUser?.username || 'sistema'
+            };
+
+            try {
+                if (isFirebaseReady && currentUserAuth) {
+                    if (id) {
+                        const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas', id);
+                        await updateDoc(docRef, payload);
+                        showToast("Situación atípica actualizada correctamente", "success");
+                    } else {
+                        const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas');
+                        await addDoc(colRef, { ...payload, createdAt: Date.now() });
+                        showToast("Nueva situación atípica registrada", "success");
+                    }
+                } else {
+                    if (id) {
+                        const idx = situacionesData.findIndex(r => r.id === id);
+                        if (idx !== -1) situacionesData[idx] = { ...situacionesData[idx], ...payload };
+                    } else {
+                        situacionesData.push({ id: 'local-' + Date.now(), ...payload, createdAt: Date.now() });
+                    }
+                    updateLicenciaturaFilter();
+                    updateGrupoFilter();
+                    updateDashboardStats();
+                    renderTable();
+                    showToast("Registro guardado y sincronizado", "success");
+                }
+                await pushSnapshotToGithub(id ? `Modificación de alumno ${payload.matricula}` : `Alta de alumno ${payload.matricula}`);
+                closeRecordModal();
+            } catch (error) {
+                console.error("Error guardando registro:", error);
+                showToast("Ocurrió un error al guardar el registro", "error");
+            }
+        };
+
+        window.confirmDeleteRecord = function(recordId) {
+            openConfirmModal(
+                "Eliminar Situación Atípica",
+                "¿Está seguro de eliminar permanentemente este registro del formato de Control Escolar?",
+                async () => {
+                    try {
+                        if (isFirebaseReady && currentUserAuth) {
+                            await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas', recordId));
+                        } else {
+                            situacionesData = situacionesData.filter(r => r.id !== recordId);
+                            updateDashboardStats();
+                            renderTable();
+                        }
+                        await pushSnapshotToGithub(`Eliminación de registro`);
+                        showToast("Registro eliminado y sincronizado", "info");
+                    } catch (err) {
+                        showToast("No se pudo eliminar el registro", "error");
+                    }
+                }
+            );
+        };
+
+        // ==================== PANEL DE ADMINISTRADOR (GESTIÓN DE USUARIOS, LICENCIATURAS Y GITHUB) ====================
+        window.switchAdminSubtab = function(tab) {
+            const btnUsers = document.getElementById('admin-subtab-users');
+            const btnCareers = document.getElementById('admin-subtab-careers');
+            const btnGithub = document.getElementById('admin-subtab-github');
+            const secUsers = document.getElementById('admin-section-users');
+            const secCareers = document.getElementById('admin-section-careers');
+            const secGithub = document.getElementById('admin-section-github');
+
+            const activeClass = "px-4 py-2.5 text-xs font-bold rounded-t-xl bg-white text-indigo-600 border-t border-x border-slate-200 -mb-px flex items-center gap-2";
+            const inactiveClass = "px-4 py-2.5 text-xs font-bold rounded-t-xl text-slate-500 hover:text-slate-800 flex items-center gap-2";
+
+            btnUsers.className = tab === 'users' ? activeClass : inactiveClass;
+            btnCareers.className = tab === 'careers' ? activeClass : inactiveClass;
+            btnGithub.className = tab === 'github' ? activeClass : inactiveClass;
+
+            secUsers.classList.toggle('hidden', tab !== 'users');
+            secCareers.classList.toggle('hidden', tab !== 'careers');
+            secGithub.classList.toggle('hidden', tab !== 'github');
+
+            if (tab === 'github') updateGithubConfigUI();
+            lucide.createIcons();
+        };
+
+        window.openAdminModal = function() {
+            if (sessionRole !== 'admin') return;
+            switchAdminSubtab('users');
+            resetUserForm();
+            renderUsersTable();
+            renderCareersTable();
+            document.getElementById('admin-modal').classList.remove('hidden');
+            lucide.createIcons();
+        };
+
+        window.closeAdminModal = function() {
+            document.getElementById('admin-modal').classList.add('hidden');
+        };
+
+        window.resetUserForm = function() {
+            document.getElementById('user-admin-form').reset();
+            document.getElementById('edit-user-id').value = '';
+            document.getElementById('user-form-title').innerHTML = '<i data-lucide="user-plus" class="w-4 h-4 text-indigo-600"></i><span>Dar de Alta Nuevo Usuario</span>';
+            document.getElementById('btn-save-user-text').textContent = 'Guardar Usuario';
+            document.getElementById('btn-cancel-edit-user').classList.add('hidden');
+            lucide.createIcons();
+        };
+
+        window.editSystemUser = function(userId) {
+            const user = systemUsersData.find(u => u.id === userId);
+            if (!user) return;
+
+            document.getElementById('edit-user-id').value = user.id;
+            document.getElementById('sys-user-fullname').value = user.fullname;
+            document.getElementById('sys-user-password').value = user.password;
+            document.getElementById('sys-user-role').value = user.role || 'editor';
+
+            document.getElementById('user-form-title').innerHTML = '<i data-lucide="user-cog" class="w-4 h-4 text-amber-600"></i><span>Modificar Usuario Existente</span>';
+            document.getElementById('btn-save-user-text').textContent = 'Actualizar Usuario';
+            document.getElementById('btn-cancel-edit-user').classList.remove('hidden');
+            lucide.createIcons();
+        };
+
+        window.saveSystemUser = async function(e) {
+            e.preventDefault();
+            const userId = document.getElementById('edit-user-id').value;
+            const fullname = document.getElementById('sys-user-fullname').value.trim();
+            const password = document.getElementById('sys-user-password').value.trim();
+            const role = document.getElementById('sys-user-role').value;
+
+            if (password === ADMIN_PASSWORD) {
+                showToast("Ese código está reservado para el Administrador", "error");
+                return;
+            }
+
+            const duplicate = systemUsersData.find(u => u.password === password && u.id !== userId);
+            if (duplicate) {
+                showToast("Ese código de acceso ya está asignado a otro usuario", "error");
+                return;
+            }
+
+            const userPayload = {
+                fullname,
+                username: fullname.toLowerCase().replace(/\s+/g, '.'),
+                password,
+                role,
+                updatedAt: Date.now()
+            };
+
+            try {
+                if (isFirebaseReady && currentUserAuth) {
+                    if (userId) {
+                        await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'usuarios_sistema', userId), userPayload);
+                        showToast("Usuario actualizado y sincronizado globalmente", "success");
+                    } else {
+                        await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'usuarios_sistema'), {
+                            ...userPayload,
+                            createdAt: Date.now()
+                        });
+                        showToast("Usuario creado y habilitado globalmente", "success");
+                    }
+                } else {
+                    if (userId) {
+                        const idx = systemUsersData.findIndex(u => u.id === userId);
+                        if (idx !== -1) systemUsersData[idx] = { ...systemUsersData[idx], ...userPayload };
+                    } else {
+                        systemUsersData.push({ id: 'usr-' + Date.now(), ...userPayload });
+                    }
+                    renderUsersTable();
+                    showToast("Usuario guardado y sincronizado", "success");
+                }
+                await pushSnapshotToGithub(userId ? `Actualización de usuario ${fullname}` : `Alta de usuario ${fullname}`);
+                resetUserForm();
+            } catch (error) {
+                console.error("Error guardando usuario:", error);
+                showToast("No se pudo guardar el usuario", "error");
+            }
+        };
+
+        window.confirmDeleteUser = function(userId) {
+            openConfirmModal(
+                "Revocar Acceso de Usuario",
+                "¿Desea eliminar este usuario? Ya no podrá iniciar sesión en el sistema.",
+                async () => {
+                    try {
+                        if (isFirebaseReady && currentUserAuth) {
+                            await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'usuarios_sistema', userId));
+                        } else {
+                            systemUsersData = systemUsersData.filter(u => u.id !== userId);
+                            renderUsersTable();
+                        }
+                        await pushSnapshotToGithub("Eliminación de usuario operativo");
+                        showToast("Usuario eliminado y sincronizado", "info");
+                    } catch (err) {
+                        showToast("Error al eliminar usuario", "error");
+                    }
+                }
+            );
+        };
+
+        function renderUsersTable() {
+            const tbody = document.getElementById('users-tbody');
+            const badge = document.getElementById('users-count-badge');
+            if (!tbody || !badge) return;
+            badge.textContent = `${systemUsersData.length} usuario${systemUsersData.length === 1 ? '' : 's'}`;
+
+            if (systemUsersData.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="4" class="py-8 text-center text-slate-400">
+                            No hay usuarios operativos registrados.<br>Cree uno desde el formulario izquierdo.
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+
+            tbody.innerHTML = systemUsersData.map(u => `
+                <tr class="hover:bg-slate-50">
+                    <td class="py-2.5 px-3 font-semibold text-slate-800">${escapeHTML(u.fullname)}</td>
+                    <td class="py-2.5 px-3">
+                        <span class="inline-block px-2 py-0.5 rounded bg-indigo-50 border border-indigo-100 font-mono text-indigo-700 font-semibold">${escapeHTML(u.password)}</span>
+                    </td>
+                    <td class="py-2.5 px-3">
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${u.role === 'viewer' ? 'bg-indigo-50 text-indigo-700' : 'bg-emerald-50 text-emerald-700'}">
+                            ${u.role === 'viewer' ? 'Operador Estado' : 'Editor'}
+                        </span>
+                    </td>
+                    <td class="py-2.5 px-3 text-right whitespace-nowrap">
+                        <button onclick="editSystemUser('${u.id}')" title="Modificar usuario" class="p-1 text-slate-500 hover:text-indigo-600 rounded">
+                            <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                        </button>
+                        <button onclick="confirmDeleteUser('${u.id}')" title="Eliminar usuario" class="p-1 text-slate-500 hover:text-rose-600 rounded">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                        </button>
+                    </td>
+                </tr>
+            `).join('');
+
+            lucide.createIcons();
+        }
+
+        // ==================== GESTIÓN DE CATÁLOGO DE LICENCIATURAS ====================
+        window.saveSystemCareer = async function(e) {
+            e.preventDefault();
+            const input = document.getElementById('sys-career-name');
+            const name = input.value.trim();
+            if (!name) return;
+
+            const duplicate = systemCareersData.find(c => c.name.toLowerCase() === name.toLowerCase());
+            if (duplicate) {
+                showToast("Esta licenciatura ya está registrada", "error");
+                return;
+            }
+
+            try {
+                if (isFirebaseReady && currentUserAuth) {
+                    const careersCol = collection(db, 'artifacts', appId, 'public', 'data', 'licenciaturas_catalogo');
+                    await addDoc(careersCol, { name, createdAt: Date.now() });
+                } else {
+                    systemCareersData.push({ id: 'car-' + Date.now(), name });
+                    systemCareersData.sort((a, b) => a.name.localeCompare(b.name));
+                    updateLicenciaturaFilter();
+                    updateRecordCareerSelect();
+                    renderCareersTable();
+                }
+                input.value = '';
+                await pushSnapshotToGithub(`Nueva licenciatura: ${name}`);
+                showToast("Licenciatura agregada y sincronizada", "success");
+            } catch (error) {
+                console.error("Error guardando licenciatura:", error);
+                showToast("No se pudo guardar la licenciatura", "error");
+            }
+        };
+
+        window.confirmDeleteCareer = function(careerId) {
+            openConfirmModal(
+                "Eliminar Licenciatura del Catálogo",
+                "¿Desea quitar esta licenciatura de la lista desplegable? Los registros existentes conservarán su nombre.",
+                async () => {
+                    try {
+                        if (isFirebaseReady && currentUserAuth) {
+                            await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'licenciaturas_catalogo', careerId));
+                        } else {
+                            systemCareersData = systemCareersData.filter(c => c.id !== careerId);
+                            updateLicenciaturaFilter();
+                            updateRecordCareerSelect();
+                            renderCareersTable();
+                        }
+                        await pushSnapshotToGithub("Eliminación de licenciatura");
+                        showToast("Licenciatura eliminada y sincronizada", "info");
+                    } catch (err) {
+                        showToast("Error al eliminar licenciatura", "error");
+                    }
+                }
+            );
+        };
+
+        function renderCareersTable() {
+            const tbody = document.getElementById('careers-tbody');
+            const badge = document.getElementById('careers-count-badge');
+            if (!tbody || !badge) return;
+
+            badge.textContent = `${systemCareersData.length} licenciatura${systemCareersData.length === 1 ? '' : 's'}`;
+
+            if (systemCareersData.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="2" class="py-8 text-center text-slate-400">
+                            No hay licenciaturas registradas en el catálogo.
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+
+            tbody.innerHTML = systemCareersData.map(c => `
+                <tr class="hover:bg-slate-50">
+                    <td class="py-2.5 px-4 font-medium text-slate-800">${escapeHTML(c.name)}</td>
+                    <td class="py-2.5 px-4 text-right">
+                        <button onclick="confirmDeleteCareer('${c.id}')" title="Eliminar licenciatura" class="p-1 text-slate-500 hover:text-rose-600 rounded">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                        </button>
+                    </td>
+                </tr>
+            `).join('');
+
+            lucide.createIcons();
+        }
+
+        // ==================== EXTRACCIÓN AUTOMÁTICA, AUTO-DESPLIEGUE Y SINCRONIZACIÓN GITHUB ====================
+        window.autoExtractFromGithubUrl = function(rawUrl) {
+            if (!rawUrl || !rawUrl.trim()) return;
+            const clean = rawUrl.trim();
+
+            try {
+                const rawMatch = clean.match(/raw\.githubusercontent\.com\/([^\/]+)\/([^\/]+)\/[^\/]+\/(.+)/i);
+                if (rawMatch) {
+                    document.getElementById('gh-owner').value = rawMatch[1];
+                    document.getElementById('gh-repo').value = rawMatch[2];
+                    document.getElementById('gh-path').value = rawMatch[3];
+                    showToast("Datos extraídos automáticamente desde URL Raw de GitHub", "success");
+                    return;
+                }
+
+                const blobMatch = clean.match(/github\.com\/([^\/]+)\/([^\/]+)\/(?:blob|tree)\/[^\/]+\/(.+)/i);
+                if (blobMatch) {
+                    document.getElementById('gh-owner').value = blobMatch[1];
+                    document.getElementById('gh-repo').value = blobMatch[2];
+                    document.getElementById('gh-path').value = blobMatch[3];
+                    showToast("Usuario, repositorio y ruta extraídos de GitHub", "success");
+                    return;
+                }
+
+                const repoMatch = clean.match(/github\.com\/([^\/]+)\/([^\/?#]+)/i);
+                if (repoMatch) {
+                    document.getElementById('gh-owner').value = repoMatch[1];
+                    document.getElementById('gh-repo').value = repoMatch[2].replace(/\.git$/i, '');
+                    showToast("Usuario y repositorio extraídos automáticamente", "success");
+                }
+            } catch (e) {
+                console.warn("No se pudo analizar la URL de GitHub:", e);
+            }
+        };
+
+        window.autoDetectGithubFromToken = async function() {
+            const tokenInput = document.getElementById('gh-token');
+            const token = tokenInput.value.trim();
+            if (!token) {
+                showToast("Ingresa primero tu Personal Access Token en el campo de abajo", "info");
+                tokenInput.focus();
+                return;
+            }
+
+            try {
+                showToast("Consultando tu cuenta y repositorios de GitHub...", "info");
+                const userResp = await fetch('https://api.github.com/user', {
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Accept': 'application/vnd.github+json'
+                    }
+                });
+                if (!userResp.ok) throw new Error(`Token inválido o sin permisos (HTTP ${userResp.status})`);
+                const userData = await userResp.json();
+                if (userData.login) {
+                    document.getElementById('gh-owner').value = userData.login;
+                }
+
+                const reposResp = await fetch('https://api.github.com/user/repos?sort=updated&per_page=30', {
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Accept': 'application/vnd.github+json'
+                    }
+                });
+                if (reposResp.ok) {
+                    const repos = await reposResp.json();
+                    const selectWrapper = document.getElementById('gh-detected-repos-wrapper');
+                    const selectEl = document.getElementById('gh-detected-repos');
+                    if (Array.isArray(repos) && repos.length > 0) {
+                        selectEl.innerHTML = '<option value="">Selecciona un repositorio detectado...</option>';
+                        repos.forEach(r => {
+                            const opt = document.createElement('option');
+                            opt.value = `${r.owner.login}/${r.name}`;
+                            opt.textContent = `${r.full_name} ${r.private ? '(Privado)' : '(Público)'}`;
+                            selectEl.appendChild(opt);
+                        });
+                        selectWrapper.classList.remove('hidden');
+
+                        const preferred = repos.find(r => /escolar|atipic|control|db|datos/i.test(r.name)) || repos[0];
+                        if (preferred) {
+                            document.getElementById('gh-owner').value = preferred.owner.login;
+                            document.getElementById('gh-repo').value = preferred.name;
+                            selectEl.value = `${preferred.owner.login}/${preferred.name}`;
+                            await autoFindJsonFileInRepo(preferred.owner.login, preferred.name, token);
+                        }
+                        showToast(`Se detectaron ${repos.length} repositorios para ${userData.login}`, "success");
+                    } else {
+                        showToast(`Usuario ${userData.login} detectado`, "success");
+                    }
+                }
+            } catch (error) {
+                console.error("Error autodetectando GitHub:", error);
+                showToast(`Error GitHub: ${error.message}`, "error");
+            }
+        };
+
+        window.selectDetectedRepo = async function(fullName) {
+            if (!fullName) return;
+            const [owner, repo] = fullName.split('/');
+            const token = document.getElementById('gh-token').value.trim();
+            document.getElementById('gh-owner').value = owner;
+            document.getElementById('gh-repo').value = repo;
+            if (token) {
+                await autoFindJsonFileInRepo(owner, repo, token);
+            }
+        };
+
+        async function autoFindJsonFileInRepo(owner, repo, token) {
+            try {
+                const candidatePaths = [
+                    document.getElementById('gh-path').value.trim(),
+                    'data/situaciones_atipicas.json',
+                    'situaciones_atipicas.json',
+                    'datos.json',
+                    'db.json'
+                ].filter(Boolean);
+
+                for (const candidate of candidatePaths) {
+                    const checkUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${candidate}`;
+                    const resp = await fetch(checkUrl, {
+                        headers: {
+                            'Authorization': `Bearer ${token}`,
+                            'Accept': 'application/vnd.github+json'
+                        }
+                    });
+                    if (resp.ok) {
+                        document.getElementById('gh-path').value = candidate;
+                        showToast(`Archivo existente detectado: ${candidate}`, "success");
+                        return;
+                    }
+                }
+            } catch (e) {
+                // Ignorar si aún no existe el archivo; se creará al sincronizar
+            }
+        }
+
+        function updateGithubConfigUI() {
+            const badge = document.getElementById('github-sync-badge');
+            const info = document.getElementById('github-last-sync-info');
+            if (!badge || !info) return;
+
+            if (githubConfig && githubConfig.owner && githubConfig.repo && githubConfig.token) {
+                document.getElementById('gh-owner').value = githubConfig.owner || '';
+                document.getElementById('gh-repo').value = githubConfig.repo || '';
+                document.getElementById('gh-path').value = githubConfig.path || 'data/situaciones_atipicas.json';
+                document.getElementById('gh-token').value = githubConfig.token || '';
+
+                badge.className = "px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800";
+                badge.textContent = `Conectado: ${githubConfig.owner}/${githubConfig.repo}`;
+                if (githubConfig.lastSyncAt) {
+                    const dateStr = new Date(githubConfig.lastSyncAt).toLocaleString('es-MX');
+                    info.textContent = `${dateStr} • ${githubConfig.lastCommitMsg || 'Sincronizado y auto-desplegado'}`;
+                }
+            } else {
+                badge.className = "px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-200 text-slate-700";
+                badge.textContent = "No configurado";
+            }
+        }
+
         window.saveGithubConfig = async function(e) {
             e.preventDefault();
             const configData = {
@@ -1883,58 +1985,45 @@
             };
 
             githubConfig = configData;
-            localStorage.setItem('gh_config_' + appId, JSON.stringify(githubConfig));
+            localStorage.setItem('gh_config_' + appId, JSON.stringify(configData));
+            updateLoginGlobalSyncStatus(false);
 
             try {
                 if (isFirebaseReady && currentUserAuth) {
                     const configDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'configuracion_sistema', 'github_sync');
                     await setDoc(configDocRef, configData, { merge: true });
                 }
-
-                const pulled = await pullFromGithubNow(true);
-                if (pulled) {
-                    await autoDeployWebAppToGithub("Sincronización y despliegue inicial");
-                    showToast("Repositorio conectado, datos extraídos y página auto-desplegada", "success");
-                } else {
-                    const synced = await pushSnapshotToGithub("Sincronización inicial desde Control Escolar");
-                    if (synced) {
-                        showToast("Repositorio GitHub conectado y página auto-desplegada", "success");
-                    }
+                const synced = await pushSnapshotToGithub("Sincronización y auto-despliegue inicial desde Control Escolar");
+                if (synced) {
+                    showToast("Repositorio GitHub conectado, sincronizado y desplegado", "success");
                 }
-                updateLoginGlobalSyncStatus(false);
             } catch (err) {
                 console.error("Error guardando configuración GitHub:", err);
                 showToast("Error al guardar configuración de GitHub", "error");
             }
         };
 
-        // Auto-desplegar index.html actualizado con la vinculación global incrustada
-        async function autoDeployWebAppToGithub(reason = "Auto-despliegue de aplicación") {
+        // Auto-despliega automáticamente la última versión de la página (index.html) en GitHub
+        async function autoDeployLatestWebPage(reason = "Auto-despliegue de última versión") {
             if (!githubConfig || !githubConfig.owner || !githubConfig.repo || !githubConfig.token) return false;
 
             const { owner, repo, token } = githubConfig;
             const indexApiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/index.html`;
 
             try {
-                const docClone = document.documentElement.cloneNode(true);
-                const loginEl = docClone.querySelector('#login-screen');
-                const appEl = docClone.querySelector('#app-screen');
-                if (loginEl) loginEl.classList.remove('hidden');
-                if (appEl) appEl.classList.add('hidden');
-
-                let fullHtml = '<!DOCTYPE html>\n' + docClone.outerHTML;
+                let currentHtml = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
                 const embeddedPayload = JSON.stringify({
                     owner: githubConfig.owner,
                     repo: githubConfig.repo,
                     path: githubConfig.path || 'data/situaciones_atipicas.json',
                     token: githubConfig.token
                 });
-                fullHtml = fullHtml.replace(
-                    'const EMBEDDED_GH_CONFIG = null;',
-                    `const EMBEDDED_GH_CONFIG = ${embeddedPayload};`
+                currentHtml = currentHtml.replace(
+                    /const EMBEDDED_GH_CONFIG = [\s\S]*?; \/\/ Se auto-completa automáticamente al desplegar en GitHub/,
+                    `const EMBEDDED_GH_CONFIG = ${embeddedPayload}; // Se auto-completa automáticamente al desplegar en GitHub`
                 );
+                const base64Html = btoa(unescape(encodeURIComponent(currentHtml)));
 
-                const base64Html = btoa(unescape(encodeURIComponent(fullHtml)));
                 let indexSha = null;
                 const getIndexResp = await fetch(indexApiUrl, {
                     headers: {
@@ -1948,7 +2037,7 @@
                 }
 
                 const putIndexBody = {
-                    message: `[Auto-Deploy] ${reason} (${new Date().toLocaleString('es-MX')})`,
+                    message: `[Auto-Deploy Web] ${reason} (${new Date().toLocaleString('es-MX')})`,
                     content: base64Html
                 };
                 if (indexSha) putIndexBody.sha = indexSha;
@@ -1963,6 +2052,14 @@
                     body: JSON.stringify(putIndexBody)
                 });
 
+                if (putIndexResp.ok) {
+                    const putIndexResult = await putIndexResp.json().catch(() => ({}));
+                    if (putIndexResult.content && putIndexResult.content.sha) {
+                        lastDeployedHtmlSha = putIndexResult.content.sha;
+                        localStorage.setItem('deployed_html_sha_' + appId, lastDeployedHtmlSha);
+                    }
+                }
+
                 return putIndexResp.ok;
             } catch (e) {
                 console.warn("Aviso en auto-despliegue de index.html:", e);
@@ -1976,9 +2073,6 @@
             }
 
             isSyncingNow = true;
-            const syncText = document.getElementById('live-sync-text');
-            if (syncText) syncText.textContent = "Desplegando cambios...";
-
             const { owner, repo, path, token } = githubConfig;
             const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${path.replace(/^\/+/, '')}`;
 
@@ -1989,7 +2083,13 @@
                 totalRegistros: situacionesData.length,
                 situaciones: situacionesData,
                 licenciaturas: systemCareersData.map(c => c.name),
-                usuariosOperativos: systemUsersData.map(({ id, fullname, username, password, role }) => ({ id, fullname, username, password, role }))
+                usuariosOperativos: systemUsersData.map(({ id, fullname, username, password, role }) => ({
+                    id,
+                    fullname,
+                    username,
+                    password,
+                    role
+                }))
             };
 
             const jsonString = JSON.stringify(payloadObject, null, 2);
@@ -2035,39 +2135,44 @@
                     lastGithubSha = putResult.content.sha;
                 }
 
-                // Auto-desplegar también la última versión de la página web (index.html)
-                await autoDeployWebAppToGithub(reason);
+                // Auto-desplegar también la última versión del HTML en el repositorio
+                await autoDeployLatestWebPage(reason);
 
                 githubConfig.lastSyncAt = Date.now();
-                githubConfig.lastCommitMsg = reason;
+                githubConfig.lastCommitMsg = `${reason} + Web Desplegada`;
                 localStorage.setItem('gh_config_' + appId, JSON.stringify(githubConfig));
                 updateGithubConfigUI();
-                if (syncText) syncText.textContent = "Sincronizado en vivo";
+
+                const syncText = document.getElementById('live-sync-text');
+                if (syncText) {
+                    syncText.textContent = `Desplegado ${new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+                }
 
                 if (isFirebaseReady && currentUserAuth) {
                     const configDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'configuracion_sistema', 'github_sync');
                     await setDoc(configDocRef, {
                         lastSyncAt: githubConfig.lastSyncAt,
-                        lastCommitMsg: reason
+                        lastCommitMsg: githubConfig.lastCommitMsg
                     }, { merge: true });
                 }
 
                 return true;
             } catch (error) {
                 console.error("Error sincronizando con GitHub:", error);
-                if (syncText) syncText.textContent = "Error de sincronización";
                 showToast(`Aviso GitHub: ${error.message}`, "error");
                 return false;
             } finally {
                 isSyncingNow = false;
             }
         }
-        window.pullFromGithubNow = async function(silentIfNotFound = false) {
+
+        window.pullFromGithubNow = async function(silent = false) {
             if (!githubConfig || !githubConfig.owner || !githubConfig.repo || !githubConfig.token) {
-                if (!silentIfNotFound) showToast("Primero configure y guarde los datos de su repositorio GitHub", "error");
+                if (!silent) showToast("Primero configure y guarde los datos de su repositorio GitHub", "error");
                 return false;
             }
 
+            isSyncingNow = true;
             const { owner, repo, path, token } = githubConfig;
             const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${path.replace(/^\/+/, '')}?t=${Date.now()}`;
 
@@ -2078,12 +2183,9 @@
                         'Accept': 'application/vnd.github+json'
                     }
                 });
-                if (!resp.ok) {
-                    if (silentIfNotFound && resp.status === 404) return false;
-                    throw new Error(`No se pudo leer el archivo (HTTP ${resp.status})`);
-                }
+                if (!resp.ok) throw new Error(`No se pudo leer el archivo (HTTP ${resp.status})`);
                 const fileData = await resp.json();
-                if (fileData.sha) lastGithubSha = fileData.sha;
+                lastGithubSha = fileData.sha || lastGithubSha;
                 const decoded = decodeURIComponent(escape(atob(fileData.content.replace(/\n/g, ''))));
                 const parsed = JSON.parse(decoded);
 
@@ -2099,12 +2201,10 @@
                             await addDoc(colRef, cleanItem);
                         }
 
-                        if (Array.isArray(parsed.licenciaturas)) {
+                        if (Array.isArray(parsed.licenciaturas) && parsed.licenciaturas.length > 0) {
                             const careersCol = collection(db, 'artifacts', appId, 'public', 'data', 'licenciaturas_catalogo');
                             const existingCareers = await getDocs(careersCol);
-                            for (const d of existingCareers.docs) {
-                                await deleteDoc(d.ref);
-                            }
+                            for (const c of existingCareers.docs) await deleteDoc(c.ref);
                             for (const name of parsed.licenciaturas) {
                                 await addDoc(careersCol, { name, createdAt: Date.now() });
                             }
@@ -2113,21 +2213,21 @@
                         if (Array.isArray(parsed.usuariosOperativos)) {
                             const usersCol = collection(db, 'artifacts', appId, 'public', 'data', 'usuarios_sistema');
                             const existingUsers = await getDocs(usersCol);
-                            for (const d of existingUsers.docs) {
-                                await deleteDoc(d.ref);
-                            }
-                            for (const u of parsed.usuariosOperativos) {
-                                const { id, ...cleanUser } = u;
-                                await addDoc(usersCol, cleanUser);
+                            for (const u of existingUsers.docs) await deleteDoc(u.ref);
+                            for (const usr of parsed.usuariosOperativos) {
+                                if (usr.password) {
+                                    const { id, ...cleanUser } = usr;
+                                    await addDoc(usersCol, cleanUser);
+                                }
                             }
                         }
                     } else {
                         situacionesData = parsed.situaciones;
                         if (Array.isArray(parsed.licenciaturas)) {
-                            systemCareersData = parsed.licenciaturas.map((name, idx) => ({ id: 'car-' + idx, name }));
+                            systemCareersData = parsed.licenciaturas.map((name, idx) => ({ id: 'car-gh-' + idx, name }));
                         }
                         if (Array.isArray(parsed.usuariosOperativos)) {
-                            systemUsersData = parsed.usuariosOperativos.map((u, idx) => ({ id: u.id || 'usr-' + idx, ...u }));
+                            systemUsersData = parsed.usuariosOperativos.filter(u => u.password);
                         }
                         updateLicenciaturaFilter();
                         updateGrupoFilter();
@@ -2136,37 +2236,38 @@
                         renderTable();
                         renderUsersTable();
                         renderCareersTable();
-                        syncActiveSessionWithGlobalUsers();
-                        updateLoginGlobalSyncStatus(false);
+                        syncActiveUserSession();
                     }
-                    if (!silentIfNotFound) {
-                        showToast(`Se extrajeron ${parsed.situaciones.length} registros, usuarios y licenciaturas desde GitHub`, "success");
+                    if (!silent) {
+                        showToast(`Sincronizado: ${parsed.situaciones.length} registros y ${systemUsersData.length} usuarios`, "success");
                     }
                     return true;
                 } else {
-                    if (!silentIfNotFound) showToast("El archivo de GitHub no contiene registros válidos", "error");
+                    if (!silent) showToast("El archivo de GitHub no contiene registros válidos", "error");
                     return false;
                 }
             } catch (error) {
                 console.error("Error importando de GitHub:", error);
-                if (!silentIfNotFound) showToast(`Error al importar: ${error.message}`, "error");
+                if (!silent) showToast(`Error al importar: ${error.message}`, "error");
                 return false;
+            } finally {
+                isSyncingNow = false;
             }
         };
 
         window.copyGlobalShareLink = function() {
             if (!githubConfig || !githubConfig.owner || !githubConfig.repo || !githubConfig.token) {
-                showToast("Primero guarda la conexión de GitHub para generar la URL global", "error");
+                showToast("Primero guarda la conexión de GitHub para generar la URL global", "info");
                 return;
             }
-            const minimalCfg = {
+            const compactCfg = {
                 owner: githubConfig.owner,
                 repo: githubConfig.repo,
                 path: githubConfig.path || 'data/situaciones_atipicas.json',
                 token: githubConfig.token
             };
-            const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(minimalCfg))));
-            const baseUrl = window.location.href.split('?')[0].split('#')[0];
+            const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(compactCfg))));
+            const baseUrl = window.location.href.split('?')[0];
             const shareUrl = `${baseUrl}?gh=${encodeURIComponent(encoded)}`;
 
             const tempInput = document.createElement('input');
@@ -2175,7 +2276,7 @@
             tempInput.select();
             document.execCommand('copy');
             document.body.removeChild(tempInput);
-            showToast("URL Global Vinculada copiada. Ábrela en cualquier navegador o dispositivo para ver todo en tiempo real.", "success");
+            showToast("URL Global Vinculada copiada al portapapeles", "success");
         };
 
         window.downloadFullBackupJSON = function() {
@@ -2238,7 +2339,7 @@
             const url = URL.createObjectURL(blob);
             const link = document.createElement("a");
             link.setAttribute("href", url);
-            link.setAttribute("download", `Formato_Situaciones_Atipicas_${new Date().toISOString().slice(0, 10)}.csv`);
+            link.setAttribute("download", `Formato_Situaciones_Atipicas_${new Date().toISOString().slice(0,10)}.csv`);
             document.body.appendChild(link);
             link.click();
             document.body.removeChild(link);
