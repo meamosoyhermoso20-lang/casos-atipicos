@@ -1,0 +1,1821 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Control Escolar | Gestión de Situaciones Atípicas</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+        }
+        /* Personalización sutil de barras de desplazamiento para tablas anchas */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        @media print {
+            .no-print {
+                display: none !important;
+            }
+            body {
+                background-color: white;
+            }
+            .print-shadow-none {
+                box-shadow: none !important;
+                border: 1px solid #e2e8f0 !important;
+            }
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased selection:bg-indigo-100 selection:text-indigo-900">
+
+    <!-- ==================== PANTALLA DE INICIO DE SESIÓN ==================== -->
+    <div id="login-screen" class="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 via-slate-800 to-indigo-950 p-4">
+        <div class="max-w-md w-full bg-white rounded-2xl shadow-2xl overflow-hidden border border-slate-100">
+            <div class="bg-indigo-600 p-6 text-white text-center relative overflow-hidden">
+                <div class="absolute -right-6 -top-6 w-24 h-24 bg-white/10 rounded-full blur-xl"></div>
+                <div class="absolute -left-6 -bottom-6 w-24 h-24 bg-indigo-400/20 rounded-full blur-xl"></div>
+                <div class="inline-flex items-center justify-center w-14 h-14 rounded-xl bg-white/15 backdrop-blur-sm mb-3 shadow-inner">
+                    <i data-lucide="graduation-cap" class="w-8 h-8 text-white"></i>
+                </div>
+                <h1 class="text-xl font-bold tracking-tight">Control Escolar</h1>
+                <p class="text-indigo-100 text-xs mt-1 uppercase tracking-wider font-medium">Formato de Situaciones Atípicas</p>
+            </div>
+
+            <div class="p-8">
+                <!-- Formulario Único de Acceso por Código -->
+                <form id="form-login-unified" onsubmit="handleUnifiedLogin(event)" class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1.5">Código de Acceso</label>
+                        <div class="relative">
+                            <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-400">
+                                <i data-lucide="key-round" class="w-4 h-4"></i>
+                            </span>
+                            <input type="password" id="access-code" required autofocus placeholder="Ingrese su código personal o maestro"
+                                class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm tracking-wider focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all">
+                        </div>
+                        <p class="text-[11px] text-slate-400 mt-1.5">El sistema identificará automáticamente su perfil y permisos asignados.</p>
+                    </div>
+                    <button type="submit" class="w-full py-3 px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl text-sm shadow-md shadow-indigo-600/20 transition-all flex items-center justify-center gap-2">
+                        <span>Ingresar a mi Perfil</span>
+                        <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                    </button>
+                </form>
+
+                <!-- Estado de conexión a base de datos -->
+                <div class="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-400">
+                    <span class="flex items-center gap-1.5">
+                        <span id="db-status-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+                        <span id="db-status-text">Conectando servidor...</span>
+                    </span>
+                    <span>v2.4 Pro</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== PANEL PRINCIPAL DE LA APLICACIÓN ==================== -->
+    <div id="app-screen" class="hidden min-h-screen flex flex-col">
+        
+        <!-- Barra Superior de Navegación -->
+        <header class="bg-white border-b border-slate-200 sticky top-0 z-30 no-print">
+            <div class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8">
+                <div class="flex justify-between items-center h-16">
+                    <!-- Logo y Título Institucional -->
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-sm">
+                            <i data-lucide="file-spreadsheet" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <h1 class="text-base sm:text-lg font-bold text-slate-900 leading-tight">Formato Situaciones Atípicas</h1>
+                                <span class="hidden md:inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-100">
+                                    Control Escolar
+                                </span>
+                            </div>
+                            <p class="text-xs text-slate-500">Seguimiento de Alumnos Inscritos e Incidencias Académicas</p>
+                        </div>
+                    </div>
+
+                    <!-- Controles de Usuario y Administrador -->
+                    <div class="flex items-center gap-2 sm:gap-3">
+                        <!-- Botón Panel Administrador (Solo visible para Admin) -->
+                        <button id="btn-open-admin-panel" onclick="openAdminModal()" class="hidden items-center gap-2 px-3.5 py-2 rounded-xl bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200 text-xs sm:text-sm font-semibold transition-all">
+                            <i data-lucide="shield-check" class="w-4 h-4 text-amber-600"></i>
+                            <span class="hidden sm:inline">Panel Administrador</span>
+                            <span class="sm:hidden">Admin</span>
+                        </button>
+
+                        <!-- Perfil Actual -->
+                        <div class="flex items-center gap-2 pl-2 sm:pl-3 border-l border-slate-200">
+                            <div class="text-right hidden md:block">
+                                <p id="current-user-name" class="text-xs font-bold text-slate-800">Administrador</p>
+                                <p id="current-user-role" class="text-[11px] text-indigo-600 font-medium">Acceso Total</p>
+                            </div>
+                            <button onclick="logout()" title="Cerrar Sesión" class="p-2 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors">
+                                <i data-lucide="log-out" class="w-5 h-5"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Contenido Principal -->
+        <main class="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+            
+            <!-- Tarjetas de Resumen (KPIs) -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 no-print">
+                <div id="kpi-card-all" onclick="setStatusFilter('all')" title="Clic para ver todas las situaciones"
+                    class="bg-white p-4 rounded-2xl border-2 border-indigo-500 ring-2 ring-indigo-500/15 shadow-sm flex items-center justify-between cursor-pointer hover:shadow-md transition-all select-none">
+                    <div>
+                        <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Total Situaciones</p>
+                        <p id="stat-total" class="text-2xl font-bold text-slate-900 mt-1">0</p>
+                    </div>
+                    <div class="w-11 h-11 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                        <i data-lucide="layers" class="w-5 h-5"></i>
+                    </div>
+                </div>
+                <div id="kpi-card-resuelto" onclick="setStatusFilter('resuelto')" title="Clic para filtrar casos con solución documentada"
+                    class="bg-white p-4 rounded-2xl border-2 border-slate-200/80 shadow-sm flex items-center justify-between cursor-pointer hover:border-emerald-300 hover:shadow-md transition-all select-none">
+                    <div>
+                        <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Con Solución Documentada</p>
+                        <p id="stat-solved" class="text-2xl font-bold text-emerald-600 mt-1">0</p>
+                    </div>
+                    <div class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                        <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+                    </div>
+                </div>
+                <div id="kpi-card-pendiente" onclick="setStatusFilter('pendiente')" title="Clic para filtrar casos en seguimiento"
+                    class="bg-white p-4 rounded-2xl border-2 border-slate-200/80 shadow-sm flex items-center justify-between cursor-pointer hover:border-amber-300 hover:shadow-md transition-all select-none">
+                    <div>
+                        <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">En Seguimiento</p>
+                        <p id="stat-pending" class="text-2xl font-bold text-amber-600 mt-1">0</p>
+                    </div>
+                    <div class="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+                        <i data-lucide="clock" class="w-5 h-5"></i>
+                    </div>
+                </div>
+                <div id="kpi-card-critica" onclick="setStatusFilter('critica')" title="Clic para filtrar situaciones críticas"
+                    class="bg-white p-4 rounded-2xl border-2 border-slate-200/80 shadow-sm flex items-center justify-between cursor-pointer hover:border-rose-300 hover:shadow-md transition-all select-none">
+                    <div>
+                        <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Situación Crítica</p>
+                        <p id="stat-critical" class="text-2xl font-bold text-rose-600 mt-1">0</p>
+                    </div>
+                    <div class="w-11 h-11 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
+                        <i data-lucide="alert-octagon" class="w-5 h-5"></i>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Barra de Herramientas y Filtros -->
+            <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col lg:flex-row gap-4 justify-between items-stretch lg:items-center no-print">
+                <!-- Buscador y Filtro por Licenciatura -->
+                <div class="flex flex-col sm:flex-row gap-3 flex-1">
+                    <div class="relative flex-1 max-w-md">
+                        <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400">
+                            <i data-lucide="search" class="w-4 h-4"></i>
+                        </span>
+                        <input type="text" id="search-input" oninput="renderTable()" placeholder="Buscar por matrícula, alumno, grupo o incidencia..."
+                            class="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all">
+                    </div>
+                    <select id="filter-licenciatura" onchange="handleFilterChange()"
+                        class="px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        <option value="">Todas las Licenciaturas (0)</option>
+                    </select>
+                    <select id="filter-grupo" onchange="handleFilterChange()"
+                        class="px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        <option value="">Todos los Grupos</option>
+                    </select>
+                </div>
+
+                <!-- Botones de Acción -->
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <button onclick="exportToCSV()" class="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-sm font-medium transition-all flex items-center gap-2">
+                        <i data-lucide="download" class="w-4 h-4 text-slate-500"></i>
+                        <span>Exportar Excel (CSV)</span>
+                    </button>
+                    <button onclick="window.print()" class="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-sm font-medium transition-all flex items-center gap-2">
+                        <i data-lucide="printer" class="w-4 h-4 text-slate-500"></i>
+                        <span class="hidden sm:inline">Imprimir Formato</span>
+                    </button>
+                    <button id="btn-new-record" onclick="openRecordModal()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-semibold shadow-sm shadow-indigo-600/20 transition-all flex items-center gap-2">
+                        <i data-lucide="plus" class="w-4 h-4"></i>
+                        <span>Registrar Situación</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- ==================== TABLA PROFESIONAL DE SITUACIONES ATÍPICAS ==================== -->
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden print-shadow-none">
+                <!-- Encabezado Institucional Impreso -->
+                <div class="bg-slate-900 text-white px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                        <h2 class="text-sm font-bold uppercase tracking-wider text-indigo-300">Control Escolar • Alumnos Inscritos</h2>
+                        <p id="table-subtitle" class="text-base font-semibold">Registro Oficial de Situaciones Atípicas</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span id="active-career-count-pill" class="hidden inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-indigo-500/30 text-indigo-100 border border-indigo-400/40">
+                            <i data-lucide="graduation-cap" class="w-3.5 h-3.5"></i>
+                            <span id="active-career-count-text"></span>
+                        </span>
+                        <span id="table-counter-badge" class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-white/10 text-slate-200 w-fit">
+                            Mostrando 0 registros
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Tabla Responsiva -->
+                <div class="overflow-x-auto">
+                    <table id="situaciones-table" class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-100 border-b border-slate-200 text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                                <th class="py-3.5 px-4 text-center w-14">NO.</th>
+                                <th class="py-3.5 px-4 w-28">MATRÍCULA</th>
+                                <th class="py-3.5 px-4 min-w-[180px]">LICENCIATURA</th>
+                                <th class="py-3.5 px-4 min-w-[200px]">NOMBRE DEL ALUMNO</th>
+                                <th class="py-3.5 px-4 text-center w-24">GRUPO</th>
+                                <th class="py-3.5 px-4 min-w-[240px]">INCIDENCIA</th>
+                                <th class="py-3.5 px-4 min-w-[240px]">ACCIÓN REALIZADA</th>
+                                <th class="py-3.5 px-4 min-w-[280px]">COMENTARIO DE SOLUCIÓN DE LA SITUACIÓN ATÍPICA</th>
+                                <th class="py-3.5 px-4 text-right w-24 no-print">ACCIONES</th>
+                            </tr>
+                        </thead>
+                        <tbody id="situaciones-tbody" class="divide-y divide-slate-200 text-sm">
+                            <!-- Filas generadas dinámicamente -->
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Estado Vacío -->
+                <div id="empty-state" class="hidden py-14 px-6 text-center">
+                    <div class="inline-flex items-center justify-center w-12 h-12 rounded-full bg-slate-100 text-slate-400 mb-3">
+                        <i data-lucide="inbox" class="w-6 h-6"></i>
+                    </div>
+                    <h3 class="text-sm font-semibold text-slate-800">No se encontraron situaciones atípicas</h3>
+                    <p class="text-xs text-slate-500 mt-1 max-w-md mx-auto">No hay registros que coincidan con los filtros seleccionados o aún no se han capturado casos.</p>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- ==================== MODAL: REGISTRAR / MODIFICAR SITUACIÓN ATÍPICA ==================== -->
+    <div id="record-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full overflow-hidden border border-slate-200 my-8">
+            <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <i data-lucide="file-edit" class="w-5 h-5 text-indigo-400"></i>
+                    <h3 id="record-modal-title" class="text-base font-bold">Registrar Nueva Situación Atípica</h3>
+                </div>
+                <button type="button" onclick="closeRecordModal()" class="text-slate-400 hover:text-white p-1 rounded-lg">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <form id="record-form" onsubmit="saveRecord(event)" class="p-6 space-y-4">
+                <input type="hidden" id="record-id">
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Matrícula *</label>
+                        <input type="text" id="field-matricula" required placeholder="Ej. 20241045"
+                            class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-mono uppercase focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white">
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Nombre Completo del Alumno *</label>
+                        <input type="text" id="field-alumno" required placeholder="APELLIDO PATERNO MATERNO NOMBRE(S)"
+                            class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm uppercase focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div class="sm:col-span-2">
+                        <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Licenciatura *</label>
+                        <select id="field-licenciatura" required
+                            class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white">
+                            <option value="">Seleccione una licenciatura...</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Grupo *</label>
+                        <input type="text" id="field-grupo" required placeholder="Ej. 301-A"
+                            class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm uppercase focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Estado de la Situación *</label>
+                        <select id="field-estado" required
+                            class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white">
+                            <option value="pendiente">⏳ Pendiente (En seguimiento)</option>
+                            <option value="resuelto">✅ Resuelto (Concluido)</option>
+                            <option value="critica">🚨 Situación Crítica (Atención urgente)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Incidencia Detectada *</label>
+                    <textarea id="field-incidencia" required rows="2" placeholder="Describa brevemente la situación atípica del alumno..."
+                        class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white"></textarea>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Acción Realizada *</label>
+                    <textarea id="field-accion" required rows="2" placeholder="Indique el trámite, oficio o gestión realizada por Control Escolar..."
+                        class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white"></textarea>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Comentario de Solución de la Situación Atípica</label>
+                    <textarea id="field-comentario" rows="2" placeholder="Resolución final, observaciones o seguimiento pendiente..."
+                        class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white"></textarea>
+                </div>
+
+                <div class="pt-3 border-t border-slate-100 flex justify-end gap-3">
+                    <button type="button" onclick="closeRecordModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-sm font-medium transition-colors">
+                        Cancelar
+                    </button>
+                    <button type="submit" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-semibold shadow-sm transition-all flex items-center gap-2">
+                        <i data-lucide="save" class="w-4 h-4"></i>
+                        <span>Guardar Registro</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL: PANEL DE ADMINISTRADOR (GESTIÓN DE USUARIOS Y LICENCIATURAS) ==================== -->
+    <div id="admin-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-4xl w-full overflow-hidden border border-slate-200 my-8">
+            <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center border border-amber-500/30">
+                        <i data-lucide="shield-check" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-bold">Panel de Administrador — Configuración del Sistema</h3>
+                        <p class="text-xs text-slate-400">Gestión de usuarios operativos y catálogo oficial de licenciaturas</p>
+                    </div>
+                </div>
+                <button onclick="closeAdminModal()" class="text-slate-400 hover:text-white p-1.5 rounded-lg">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Pestañas de Navegación del Panel de Administrador -->
+            <div class="px-6 pt-4 bg-slate-50 border-b border-slate-200 flex flex-wrap gap-2">
+                <button type="button" id="admin-subtab-users" onclick="switchAdminSubtab('users')" class="px-4 py-2.5 text-xs font-bold rounded-t-xl bg-white text-indigo-600 border-t border-x border-slate-200 -mb-px flex items-center gap-2">
+                    <i data-lucide="users" class="w-4 h-4"></i>
+                    <span>Usuarios Operativos</span>
+                </button>
+                <button type="button" id="admin-subtab-careers" onclick="switchAdminSubtab('careers')" class="px-4 py-2.5 text-xs font-bold rounded-t-xl text-slate-500 hover:text-slate-800 flex items-center gap-2">
+                    <i data-lucide="graduation-cap" class="w-4 h-4"></i>
+                    <span>Catálogo de Licenciaturas</span>
+                </button>
+                <button type="button" id="admin-subtab-github" onclick="switchAdminSubtab('github')" class="px-4 py-2.5 text-xs font-bold rounded-t-xl text-slate-500 hover:text-slate-800 flex items-center gap-2">
+                    <i data-lucide="git-branch" class="w-4 h-4"></i>
+                    <span>Sincronización Global y GitHub</span>
+                </button>
+            </div>
+
+            <!-- SECCIÓN 1: GESTIÓN DE USUARIOS -->
+            <div id="admin-section-users" class="p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <!-- Formulario para Crear / Modificar Usuario -->
+                <div class="lg:col-span-5 bg-slate-50 p-5 rounded-2xl border border-slate-200/80 h-fit">
+                    <h4 id="user-form-title" class="text-sm font-bold text-slate-900 mb-4 flex items-center gap-2">
+                        <i data-lucide="user-plus" class="w-4 h-4 text-indigo-600"></i>
+                        <span>Dar de Alta Nuevo Usuario</span>
+                    </h4>
+
+                    <form id="user-admin-form" onsubmit="saveSystemUser(event)" class="space-y-3.5">
+                        <input type="hidden" id="edit-user-id">
+                        
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Nombre del Responsable *</label>
+                            <input type="text" id="sys-user-fullname" required placeholder="Ej. Lic. María González"
+                                class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Código Único de Acceso *</label>
+                            <input type="text" id="sys-user-password" required placeholder="Ej. CE-2026 o 4821"
+                                class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            <p class="text-[11px] text-slate-400 mt-1">Con este código el usuario entrará directo a su perfil.</p>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Permisos en el Sistema *</label>
+                            <select id="sys-user-role" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                <option value="editor">Editor (Puede crear, editar y cambiar estados)</option>
+                                <option value="viewer">Operador de Estado (Puede actualizar estados y comentarios)</option>
+                            </select>
+                        </div>
+
+                        <div class="pt-2 flex gap-2">
+                            <button type="button" id="btn-cancel-edit-user" onclick="resetUserForm()" class="hidden flex-1 py-2 px-3 bg-white border border-slate-200 text-slate-600 rounded-xl text-xs font-semibold hover:bg-slate-100">
+                                Cancelar
+                            </button>
+                            <button type="submit" class="flex-1 py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-all flex items-center justify-center gap-1.5">
+                                <i data-lucide="check" class="w-4 h-4"></i>
+                                <span id="btn-save-user-text">Guardar Usuario</span>
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- Lista de Usuarios Registrados -->
+                <div class="lg:col-span-7 flex flex-col">
+                    <div class="flex items-center justify-between mb-3">
+                        <h4 class="text-sm font-bold text-slate-900">Usuarios Autorizados</h4>
+                        <span id="users-count-badge" class="text-xs font-medium px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700">0 usuarios</span>
+                    </div>
+
+                    <div class="border border-slate-200 rounded-xl overflow-hidden flex-1 bg-white">
+                        <div class="overflow-x-auto max-h-[360px]">
+                            <table class="w-full text-left border-collapse">
+                                <thead class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase">
+                                    <tr>
+                                        <th class="py-2.5 px-3">Responsable</th>
+                                        <th class="py-2.5 px-3">Código de Acceso</th>
+                                        <th class="py-2.5 px-3">Permiso</th>
+                                        <th class="py-2.5 px-3 text-right">Acciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="users-tbody" class="divide-y divide-slate-100 text-xs">
+                                    <!-- Renderizado dinámico -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SECCIÓN 2: CATÁLOGO DE LICENCIATURAS -->
+            <div id="admin-section-careers" class="hidden p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <!-- Formulario para Agregar Licenciatura -->
+                <div class="lg:col-span-5 bg-slate-50 p-5 rounded-2xl border border-slate-200/80 h-fit">
+                    <h4 class="text-sm font-bold text-slate-900 mb-4 flex items-center gap-2">
+                        <i data-lucide="plus-circle" class="w-4 h-4 text-indigo-600"></i>
+                        <span>Agregar Nueva Licenciatura</span>
+                    </h4>
+
+                    <form id="career-admin-form" onsubmit="saveSystemCareer(event)" class="space-y-3.5">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Nombre Oficial de la Licenciatura *</label>
+                            <input type="text" id="sys-career-name" required placeholder="Ej. Licenciatura en Arquitectura"
+                                class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            <p class="text-[11px] text-slate-400 mt-1.5">Aparecerá disponible automáticamente en el selector de captura para todos los usuarios.</p>
+                        </div>
+
+                        <button type="submit" class="w-full py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-all flex items-center justify-center gap-1.5">
+                            <i data-lucide="save" class="w-4 h-4"></i>
+                            <span>Guardar Licenciatura</span>
+                        </button>
+                    </form>
+                </div>
+
+                <!-- Lista de Licenciaturas Activas -->
+                <div class="lg:col-span-7 flex flex-col">
+                    <div class="flex items-center justify-between mb-3">
+                        <h4 class="text-sm font-bold text-slate-900">Licenciaturas Registradas</h4>
+                        <span id="careers-count-badge" class="text-xs font-medium px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700">0 licenciaturas</span>
+                    </div>
+
+                    <div class="border border-slate-200 rounded-xl overflow-hidden flex-1 bg-white">
+                        <div class="overflow-x-auto max-h-[360px]">
+                            <table class="w-full text-left border-collapse">
+                                <thead class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase">
+                                    <tr>
+                                        <th class="py-2.5 px-4">Nombre de la Licenciatura</th>
+                                        <th class="py-2.5 px-4 text-right w-24">Acción</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="careers-tbody" class="divide-y divide-slate-100 text-xs">
+                                    <!-- Renderizado dinámico -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SECCIÓN 3: SINCRONIZACIÓN GLOBAL EN TIEMPO REAL Y GITHUB -->
+            <div id="admin-section-github" class="hidden p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <div class="lg:col-span-6 bg-slate-50 p-5 rounded-2xl border border-slate-200/80 space-y-4">
+                    <div class="flex items-center justify-between">
+                        <h4 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+                            <i data-lucide="github" class="w-4 h-4 text-slate-900"></i>
+                            <span>Conexión a Repositorio GitHub</span>
+                        </h4>
+                        <span id="github-sync-badge" class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-200 text-slate-700">
+                            No configurado
+                        </span>
+                    </div>
+                    <p class="text-xs text-slate-500 leading-relaxed">
+                        Todos los cambios ya se sincronizan automáticamente en tiempo real entre todos los usuarios conectados. Si además deseas respaldar cada modificación como un archivo JSON versionado en tu repositorio de GitHub, completa estos datos:
+                    </p>
+
+                    <form id="github-config-form" onsubmit="saveGithubConfig(event)" class="space-y-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Usuario / Organización de GitHub *</label>
+                            <input type="text" id="gh-owner" required placeholder="Ej. control-escolar-institucion"
+                                class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Nombre del Repositorio *</label>
+                                <input type="text" id="gh-repo" required placeholder="Ej. situaciones-atipicas-db"
+                                    class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Ruta del Archivo JSON *</label>
+                                <input type="text" id="gh-path" required value="data/situaciones_atipicas.json"
+                                    class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Personal Access Token (Fine-grained / Classic) *</label>
+                            <input type="password" id="gh-token" required placeholder="ghp_xxxxxxxxxxxxxxxxxxxx"
+                                class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            <p class="text-[11px] text-slate-400 mt-1">Requiere permiso de lectura/escritura en <code>Contents</code> del repositorio.</p>
+                        </div>
+
+                        <div class="pt-2 flex flex-wrap gap-2">
+                            <button type="submit" class="flex-1 py-2.5 px-4 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-semibold shadow-sm transition-all flex items-center justify-center gap-1.5">
+                                <i data-lucide="save" class="w-4 h-4"></i>
+                                <span>Guardar y Sincronizar Ahora</span>
+                            </button>
+                            <button type="button" onclick="pullFromGithubNow()" class="py-2.5 px-3.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5">
+                                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                                <span>Importar desde GitHub</span>
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <div class="lg:col-span-6 flex flex-col justify-between bg-white p-5 rounded-2xl border border-slate-200 space-y-4">
+                    <div class="space-y-3">
+                        <h4 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+                            <i data-lucide="activity" class="w-4 h-4 text-emerald-600"></i>
+                            <span>Estado de Persistencia Global</span>
+                        </h4>
+                        <div class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 space-y-1">
+                            <p class="font-bold flex items-center gap-1.5">
+                                <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
+                                Sincronización Multi-Usuario Activa
+                            </p>
+                            <p class="text-emerald-800">
+                                Cada alta, edición, cambio de estado (Pendiente, Resuelto, Crítica), usuario o licenciatura queda guardado de inmediato en la nube compartida. Al cerrar sesión o entrar desde otro navegador, todos verán la última versión exacta.
+                            </p>
+                        </div>
+
+                        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1.5">
+                            <p class="font-semibold text-slate-700">Última sincronización externa (GitHub):</p>
+                            <p id="github-last-sync-info" class="font-mono text-[11px] text-slate-500">Sin respaldo manual/automático registrado aún.</p>
+                        </div>
+                    </div>
+
+                    <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                        <span class="text-[11px] text-slate-400">Respaldo portátil completo:</span>
+                        <button type="button" onclick="downloadFullBackupJSON()" class="px-3.5 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl text-xs font-semibold transition-colors flex items-center gap-1.5">
+                            <i data-lucide="file-json" class="w-4 h-4"></i>
+                            <span>Descargar Respaldo JSON</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL DE CONFIRMACIÓN PERSONALIZADO ==================== -->
+    <div id="confirm-modal" class="fixed inset-0 z-[60] hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full p-6 border border-slate-200">
+            <div class="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto mb-4">
+                <i data-lucide="alert-triangle" class="w-6 h-6"></i>
+            </div>
+            <h3 id="confirm-title" class="text-base font-bold text-slate-900 text-center">¿Confirmar eliminación?</h3>
+            <p id="confirm-message" class="text-xs text-slate-500 text-center mt-2">Esta acción no se puede deshacer.</p>
+            <div class="mt-6 flex gap-3">
+                <button onclick="closeConfirmModal()" class="flex-1 py-2 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition-colors">
+                    Cancelar
+                </button>
+                <button id="confirm-action-btn" class="flex-1 py-2 px-4 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-colors">
+                    Sí, eliminar
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== NOTIFICACIÓN TOAST FLOTANTE ==================== -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-[70] flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- ==================== LÓGICA DE APLICACIÓN Y FIREBASE ==================== -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, doc, addDoc, setDoc, updateDoc, deleteDoc, onSnapshot, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Configuración inicial y variables globales
+        const ADMIN_PASSWORD = "12"; // Contraseña maestra solicitada
+        let db = null;
+        let auth = null;
+        let currentUserAuth = null;
+        let appId = typeof __app_id !== 'undefined' ? __app_id : 'control-escolar-atipicas';
+
+        // Estado de la aplicación
+        let sessionRole = null; // 'admin' | 'editor' | 'viewer'
+        let sessionUser = null;
+        let situacionesData = [];
+        let systemUsersData = [];
+        let systemCareersData = [];
+        let githubConfig = null;
+        let isFirebaseReady = false;
+        let activeStatusFilter = 'all'; // 'all' | 'resuelto' | 'pendiente' | 'critica'
+        // Catálogo base inicial de licenciaturas
+        const DEFAULT_CAREERS = [
+            "Licenciatura en Derecho",
+            "Licenciatura en Administración de Empresas",
+            "Licenciatura en Contaduría Pública",
+            "Ingeniería en Sistemas Computacionales",
+            "Licenciatura en Psicología",
+            "Licenciatura en Pedagogía",
+            "Licenciatura en Enfermería"
+        ];
+
+        // Datos de ejemplo iniciales en caso de base de datos nueva
+        const SAMPLE_RECORDS = [
+            {
+                matricula: "20241045",
+                licenciatura: "Licenciatura en Derecho",
+                alumno: "HERNÁNDEZ SALAZAR CARLOS ALBERTO",
+                grupo: "301-A",
+                estado: "resuelto",
+                incidencia: "Alumno inscrito en sistema con cruce de horario en la asignatura de Derecho Civil II.",
+                accion: "Se realizó ajuste de carga académica y reasignación de grupo autorizado por Coordinación.",
+                comentario: "Situación resuelta satisfactoriamente. El alumno ya aparece en listas oficiales del grupo 301-B.",
+                createdAt: Date.now() - 86400000 * 2
+            },
+            {
+                matricula: "20230892",
+                licenciatura: "Ingeniería en Sistemas Computacionales",
+                alumno: "MENDOZA RUIZ VALERIA SOFÍA",
+                grupo: "502-B",
+                estado: "pendiente",
+                incidencia: "Falta de validación de certificado de bachillerato original en expediente físico.",
+                accion: "Se notificó a la alumna y se generó prórroga administrativa por 15 días hábiles.",
+                comentario: "Pendiente de entrega de documento apostillado por parte de la alumna.",
+                createdAt: Date.now() - 86400000
+            },
+            {
+                matricula: "20241120",
+                licenciatura: "Licenciatura en Administración de Empresas",
+                alumno: "TORRES CASTILLO LUIS FERNANDO",
+                grupo: "101-A",
+                estado: "resuelto",
+                incidencia: "Duplicidad de matrícula generada durante el proceso de reinscripción en línea.",
+                accion: "Depuración de registro duplicado en base de datos central y unificación de historial.",
+                comentario: "Solucionado. Se mantiene activa únicamente la matrícula 20241120.",
+                createdAt: Date.now()
+            }
+        ];
+
+        // Inicialización de Firebase con respaldo local automático si no hay entorno Firebase
+        async function initAppStorage() {
+            const statusDot = document.getElementById('db-status-dot');
+            const statusText = document.getElementById('db-status-text');
+
+            try {
+                if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+                    const firebaseConfig = JSON.parse(__firebase_config);
+                    const app = initializeApp(firebaseConfig);
+                    auth = getAuth(app);
+                    db = getFirestore(app);
+
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        await signInWithCustomToken(auth, __initial_auth_token);
+                    } else {
+                        await signInAnonymously(auth);
+                    }
+
+                    onAuthStateChanged(auth, (user) => {
+                        if (user) {
+                            currentUserAuth = user;
+                            isFirebaseReady = true;
+                            statusDot.className = "w-2 h-2 rounded-full bg-emerald-500";
+                            statusText.textContent = "Base de datos sincronizada";
+                            setupRealtimeListeners();
+                        }
+                    });
+                } else {
+                    throw new Error("Modo local activo");
+                }
+            } catch (error) {
+                console.warn("Ejecutando en modo memoria local:", error.message);
+                isFirebaseReady = false;
+                situacionesData = [...SAMPLE_RECORDS].map((r, idx) => ({ id: 'local-' + idx, ...r }));
+                systemCareersData = DEFAULT_CAREERS.map((name, idx) => ({ id: 'car-' + idx, name }));
+                statusDot.className = "w-2 h-2 rounded-full bg-indigo-500";
+                statusText.textContent = "Sistema listo (Modo Sesión)";
+            }
+        }
+
+        // Suscripción en tiempo real a Firestore
+        function setupRealtimeListeners() {
+            if (!isFirebaseReady || !currentUserAuth) return;
+
+            // 1. Escuchar Situaciones Atípicas
+            const situacionesCol = collection(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas');
+            onSnapshot(situacionesCol, async (snapshot) => {
+                if (snapshot.empty && !localStorage.getItem('seeded_' + appId)) {
+                    localStorage.setItem('seeded_' + appId, 'true');
+                    for (const item of SAMPLE_RECORDS) {
+                        await addDoc(situacionesCol, item);
+                    }
+                    return;
+                }
+
+                situacionesData = snapshot.docs
+                    .map(docSnap => ({ id: docSnap.id, ...docSnap.data() }))
+                    .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+
+                updateLicenciaturaFilter();
+                updateGrupoFilter();
+                updateDashboardStats();
+                renderTable();
+            }, (error) => {
+                console.error("Error leyendo situaciones:", error);
+            });
+
+            // 2. Escuchar Usuarios Operativos creados por el Administrador
+            const usersCol = collection(db, 'artifacts', appId, 'public', 'data', 'usuarios_sistema');
+            onSnapshot(usersCol, (snapshot) => {
+                systemUsersData = snapshot.docs.map(docSnap => ({
+                    id: docSnap.id,
+                    ...docSnap.data()
+                }));
+                renderUsersTable();
+            }, (error) => {
+                console.error("Error leyendo usuarios:", error);
+            });
+
+            // 3. Escuchar Catálogo de Licenciaturas
+            const careersCol = collection(db, 'artifacts', appId, 'public', 'data', 'licenciaturas_catalogo');
+            onSnapshot(careersCol, async (snapshot) => {
+                if (snapshot.empty && !localStorage.getItem('seeded_careers_' + appId)) {
+                    localStorage.setItem('seeded_careers_' + appId, 'true');
+                    for (const name of DEFAULT_CAREERS) {
+                        await addDoc(careersCol, { name, createdAt: Date.now() });
+                    }
+                    return;
+                }
+                systemCareersData = snapshot.docs
+                    .map(docSnap => ({ id: docSnap.id, ...docSnap.data() }))
+                    .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+
+                updateLicenciaturaFilter();
+                updateRecordCareerSelect();
+                updateDashboardStats();
+                renderCareersTable();
+            }, (error) => {
+                console.error("Error leyendo licenciaturas:", error);
+            });
+
+            // 4. Escuchar Configuración Global de GitHub (compartida para sincronización automática)
+            const configDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'configuracion_sistema', 'github_sync');
+            onSnapshot(configDocRef, (docSnap) => {
+                if (docSnap.exists()) {
+                    githubConfig = docSnap.data();
+                    updateGithubConfigUI();
+                }
+            }, (error) => {
+                console.error("Error leyendo configuración GitHub:", error);
+            });
+        }
+
+        // ==================== CONTROL DE ACCESO UNIFICADO Y PERFILES ====================
+        window.handleUnifiedLogin = function(e) {
+            e.preventDefault();
+            const codeInput = document.getElementById('access-code');
+            const code = codeInput.value.trim();
+            if (!code) return;
+
+            if (code === ADMIN_PASSWORD) {
+                sessionRole = 'admin';
+                sessionUser = { fullname: 'Administrador General', username: 'admin', role: 'admin' };
+                enterApplication();
+                showToast("Bienvenido, Administrador General", "success");
+                return;
+            }
+
+            const matchedUser = systemUsersData.find(u => u.password === code);
+            if (matchedUser) {
+                sessionRole = matchedUser.role || 'editor';
+                sessionUser = matchedUser;
+                enterApplication();
+                showToast(`Bienvenido, ${matchedUser.fullname}`, "success");
+                return;
+            }
+
+            showToast("Código de acceso inválido o no registrado", "error");
+            codeInput.select();
+        };
+
+        function enterApplication() {
+            document.getElementById('login-screen').classList.add('hidden');
+            document.getElementById('app-screen').classList.remove('hidden');
+
+            document.getElementById('current-user-name').textContent = sessionUser.fullname;
+            const roleLabels = {
+                admin: 'Administrador • Acceso Total',
+                editor: 'Editor • Captura y Seguimiento',
+                viewer: 'Operador • Actualización de Estado'
+            };
+            document.getElementById('current-user-role').textContent = roleLabels[sessionRole] || 'Usuario Operativo';
+
+            const btnAdmin = document.getElementById('btn-open-admin-panel');
+            if (sessionRole === 'admin') {
+                btnAdmin.classList.remove('hidden');
+                btnAdmin.classList.add('inline-flex');
+            } else {
+                btnAdmin.classList.add('hidden');
+                btnAdmin.classList.remove('inline-flex');
+            }
+
+            updateLicenciaturaFilter();
+            updateGrupoFilter();
+            updateDashboardStats();
+            renderTable();
+            lucide.createIcons();
+        }
+
+        window.logout = function() {
+            sessionRole = null;
+            sessionUser = null;
+            document.getElementById('access-code').value = '';
+            document.getElementById('app-screen').classList.add('hidden');
+            document.getElementById('login-screen').classList.remove('hidden');
+            showToast("Sesión cerrada. Los cambios permanecen guardados.", "info");
+        };
+
+        window.setStatusFilter = function(status) {
+            activeStatusFilter = (activeStatusFilter === status && status !== 'all') ? 'all' : status;
+
+            const cardConfigs = {
+                all: { el: document.getElementById('kpi-card-all'), active: 'border-indigo-500 ring-2 ring-indigo-500/15' },
+                resuelto: { el: document.getElementById('kpi-card-resuelto'), active: 'border-emerald-500 ring-2 ring-emerald-500/15' },
+                pendiente: { el: document.getElementById('kpi-card-pendiente'), active: 'border-amber-500 ring-2 ring-amber-500/15' },
+                critica: { el: document.getElementById('kpi-card-critica'), active: 'border-rose-500 ring-2 ring-rose-500/15' }
+            };
+
+            Object.entries(cardConfigs).forEach(([key, cfg]) => {
+                if (!cfg.el) return;
+                cfg.el.className = `bg-white p-4 rounded-2xl border-2 shadow-sm flex items-center justify-between cursor-pointer hover:shadow-md transition-all select-none ${
+                    activeStatusFilter === key ? cfg.active : 'border-slate-200/80'
+                }`;
+            });
+
+            renderTable();
+        };
+
+        function getRecordStatus(item) {
+            if (item.estado === 'resuelto' || item.estado === 'pendiente' || item.estado === 'critica') {
+                return item.estado;
+            }
+            if (item.comentario && item.comentario.trim().length > 0 && !item.comentario.toLowerCase().includes('pendiente')) {
+                return 'resuelto';
+            }
+            return 'pendiente';
+        }
+
+        function updateDashboardStats() {
+            const careerFilter = document.getElementById('filter-licenciatura')?.value || '';
+            const groupFilter = document.getElementById('filter-grupo')?.value || '';
+
+            const scopedData = situacionesData.filter(item => {
+                const matchesCareer = !careerFilter || item.licenciatura === careerFilter;
+                const matchesGroup = !groupFilter || (item.grupo || '').trim().toUpperCase() === groupFilter;
+                return matchesCareer && matchesGroup;
+            });
+
+            const total = scopedData.length;
+            const solved = scopedData.filter(item => getRecordStatus(item) === 'resuelto').length;
+            const critical = scopedData.filter(item => getRecordStatus(item) === 'critica').length;
+            const pending = scopedData.filter(item => getRecordStatus(item) === 'pendiente').length;
+
+            document.getElementById('stat-total').textContent = total;
+            document.getElementById('stat-solved').textContent = solved;
+            document.getElementById('stat-pending').textContent = pending;
+            document.getElementById('stat-critical').textContent = critical;
+        }
+
+        window.handleFilterChange = function() {
+            updateGrupoFilter();
+            updateDashboardStats();
+            renderTable();
+        };
+
+        function updateLicenciaturaFilter() {
+            const select = document.getElementById('filter-licenciatura');
+            const currentVal = select.value;
+            const fromCatalog = systemCareersData.map(c => c.name);
+            const fromRecords = situacionesData.map(s => s.licenciatura);
+            const uniqueCareers = [...new Set([...fromCatalog, ...fromRecords].filter(Boolean))].sort();
+
+            select.innerHTML = `<option value="">Todas las Licenciaturas (${situacionesData.length} casos)</option>`;
+            uniqueCareers.forEach(career => {
+                const count = situacionesData.filter(s => s.licenciatura === career).length;
+                const opt = document.createElement('option');
+                opt.value = career;
+                opt.textContent = `${career} (${count} ${count === 1 ? 'caso' : 'casos'})`;
+                select.appendChild(opt);
+            });
+            select.value = uniqueCareers.includes(currentVal) ? currentVal : '';
+        }
+
+        function updateGrupoFilter() {
+            const select = document.getElementById('filter-grupo');
+            if (!select) return;
+            const currentVal = select.value;
+            const careerFilter = document.getElementById('filter-licenciatura')?.value || '';
+            const sourceRecords = careerFilter
+                ? situacionesData.filter(s => s.licenciatura === careerFilter)
+                : situacionesData;
+
+            const uniqueGroups = [...new Set(sourceRecords.map(s => (s.grupo || '').trim().toUpperCase()).filter(Boolean))].sort();
+
+            select.innerHTML = `<option value="">Todos los Grupos (${sourceRecords.length})</option>`;
+            uniqueGroups.forEach(group => {
+                const count = sourceRecords.filter(s => (s.grupo || '').trim().toUpperCase() === group).length;
+                const opt = document.createElement('option');
+                opt.value = group;
+                opt.textContent = `Grupo ${group} (${count})`;
+                select.appendChild(opt);
+            });
+            select.value = uniqueGroups.includes(currentVal) ? currentVal : '';
+        }
+
+        function updateRecordCareerSelect(selectedValue = '') {
+            const select = document.getElementById('field-licenciatura');
+            if (!select) return;
+            const catalogNames = systemCareersData.map(c => c.name).filter(Boolean);
+            const allOptions = selectedValue && !catalogNames.includes(selectedValue)
+                ? [selectedValue, ...catalogNames]
+                : catalogNames;
+
+            select.innerHTML = '<option value="">Seleccione una licenciatura...</option>';
+            allOptions.forEach(career => {
+                const opt = document.createElement('option');
+                opt.value = career;
+                opt.textContent = career;
+                select.appendChild(opt);
+            });
+            if (selectedValue) {
+                select.value = selectedValue;
+            }
+        }
+
+        window.renderTable = function() {
+            const tbody = document.getElementById('situaciones-tbody');
+            const emptyState = document.getElementById('empty-state');
+            const counterBadge = document.getElementById('table-counter-badge');
+
+            const query = document.getElementById('search-input').value.toLowerCase().trim();
+            const careerFilter = document.getElementById('filter-licenciatura').value;
+            const groupFilter = document.getElementById('filter-grupo').value;
+
+            const filtered = situacionesData.filter(item => {
+                const status = getRecordStatus(item);
+                const matchesStatus = activeStatusFilter === 'all' || status === activeStatusFilter;
+                const matchesCareer = !careerFilter || item.licenciatura === careerFilter;
+                const matchesGroup = !groupFilter || (item.grupo || '').trim().toUpperCase() === groupFilter;
+                const matchesQuery = !query ||
+                    (item.matricula && item.matricula.toLowerCase().includes(query)) ||
+                    (item.alumno && item.alumno.toLowerCase().includes(query)) ||
+                    (item.licenciatura && item.licenciatura.toLowerCase().includes(query)) ||
+                    (item.grupo && item.grupo.toLowerCase().includes(query)) ||
+                    (item.incidencia && item.incidencia.toLowerCase().includes(query)) ||
+                    (item.accion && item.accion.toLowerCase().includes(query)) ||
+                    (item.comentario && item.comentario.toLowerCase().includes(query));
+                return matchesStatus && matchesCareer && matchesGroup && matchesQuery;
+            });
+
+            const filterLabels = {
+                all: '',
+                resuelto: ' • Filtro: Con Solución Documentada',
+                pendiente: ' • Filtro: En Seguimiento',
+                critica: ' • Filtro: Situación Crítica'
+            };
+
+            const careerPill = document.getElementById('active-career-count-pill');
+            const careerPillText = document.getElementById('active-career-count-text');
+            const tableSubtitle = document.getElementById('table-subtitle');
+
+            if (careerFilter) {
+                const totalInCareer = situacionesData.filter(s => s.licenciatura === careerFilter).length;
+                careerPill.classList.remove('hidden');
+                careerPillText.textContent = `${careerFilter}: ${totalInCareer} ${totalInCareer === 1 ? 'caso' : 'casos'}`;
+                tableSubtitle.textContent = `Registro Oficial — ${careerFilter}`;
+            } else {
+                careerPill.classList.add('hidden');
+                tableSubtitle.textContent = 'Registro Oficial de Situaciones Atípicas';
+            }
+
+            counterBadge.textContent = `Mostrando ${filtered.length} de ${situacionesData.length} registros${filterLabels[activeStatusFilter] || ''}`;
+            const canInteract = sessionRole === 'admin' || sessionRole === 'editor' || sessionRole === 'viewer';
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                return;
+            }
+            emptyState.classList.add('hidden');
+
+            tbody.innerHTML = filtered.map((item, index) => {
+                const status = getRecordStatus(item);
+                const statusStyles = {
+                    resuelto: 'bg-emerald-100/80 text-emerald-800 border-emerald-300 focus:ring-emerald-500',
+                    pendiente: 'bg-orange-100/80 text-orange-800 border-orange-300 focus:ring-orange-500',
+                    critica: 'bg-rose-100/80 text-rose-800 border-rose-300 focus:ring-rose-500'
+                };
+                const rowHighlightStyles = {
+                    resuelto: 'bg-emerald-50/75 hover:bg-emerald-100/70 border-l-4 border-l-emerald-500',
+                    pendiente: 'bg-orange-50/75 hover:bg-orange-100/70 border-l-4 border-l-orange-500',
+                    critica: 'bg-rose-50/80 hover:bg-rose-100/75 border-l-4 border-l-rose-600'
+                };
+                const rowHighlight = rowHighlightStyles[status] || 'hover:bg-slate-50/90';
+
+                return `
+                    <tr onclick="if(!event.target.closest('select,button')) openRecordModal('${item.id}')" title="Clic para abrir y modificar este formato" class="${rowHighlight} transition-colors align-top group cursor-pointer">
+                        <td class="py-3.5 px-4 text-center font-bold text-slate-500 text-xs">${index + 1}</td>
+                        <td class="py-3.5 px-4 font-mono text-xs font-semibold text-indigo-700 whitespace-nowrap">${escapeHTML(item.matricula)}</td>
+                        <td class="py-3.5 px-4 text-xs font-medium text-slate-700">${escapeHTML(item.licenciatura)}</td>
+                        <td class="py-3.5 px-4 text-xs font-bold text-slate-900">${escapeHTML(item.alumno)}</td>
+                        <td class="py-3.5 px-4 text-center whitespace-nowrap">
+                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-semibold bg-white/80 text-slate-700 border border-slate-200">
+                                ${escapeHTML(item.grupo)}
+                            </span>
+                        </td>
+                        <td class="py-3.5 px-4 text-xs text-slate-600 leading-relaxed">${escapeHTML(item.incidencia)}</td>
+                        <td class="py-3.5 px-4 text-xs text-slate-600 leading-relaxed">${escapeHTML(item.accion)}</td>
+                        <td class="py-3.5 px-4 text-xs text-slate-700 leading-relaxed">
+                            <div class="mb-1.5" onclick="event.stopPropagation()">
+                                <select onchange="quickUpdateStatus('${item.id}', this.value)"
+                                    class="px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer focus:outline-none focus:ring-2 transition-all ${statusStyles[status]}">
+                                    <option value="pendiente" ${status === 'pendiente' ? 'selected' : ''}>⏳ Pendiente</option>
+                                    <option value="resuelto" ${status === 'resuelto' ? 'selected' : ''}>✅ Resuelto</option>
+                                    <option value="critica" ${status === 'critica' ? 'selected' : ''}>🚨 Situación Crítica</option>
+                                </select>
+                            </div>
+                            <p>${escapeHTML(item.comentario || 'Sin comentario de cierre registrado.')}</p>
+                        </td>
+                        <td class="py-3.5 px-4 text-right whitespace-nowrap no-print" onclick="event.stopPropagation()">
+                            ${canInteract ? `
+                                <div class="inline-flex items-center gap-1">
+                                    <button onclick="openRecordModal('${item.id}')" title="Editar formato completo" class="p-1.5 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors">
+                                        <i data-lucide="pencil" class="w-4 h-4"></i>
+                                    </button>
+                                    ${sessionRole === 'admin' ? `
+                                        <button onclick="confirmDeleteRecord('${item.id}')" title="Eliminar registro" class="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors">
+                                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                        </button>
+                                    ` : ''}
+                                </div>
+                            ` : ''}
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+
+            lucide.createIcons();
+        };
+
+        // Actualización directa y permanente del estado desde la tabla
+        window.quickUpdateStatus = async function(recordId, newStatus) {
+            const labels = {
+                pendiente: 'Pendiente',
+                resuelto: 'Resuelto',
+                critica: 'Situación Crítica'
+            };
+
+            const updatePayload = {
+                estado: newStatus,
+                updatedAt: Date.now(),
+                updatedBy: sessionUser?.fullname || sessionUser?.username || 'sistema'
+            };
+
+            try {
+                if (isFirebaseReady && currentUserAuth) {
+                    const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas', recordId);
+                    await updateDoc(docRef, updatePayload);
+                } else {
+                    const idx = situacionesData.findIndex(r => r.id === recordId);
+                    if (idx !== -1) {
+                        situacionesData[idx] = { ...situacionesData[idx], ...updatePayload };
+                    }
+                    updateDashboardStats();
+                    renderTable();
+                }
+                await pushSnapshotToGithub(`Actualización de estado: ${labels[newStatus]}`);
+                showToast(`Estado actualizado y sincronizado globalmente: ${labels[newStatus]}`, "success");
+            } catch (error) {
+                console.error("Error actualizando estado:", error);
+                showToast("No se pudo actualizar el estado", "error");
+            }
+        };
+
+        // ==================== CRUD DE SITUACIONES ATÍPICAS ====================
+        window.openRecordModal = function(recordId = null) {
+            const modal = document.getElementById('record-modal');
+            const title = document.getElementById('record-modal-title');
+            const form = document.getElementById('record-form');
+            form.reset();
+
+            if (recordId) {
+                const record = situacionesData.find(r => r.id === recordId);
+                if (!record) return;
+                title.textContent = "Modificar Situación Atípica";
+                document.getElementById('record-id').value = record.id;
+                document.getElementById('field-matricula').value = record.matricula;
+                document.getElementById('field-alumno').value = record.alumno;
+                updateRecordCareerSelect(record.licenciatura);
+                document.getElementById('field-grupo').value = record.grupo;
+                document.getElementById('field-estado').value = getRecordStatus(record);
+                document.getElementById('field-incidencia').value = record.incidencia;
+                document.getElementById('field-accion').value = record.accion;
+                document.getElementById('field-comentario').value = record.comentario || '';
+            } else {
+                title.textContent = "Registrar Nueva Situación Atípica";
+                document.getElementById('record-id').value = '';
+                updateRecordCareerSelect();
+                document.getElementById('field-estado').value = 'pendiente';
+            }
+
+            modal.classList.remove('hidden');
+            lucide.createIcons();
+        };
+
+        window.closeRecordModal = function() {
+            document.getElementById('record-modal').classList.add('hidden');
+        };
+
+        window.saveRecord = async function(e) {
+            e.preventDefault();
+            const id = document.getElementById('record-id').value;
+            const payload = {
+                matricula: document.getElementById('field-matricula').value.trim().toUpperCase(),
+                alumno: document.getElementById('field-alumno').value.trim().toUpperCase(),
+                licenciatura: document.getElementById('field-licenciatura').value.trim(),
+                grupo: document.getElementById('field-grupo').value.trim().toUpperCase(),
+                estado: document.getElementById('field-estado').value,
+                incidencia: document.getElementById('field-incidencia').value.trim(),
+                accion: document.getElementById('field-accion').value.trim(),
+                comentario: document.getElementById('field-comentario').value.trim(),
+                updatedAt: Date.now(),
+                updatedBy: sessionUser?.username || 'sistema'
+            };
+
+            try {
+                if (isFirebaseReady && currentUserAuth) {
+                    if (id) {
+                        const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas', id);
+                        await updateDoc(docRef, payload);
+                        showToast("Situación atípica actualizada correctamente", "success");
+                    } else {
+                        const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas');
+                        await addDoc(colRef, { ...payload, createdAt: Date.now() });
+                        showToast("Nueva situación atípica registrada", "success");
+                    }
+                } else {
+                    if (id) {
+                        const idx = situacionesData.findIndex(r => r.id === id);
+                        if (idx !== -1) situacionesData[idx] = { ...situacionesData[idx], ...payload };
+                    } else {
+                        situacionesData.push({ id: 'local-' + Date.now(), ...payload, createdAt: Date.now() });
+                    }
+                    updateLicenciaturaFilter();
+                    updateGrupoFilter();
+                    updateDashboardStats();
+                    renderTable();
+                    showToast("Registro guardado localmente", "success");
+                }
+                await pushSnapshotToGithub(id ? `Modificación de alumno ${payload.matricula}` : `Alta de alumno ${payload.matricula}`);
+                closeRecordModal();
+            } catch (error) {
+                console.error("Error guardando registro:", error);
+                showToast("Ocurrió un error al guardar el registro", "error");
+            }
+        };
+
+        window.confirmDeleteRecord = function(recordId) {
+            openConfirmModal(
+                "Eliminar Situación Atípica",
+                "¿Está seguro de eliminar permanentemente este registro del formato de Control Escolar?",
+                async () => {
+                    try {
+                        if (isFirebaseReady && currentUserAuth) {
+                            await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas', recordId));
+                        } else {
+                            situacionesData = situacionesData.filter(r => r.id !== recordId);
+                            updateDashboardStats();
+                            renderTable();
+                        }
+                        await pushSnapshotToGithub(`Eliminación de registro`);
+                        showToast("Registro eliminado y sincronizado", "info");
+                    } catch (err) {
+                        showToast("No se pudo eliminar el registro", "error");
+                    }
+                }
+            );
+        };
+
+        // ==================== PANEL DE ADMINISTRADOR (GESTIÓN DE USUARIOS, LICENCIATURAS Y GITHUB) ====================
+        window.switchAdminSubtab = function(tab) {
+            const btnUsers = document.getElementById('admin-subtab-users');
+            const btnCareers = document.getElementById('admin-subtab-careers');
+            const btnGithub = document.getElementById('admin-subtab-github');
+            const secUsers = document.getElementById('admin-section-users');
+            const secCareers = document.getElementById('admin-section-careers');
+            const secGithub = document.getElementById('admin-section-github');
+
+            const activeClass = "px-4 py-2.5 text-xs font-bold rounded-t-xl bg-white text-indigo-600 border-t border-x border-slate-200 -mb-px flex items-center gap-2";
+            const inactiveClass = "px-4 py-2.5 text-xs font-bold rounded-t-xl text-slate-500 hover:text-slate-800 flex items-center gap-2";
+
+            btnUsers.className = tab === 'users' ? activeClass : inactiveClass;
+            btnCareers.className = tab === 'careers' ? activeClass : inactiveClass;
+            btnGithub.className = tab === 'github' ? activeClass : inactiveClass;
+
+            secUsers.classList.toggle('hidden', tab !== 'users');
+            secCareers.classList.toggle('hidden', tab !== 'careers');
+            secGithub.classList.toggle('hidden', tab !== 'github');
+
+            if (tab === 'github') updateGithubConfigUI();
+            lucide.createIcons();
+        };
+
+        window.openAdminModal = function() {
+            if (sessionRole !== 'admin') return;
+            switchAdminSubtab('users');
+            resetUserForm();
+            renderUsersTable();
+            renderCareersTable();
+            document.getElementById('admin-modal').classList.remove('hidden');
+            lucide.createIcons();
+        };
+
+        window.closeAdminModal = function() {
+            document.getElementById('admin-modal').classList.add('hidden');
+        };
+
+        window.resetUserForm = function() {
+            document.getElementById('user-admin-form').reset();
+            document.getElementById('edit-user-id').value = '';
+            document.getElementById('user-form-title').innerHTML = '<i data-lucide="user-plus" class="w-4 h-4 text-indigo-600"></i><span>Dar de Alta Nuevo Usuario</span>';
+            document.getElementById('btn-save-user-text').textContent = 'Guardar Usuario';
+            document.getElementById('btn-cancel-edit-user').classList.add('hidden');
+            lucide.createIcons();
+        };
+
+        window.editSystemUser = function(userId) {
+            const user = systemUsersData.find(u => u.id === userId);
+            if (!user) return;
+
+            document.getElementById('edit-user-id').value = user.id;
+            document.getElementById('sys-user-fullname').value = user.fullname;
+            document.getElementById('sys-user-password').value = user.password;
+            document.getElementById('sys-user-role').value = user.role || 'editor';
+
+            document.getElementById('user-form-title').innerHTML = '<i data-lucide="user-cog" class="w-4 h-4 text-amber-600"></i><span>Modificar Usuario Existente</span>';
+            document.getElementById('btn-save-user-text').textContent = 'Actualizar Usuario';
+            document.getElementById('btn-cancel-edit-user').classList.remove('hidden');
+            lucide.createIcons();
+        };
+
+        window.saveSystemUser = async function(e) {
+            e.preventDefault();
+            const userId = document.getElementById('edit-user-id').value;
+            const fullname = document.getElementById('sys-user-fullname').value.trim();
+            const password = document.getElementById('sys-user-password').value.trim();
+            const role = document.getElementById('sys-user-role').value;
+
+            if (password === ADMIN_PASSWORD) {
+                showToast("Ese código está reservado para el Administrador", "error");
+                return;
+            }
+
+            const duplicate = systemUsersData.find(u => u.password === password && u.id !== userId);
+            if (duplicate) {
+                showToast("Ese código de acceso ya está asignado a otro usuario", "error");
+                return;
+            }
+
+            const userPayload = {
+                fullname,
+                username: fullname.toLowerCase().replace(/\s+/g, '.'),
+                password,
+                role,
+                updatedAt: Date.now()
+            };
+
+            try {
+                if (isFirebaseReady && currentUserAuth) {
+                    if (userId) {
+                        await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'usuarios_sistema', userId), userPayload);
+                        showToast("Usuario actualizado correctamente", "success");
+                    } else {
+                        await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'usuarios_sistema'), {
+                            ...userPayload,
+                            createdAt: Date.now()
+                        });
+                        showToast("Usuario creado y habilitado para acceder", "success");
+                    }
+                } else {
+                    if (userId) {
+                        const idx = systemUsersData.findIndex(u => u.id === userId);
+                        if (idx !== -1) systemUsersData[idx] = { ...systemUsersData[idx], ...userPayload };
+                    } else {
+                        systemUsersData.push({ id: 'usr-' + Date.now(), ...userPayload });
+                    }
+                    renderUsersTable();
+                    showToast("Usuario guardado", "success");
+                }
+                resetUserForm();
+            } catch (error) {
+                console.error("Error guardando usuario:", error);
+                showToast("No se pudo guardar el usuario", "error");
+            }
+        };
+
+        window.confirmDeleteUser = function(userId) {
+            openConfirmModal(
+                "Revocar Acceso de Usuario",
+                "¿Desea eliminar este usuario? Ya no podrá iniciar sesión en el sistema.",
+                async () => {
+                    try {
+                        if (isFirebaseReady && currentUserAuth) {
+                            await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'usuarios_sistema', userId));
+                        } else {
+                            systemUsersData = systemUsersData.filter(u => u.id !== userId);
+                            renderUsersTable();
+                        }
+                        showToast("Usuario eliminado del sistema", "info");
+                    } catch (err) {
+                        showToast("Error al eliminar usuario", "error");
+                    }
+                }
+            );
+        };
+
+        function renderUsersTable() {
+            const tbody = document.getElementById('users-tbody');
+            const badge = document.getElementById('users-count-badge');
+            badge.textContent = `${systemUsersData.length} usuario${systemUsersData.length === 1 ? '' : 's'}`;
+
+            if (systemUsersData.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="4" class="py-8 text-center text-slate-400">
+                            No hay usuarios operativos registrados.<br>Cree uno desde el formulario izquierdo.
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+
+            tbody.innerHTML = systemUsersData.map(u => `
+                <tr class="hover:bg-slate-50">
+                    <td class="py-2.5 px-3 font-semibold text-slate-800">${escapeHTML(u.fullname)}</td>
+                    <td class="py-2.5 px-3">
+                        <span class="inline-block px-2 py-0.5 rounded bg-indigo-50 border border-indigo-100 font-mono text-indigo-700 font-semibold">${escapeHTML(u.password)}</span>
+                    </td>
+                    <td class="py-2.5 px-3">
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${u.role === 'viewer' ? 'bg-indigo-50 text-indigo-700' : 'bg-emerald-50 text-emerald-700'}">
+                            ${u.role === 'viewer' ? 'Operador Estado' : 'Editor'}
+                        </span>
+                    </td>
+                    <td class="py-2.5 px-3 text-right whitespace-nowrap">
+                        <button onclick="editSystemUser('${u.id}')" title="Modificar usuario" class="p-1 text-slate-500 hover:text-indigo-600 rounded">
+                            <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                        </button>
+                        <button onclick="confirmDeleteUser('${u.id}')" title="Eliminar usuario" class="p-1 text-slate-500 hover:text-rose-600 rounded">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                        </button>
+                    </td>
+                </tr>
+            `).join('');
+
+            lucide.createIcons();
+        }
+
+        // ==================== GESTIÓN DE CATÁLOGO DE LICENCIATURAS ====================
+        window.saveSystemCareer = async function(e) {
+            e.preventDefault();
+            const input = document.getElementById('sys-career-name');
+            const name = input.value.trim();
+            if (!name) return;
+
+            const duplicate = systemCareersData.find(c => c.name.toLowerCase() === name.toLowerCase());
+            if (duplicate) {
+                showToast("Esta licenciatura ya está registrada", "error");
+                return;
+            }
+
+            try {
+                if (isFirebaseReady && currentUserAuth) {
+                    const careersCol = collection(db, 'artifacts', appId, 'public', 'data', 'licenciaturas_catalogo');
+                    await addDoc(careersCol, { name, createdAt: Date.now() });
+                } else {
+                    systemCareersData.push({ id: 'car-' + Date.now(), name });
+                    systemCareersData.sort((a, b) => a.name.localeCompare(b.name));
+                    updateLicenciaturaFilter();
+                    updateRecordCareerSelect();
+                    renderCareersTable();
+                }
+                input.value = '';
+                showToast("Licenciatura agregada al catálogo", "success");
+            } catch (error) {
+                console.error("Error guardando licenciatura:", error);
+                showToast("No se pudo guardar la licenciatura", "error");
+            }
+        };
+
+        window.confirmDeleteCareer = function(careerId) {
+            openConfirmModal(
+                "Eliminar Licenciatura del Catálogo",
+                "¿Desea quitar esta licenciatura de la lista desplegable? Los registros existentes conservarán su nombre.",
+                async () => {
+                    try {
+                        if (isFirebaseReady && currentUserAuth) {
+                            await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'licenciaturas_catalogo', careerId));
+                        } else {
+                            systemCareersData = systemCareersData.filter(c => c.id !== careerId);
+                            updateLicenciaturaFilter();
+                            updateRecordCareerSelect();
+                            renderCareersTable();
+                        }
+                        showToast("Licenciatura eliminada del catálogo", "info");
+                    } catch (err) {
+                        showToast("Error al eliminar licenciatura", "error");
+                    }
+                }
+            );
+        };
+
+        function renderCareersTable() {
+            const tbody = document.getElementById('careers-tbody');
+            const badge = document.getElementById('careers-count-badge');
+            if (!tbody || !badge) return;
+
+            badge.textContent = `${systemCareersData.length} licenciatura${systemCareersData.length === 1 ? '' : 's'}`;
+
+            if (systemCareersData.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="2" class="py-8 text-center text-slate-400">
+                            No hay licenciaturas registradas en el catálogo.
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+
+            tbody.innerHTML = systemCareersData.map(c => `
+                <tr class="hover:bg-slate-50">
+                    <td class="py-2.5 px-4 font-medium text-slate-800">${escapeHTML(c.name)}</td>
+                    <td class="py-2.5 px-4 text-right">
+                        <button onclick="confirmDeleteCareer('${c.id}')" title="Eliminar licenciatura" class="p-1 text-slate-500 hover:text-rose-600 rounded">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                        </button>
+                    </td>
+                </tr>
+            `).join('');
+
+            lucide.createIcons();
+        }
+
+        // ==================== SINCRONIZACIÓN CON GITHUB Y RESPALDO JSON ====================
+        function updateGithubConfigUI() {
+            const badge = document.getElementById('github-sync-badge');
+            const info = document.getElementById('github-last-sync-info');
+            if (!badge || !info) return;
+
+            if (githubConfig && githubConfig.owner && githubConfig.repo && githubConfig.token) {
+                document.getElementById('gh-owner').value = githubConfig.owner || '';
+                document.getElementById('gh-repo').value = githubConfig.repo || '';
+                document.getElementById('gh-path').value = githubConfig.path || 'data/situaciones_atipicas.json';
+                document.getElementById('gh-token').value = githubConfig.token || '';
+
+                badge.className = "px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800";
+                badge.textContent = `Conectado: ${githubConfig.owner}/${githubConfig.repo}`;
+                if (githubConfig.lastSyncAt) {
+                    const dateStr = new Date(githubConfig.lastSyncAt).toLocaleString('es-MX');
+                    info.textContent = `${dateStr} • ${githubConfig.lastCommitMsg || 'Sincronizado'}`;
+                }
+            } else {
+                badge.className = "px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-200 text-slate-700";
+                badge.textContent = "No configurado";
+            }
+        }
+
+        window.saveGithubConfig = async function(e) {
+            e.preventDefault();
+            const configData = {
+                owner: document.getElementById('gh-owner').value.trim(),
+                repo: document.getElementById('gh-repo').value.trim(),
+                path: document.getElementById('gh-path').value.trim() || 'data/situaciones_atipicas.json',
+                token: document.getElementById('gh-token').value.trim(),
+                updatedAt: Date.now()
+            };
+
+            githubConfig = configData;
+            try {
+                if (isFirebaseReady && currentUserAuth) {
+                    const configDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'configuracion_sistema', 'github_sync');
+                    await setDoc(configDocRef, configData, { merge: true });
+                }
+                const synced = await pushSnapshotToGithub("Sincronización inicial desde Control Escolar");
+                if (synced) {
+                    showToast("Repositorio GitHub conectado y sincronizado", "success");
+                }
+            } catch (err) {
+                console.error("Error guardando configuración GitHub:", err);
+                showToast("Error al guardar configuración de GitHub", "error");
+            }
+        };
+
+        async function pushSnapshotToGithub(reason = "Actualización automática") {
+            if (!githubConfig || !githubConfig.owner || !githubConfig.repo || !githubConfig.token) {
+                return false;
+            }
+
+            const { owner, repo, path, token } = githubConfig;
+            const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${path.replace(/^\/+/, '')}`;
+
+            const payloadObject = {
+                ultimaActualizacion: new Date().toISOString(),
+                actualizadoPor: sessionUser?.fullname || 'Sistema Control Escolar',
+                motivo: reason,
+                totalRegistros: situacionesData.length,
+                situaciones: situacionesData,
+                licenciaturas: systemCareersData.map(c => c.name),
+                usuariosOperativos: systemUsersData.map(({ id, fullname, username, role }) => ({ id, fullname, username, role }))
+            };
+
+            const jsonString = JSON.stringify(payloadObject, null, 2);
+            const base64Content = btoa(unescape(encodeURIComponent(jsonString)));
+
+            try {
+                let currentSha = null;
+                const getResp = await fetch(apiUrl, {
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Accept': 'application/vnd.github+json'
+                    }
+                });
+
+                if (getResp.ok) {
+                    const existingFile = await getResp.json();
+                    currentSha = existingFile.sha;
+                }
+
+                const putBody = {
+                    message: `[Control Escolar] ${reason} (${new Date().toLocaleString('es-MX')})`,
+                    content: base64Content
+                };
+                if (currentSha) putBody.sha = currentSha;
+
+                const putResp = await fetch(apiUrl, {
+                    method: 'PUT',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Accept': 'application/vnd.github+json',
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(putBody)
+                });
+
+                if (!putResp.ok) {
+                    const errJson = await putResp.json().catch(() => ({}));
+                    throw new Error(errJson.message || `HTTP ${putResp.status}`);
+                }
+
+                githubConfig.lastSyncAt = Date.now();
+                githubConfig.lastCommitMsg = reason;
+                updateGithubConfigUI();
+
+                if (isFirebaseReady && currentUserAuth) {
+                    const configDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'configuracion_sistema', 'github_sync');
+                    await setDoc(configDocRef, {
+                        lastSyncAt: githubConfig.lastSyncAt,
+                        lastCommitMsg: reason
+                    }, { merge: true });
+                }
+
+                return true;
+            } catch (error) {
+                console.error("Error sincronizando con GitHub:", error);
+                showToast(`Aviso GitHub: ${error.message}`, "error");
+                return false;
+            }
+        }
+
+        window.pullFromGithubNow = async function() {
+            if (!githubConfig || !githubConfig.owner || !githubConfig.repo || !githubConfig.token) {
+                showToast("Primero configure y guarde los datos de su repositorio GitHub", "error");
+                return;
+            }
+
+            const { owner, repo, path, token } = githubConfig;
+            const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${path.replace(/^\/+/, '')}`;
+
+            try {
+                const resp = await fetch(apiUrl, {
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Accept': 'application/vnd.github+json'
+                    }
+                });
+                if (!resp.ok) throw new Error(`No se pudo leer el archivo (HTTP ${resp.status})`);
+                const fileData = await resp.json();
+                const decoded = decodeURIComponent(escape(atob(fileData.content.replace(/\n/g, ''))));
+                const parsed = JSON.parse(decoded);
+
+                if (Array.isArray(parsed.situaciones)) {
+                    if (isFirebaseReady && currentUserAuth) {
+                        const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas');
+                        const existingDocs = await getDocs(colRef);
+                        for (const d of existingDocs.docs) {
+                            await deleteDoc(d.ref);
+                        }
+                        for (const item of parsed.situaciones) {
+                            const { id, ...cleanItem } = item;
+                            await addDoc(colRef, cleanItem);
+                        }
+                    } else {
+                        situacionesData = parsed.situaciones;
+                        updateLicenciaturaFilter();
+                        updateGrupoFilter();
+                        updateDashboardStats();
+                        renderTable();
+                    }
+                    showToast(`Se importaron ${parsed.situaciones.length} registros desde GitHub`, "success");
+                } else {
+                    showToast("El archivo de GitHub no contiene registros válidos", "error");
+                }
+            } catch (error) {
+                console.error("Error importando de GitHub:", error);
+                showToast(`Error al importar: ${error.message}`, "error");
+            }
+        };
+
+        window.downloadFullBackupJSON = function() {
+            const backup = {
+                exportadoEn: new Date().toISOString(),
+                situaciones: situacionesData,
+                licenciaturas: systemCareersData.map(c => c.name),
+                usuarios: systemUsersData.map(({ id, fullname, username, role }) => ({ id, fullname, username, role }))
+            };
+            const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `Respaldo_Control_Escolar_${new Date().toISOString().slice(0, 10)}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            showToast("Respaldo JSON descargado", "success");
+        };
+
+        // ==================== EXPORTACIÓN EXCEL (CSV) Y UTILIDADES ====================
+        window.exportToCSV = function() {
+            if (situacionesData.length === 0) {
+                showToast("No hay datos para exportar", "info");
+                return;
+            }
+
+            const headers = [
+                "NO",
+                "MATRICULA",
+                "LICENCIATURA",
+                "NOMBRE DEL ALUMNO",
+                "GRUPO",
+                "ESTADO",
+                "INCIDENCIA",
+                "ACCION REALIZADA",
+                "COMENTARIO DE SOLUCION DE LA SITUACION ATIPICA"
+            ];
+
+            const statusLabels = {
+                resuelto: 'RESUELTO',
+                pendiente: 'PENDIENTE',
+                critica: 'SITUACION CRITICA'
+            };
+
+            const rows = situacionesData.map((item, index) => [
+                index + 1,
+                `"${(item.matricula || '').replace(/"/g, '""')}"`,
+                `"${(item.licenciatura || '').replace(/"/g, '""')}"`,
+                `"${(item.alumno || '').replace(/"/g, '""')}"`,
+                `"${(item.grupo || '').replace(/"/g, '""')}"`,
+                `"${statusLabels[getRecordStatus(item)] || 'PENDIENTE'}"`,
+                `"${(item.incidencia || '').replace(/"/g, '""')}"`,
+                `"${(item.accion || '').replace(/"/g, '""')}"`,
+                `"${(item.comentario || '').replace(/"/g, '""')}"`
+            ]);
+
+            const csvContent = "\uFEFF" + [headers.join(","), ...rows.map(e => e.join(","))].join("\n");
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.setAttribute("href", url);
+            link.setAttribute("download", `Formato_Situaciones_Atipicas_${new Date().toISOString().slice(0,10)}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            showToast("Archivo Excel (CSV) descargado", "success");
+        };
+
+        // Modal de confirmación sin usar window.confirm()
+        let pendingConfirmCallback = null;
+        function openConfirmModal(title, message, onConfirm) {
+            document.getElementById('confirm-title').textContent = title;
+            document.getElementById('confirm-message').textContent = message;
+            pendingConfirmCallback = onConfirm;
+            document.getElementById('confirm-modal').classList.remove('hidden');
+        }
+
+        window.closeConfirmModal = function() {
+            document.getElementById('confirm-modal').classList.add('hidden');
+            pendingConfirmCallback = null;
+        };
+
+        document.getElementById('confirm-action-btn').addEventListener('click', () => {
+            if (pendingConfirmCallback) pendingConfirmCallback();
+            closeConfirmModal();
+        });
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const styles = {
+                success: 'bg-slate-900 text-white border-emerald-500',
+                error: 'bg-rose-600 text-white border-rose-800',
+                info: 'bg-slate-800 text-white border-indigo-400'
+            };
+            toast.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg border-l-4 text-xs font-medium flex items-center gap-2.5 transform transition-all duration-300 translate-y-2 opacity-0 ${styles[type] || styles.info}`;
+            toast.textContent = message;
+            container.appendChild(toast);
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3200);
+        }
+
+        function escapeHTML(str) {
+            if (!str) return '';
+            return String(str)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+
+        // Arrancar aplicación al cargar el DOM
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', () => {
+                lucide.createIcons();
+                initAppStorage();
+            });
+        } else {
+            lucide.createIcons();
+            initAppStorage();
+        }
+    </script>
+</body>
+</html>
