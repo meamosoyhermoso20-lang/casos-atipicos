@@ -1,8 +1,8 @@
 {
-  "ultimaActualizacion": "2026-12-08T21:09:29.771Z",
+  "ultimaActualizacion": "2026-12-08T21:09:56.923Z",
   "actualizadoPor": "Administrador General",
-  "motivo": "Eliminación de 321 - LKJHGVBJKLHGJKLHGJKLGHH",
-  "totalRegistros": 3,
+  "motivo": "Alta de alumno 321",
+  "totalRegistros": 4,
   "situaciones": [
     {
       "id": "local-1796763135115",
@@ -45,6 +45,20 @@
       "updatedAt": 1796763342170,
       "updatedBy": "admin",
       "createdAt": 1796763342170
+    },
+    {
+      "id": "local-1796764196915",
+      "matricula": "321",
+      "alumno": "SDFGHJKLÑ",
+      "licenciatura": "Licenciatura en Derecho",
+      "grupo": "6345",
+      "estado": "resuelto",
+      "incidencia": "6541",
+      "accion": "6541",
+      "comentario": "6312",
+      "updatedAt": 1796764196915,
+      "updatedBy": "admin",
+      "createdAt": 1796764196915
     }
   ],
   "licenciaturas": [
