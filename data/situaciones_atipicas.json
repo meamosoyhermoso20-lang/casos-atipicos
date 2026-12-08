@@ -1,7 +1,7 @@
 {
-  "ultimaActualizacion": "2026-12-08T19:55:53.994Z",
+  "ultimaActualizacion": "2026-12-08T19:57:28.595Z",
   "actualizadoPor": "Administrador General",
-  "motivo": "Eliminación de registro",
+  "motivo": "Modificación de usuario usuario",
   "totalRegistros": 1,
   "situaciones": [
     {
@@ -31,9 +31,8 @@
       "id": "usr-1796759214835",
       "fullname": "usuario",
       "username": "usuario",
-      "password": "123",
-      "role": "editor",
-      "createdAt": 1796759214842
+      "password": "1234",
+      "role": "editor"
     }
   ]
 }
