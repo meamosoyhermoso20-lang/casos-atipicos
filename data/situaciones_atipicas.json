@@ -1,8 +1,9 @@
 {
-  "ultimaActualizacion": "2026-12-08T21:19:10.393Z",
+  "revision": 1796766024977,
+  "ultimaActualizacion": "2026-12-08T21:40:24.985Z",
   "actualizadoPor": "Administrador General",
-  "motivo": "Alta de alumno 1123",
-  "totalRegistros": 5,
+  "motivo": "Alta de alumno 123",
+  "totalRegistros": 6,
   "situaciones": [
     {
       "id": "local-1796763135115",
@@ -73,6 +74,20 @@
       "updatedAt": 1796764750387,
       "updatedBy": "admin",
       "createdAt": 1796764750387
+    },
+    {
+      "id": "local-1796766024977",
+      "matricula": "123",
+      "alumno": "132",
+      "licenciatura": "Ingeniería en Sistemas Computacionales",
+      "grupo": "132",
+      "estado": "pendiente",
+      "incidencia": "123",
+      "accion": "132",
+      "comentario": "",
+      "updatedAt": 1796766024977,
+      "updatedBy": "admin",
+      "createdAt": 1796766024977
     }
   ],
   "licenciaturas": [
