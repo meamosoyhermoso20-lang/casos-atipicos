@@ -736,7 +736,113 @@
 
         const EMBEDDED_GH_CONFIG = null;
         const EMBEDDED_INITIAL_SNAPSHOT = null;
-// ... existing code ... -->
+
+        const DEFAULT_CAREERS = [
+            "Licenciatura en Derecho",
+            "Licenciatura en Administración de Empresas",
+            "Licenciatura en Contaduría Pública",
+            "Licenciatura en Ingeniería Industrial",
+            "Licenciatura en Sistemas Computacionales",
+            "Licenciatura en Psicología",
+            "Licenciatura en Pedagogía"
+        ];
+
+        const SAMPLE_RECORDS = [
+            {
+                id: "demo-1",
+                matricula: "20241012",
+                licenciatura: "Licenciatura en Derecho",
+                alumno: "HERNÁNDEZ LÓPEZ CARLOS ALBERTO",
+                grupo: "301-A",
+                estado: "pendiente",
+                incidencia: "Falta acta de nacimiento actualizada en expediente físico",
+                accion: "Se notificó al alumno y se otorgó prórroga de 10 días hábiles",
+                comentario: "En espera de entrega en ventanilla de Control Escolar"
+            }
+        ];
+
+        function computeStateFingerprint(snap) {
+            try {
+                return JSON.stringify({
+                    r: snap.revision || 0,
+                    d: snap.deployedVersion || snap.versionDesplegada || 0,
+                    s: (snap.situaciones || []).map(x => `${x.id}|${x.matricula}|${x.alumno}|${x.licenciatura}|${x.grupo}|${x.estado}|${x.incidencia}|${x.accion}|${x.comentario}`),
+                    u: (snap.usuariosOperativos || []).map(u => `${u.id}|${u.fullname}|${u.password}|${u.role}`),
+                    c: (snap.licenciaturas || []).map(c => typeof c === 'string' ? c : c.name)
+                });
+            } catch (e) {
+                return String(Date.now());
+            }
+        }
+
+        function loadSavedGithubConfigLocal() {
+            try {
+                const urlParams = new URLSearchParams(window.location.search);
+                const ghParam = urlParams.get('gh');
+                if (ghParam) {
+                    const parsed = JSON.parse(atob(ghParam));
+                    if (parsed && parsed.owner && parsed.repo) {
+                        const existing = JSON.parse(localStorage.getItem('gh_config_' + appId) || '{}');
+                        githubConfig = { ...existing, ...parsed };
+                        localStorage.setItem('gh_config_' + appId, JSON.stringify(githubConfig));
+                        return;
+                    }
+                }
+                const saved = localStorage.getItem('gh_config_' + appId);
+                if (saved) {
+                    githubConfig = JSON.parse(saved);
+                } else if (EMBEDDED_GH_CONFIG && EMBEDDED_GH_CONFIG.owner && EMBEDDED_GH_CONFIG.repo) {
+                    githubConfig = { ...EMBEDDED_GH_CONFIG };
+                } else if (window.location.hostname.endsWith('.github.io')) {
+                    const owner = window.location.hostname.split('.')[0];
+                    const repo = window.location.pathname.split('/').filter(Boolean)[0];
+                    if (owner && repo) {
+                        githubConfig = { owner, repo, path: 'data/situaciones_atipicas.json', token: '' };
+                    }
+                }
+            } catch (e) {
+                console.warn("Aviso leyendo config local:", e);
+            }
+        }
+
+        function loadLocalStateSnapshot() {
+            try {
+                const raw = localStorage.getItem('local_state_snapshot_' + appId);
+                if (!raw) return;
+                const snap = JSON.parse(raw);
+                if (snap && typeof snap === 'object') {
+                    if (typeof snap.revision === 'number') currentStateRevision = Math.max(currentStateRevision, snap.revision);
+                    if (typeof snap.deployedVersion === 'number') deployedVersionNumber = Math.max(deployedVersionNumber, snap.deployedVersion);
+                    if (Array.isArray(snap.situaciones)) situacionesData = snap.situaciones;
+                    if (Array.isArray(snap.usuariosOperativos)) systemUsersData = snap.usuariosOperativos;
+                    if (Array.isArray(snap.licenciaturas) && snap.licenciaturas.length > 0) {
+                        systemCareersData = snap.licenciaturas.map((c, idx) => typeof c === 'string' ? { id: 'car-' + idx, name: c } : c);
+                    }
+                }
+            } catch (e) {
+                console.warn("Aviso cargando snapshot local:", e);
+            }
+        }
+
+        function persistStateSnapshotLocally(broadcast = true) {
+            try {
+                const snap = {
+                    revision: currentStateRevision,
+                    deployedVersion: deployedVersionNumber,
+                    situaciones: situacionesData,
+                    usuariosOperativos: systemUsersData,
+                    licenciaturas: systemCareersData,
+                    savedAt: Date.now()
+                };
+                localStorage.setItem('local_state_snapshot_' + appId, JSON.stringify(snap));
+                if (broadcast && localBroadcastChannel) {
+                    localBroadcastChannel.postMessage({ type: 'STATE_SYNC', snap });
+                }
+            } catch (e) {
+                console.warn("Aviso guardando snapshot local:", e);
+            }
+        }
+
         function applyEmbeddedInitialSnapshot() {
             if (!EMBEDDED_INITIAL_SNAPSHOT) return;
             if (typeof EMBEDDED_INITIAL_SNAPSHOT.revision === 'number') {
@@ -753,7 +859,38 @@
                 systemCareersData = EMBEDDED_INITIAL_SNAPSHOT.licenciaturas.map((name, idx) => ({ id: 'car-' + idx, name }));
             }
         }
-// ... existing code ... -->
+
+        function updateServerLiveBadge(connected, labelText) {
+            const pill = document.getElementById('live-sync-pill');
+            const dot = document.getElementById('live-sync-dot');
+            const text = document.getElementById('live-sync-text');
+            if (!pill || !dot || !text) return;
+            if (connected) {
+                pill.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-pointer hover:bg-emerald-100 transition-colors max-w-[190px] sm:max-w-sm";
+                dot.className = "w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0";
+            } else {
+                pill.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200 cursor-pointer hover:bg-amber-100 transition-colors max-w-[190px] sm:max-w-sm";
+                dot.className = "w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0";
+            }
+            if (labelText) text.textContent = labelText;
+        }
+
+        function updateLoginGlobalSyncStatus(isLoading = false, customSubtitle = null) {
+            const dot = document.getElementById('login-sync-dot');
+            const title = document.getElementById('login-sync-title');
+            const subtitle = document.getElementById('login-sync-subtitle');
+            if (!dot || !title || !subtitle) return;
+            if (isLoading) {
+                dot.className = "w-2.5 h-2.5 rounded-full bg-amber-500 animate-ping shrink-0";
+                title.textContent = "Sincronizando con servidor...";
+                subtitle.textContent = customSubtitle || "Descargando perfiles y versión actual...";
+                return;
+            }
+            dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0";
+            title.textContent = `Sincronización global activa • v${deployedVersionNumber}`;
+            subtitle.textContent = customSubtitle || `${systemUsersData.length} usuario(s) autorizado(s) • ${situacionesData.length} registro(s)`;
+        }
+
         function applyIncomingStateSnapshot(snap, sourceLabel = 'Sincronizado en vivo') {
             if (!snap || typeof snap !== 'object') return false;
             const incomingDeployedVer = Number(snap.deployedVersion || snap.versionDesplegada || snap.revision || 0);
@@ -806,8 +943,63 @@
                 showToast(`Nueva versión v${versionNum} sincronizada automáticamente: ${reasonText}`, "success");
             }
         }
-// ... existing code ... -->
-        // Emite un pulso global inmediato en el servidor y replica el estado maestro en tiempo real (< 50ms vía WebSocket)
+
+        window.applyLatestDeployedVersion = async function() {
+            updateLoginGlobalSyncStatus(true, "Aplicando última versión...");
+            await forceGlobalServerSync(true);
+            const loginBanner = document.getElementById('login-version-update-banner');
+            if (loginBanner) loginBanner.classList.add('hidden');
+            showToast(`Versión v${deployedVersionNumber} lista para acceder.`, "success");
+        };
+
+        async function fetchLatestFromGithubQuietly() {
+            if (!githubConfig || !githubConfig.owner || !githubConfig.repo) return false;
+            const { owner, repo, path = 'data/situaciones_atipicas.json', token } = githubConfig;
+            const cleanPath = path.replace(/^\/+/, '');
+            const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${cleanPath}`;
+
+            try {
+                const headers = { 'Accept': 'application/vnd.github+json' };
+                if (token) headers['Authorization'] = 'Bearer ' + token;
+                if (lastGithubEtag) headers['If-None-Match'] = lastGithubEtag;
+
+                const resp = await fetch(apiUrl, { cache: 'no-store', headers });
+                if (resp.status === 304) return false;
+
+                if (resp.ok) {
+                    const etag = resp.headers.get('ETag');
+                    if (etag) lastGithubEtag = etag;
+                    const data = await resp.json();
+                    if (data && data.sha) lastGithubSha = data.sha;
+                    if (data && data.content) {
+                        const decoded = decodeURIComponent(escape(atob(data.content.replace(/\s/g, ''))));
+                        const parsed = JSON.parse(decoded);
+                        const incomingRev = Number(parsed.revision || parsed.versionDesplegada || 0);
+                        if (Date.now() - lastLocalMutationAt < 8000 && incomingRev < currentStateRevision) {
+                            return false;
+                        }
+                        return applyIncomingStateSnapshot(parsed, `GitHub v${incomingRev || deployedVersionNumber} • En vivo`);
+                    }
+                } else if (!token) {
+                    for (const branch of ['main', 'master']) {
+                        const rawUrl = `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${branch}/${cleanPath}?_t=${Date.now()}`;
+                        const rawResp = await fetch(rawUrl, { cache: 'no-store' });
+                        if (rawResp.ok) {
+                            const parsed = await rawResp.json();
+                            const incomingRev = Number(parsed.revision || parsed.versionDesplegada || 0);
+                            if (Date.now() - lastLocalMutationAt < 8000 && incomingRev < currentStateRevision) {
+                                return false;
+                            }
+                            return applyIncomingStateSnapshot(parsed, `GitHub v${incomingRev || deployedVersionNumber} • En vivo`);
+                        }
+                    }
+                }
+            } catch (e) {
+                console.warn("Aviso lectura silenciosa GitHub:", e);
+            }
+            return false;
+        }
+
         async function broadcastServerMutationPulse(reason) {
             deployedVersionNumber = Math.max(deployedVersionNumber, currentStateRevision);
             updateServerLiveBadge(true, `Desplegado v${deployedVersionNumber} • ${reason}`);
@@ -840,7 +1032,50 @@
                 }
             }
         }
-// ... existing code ... -->
+
+        function setupRealtimeListeners() {
+            if (!isFirebaseReady || !db) return;
+
+            const liveStateRef = doc(db, 'artifacts', appId, 'public', 'data', 'configuracion_sistema', 'global_live_state');
+            onSnapshot(liveStateRef, (docSnap) => {
+                if (!docSnap.exists()) return;
+                const data = docSnap.data();
+                const incomingRev = Number(data.revision || 0);
+                if (Date.now() - lastLocalMutationAt < 5000 && incomingRev < currentStateRevision) return;
+                applyIncomingStateSnapshot(data, `Servidor v${data.deployedVersion || incomingRev} • En vivo`);
+            }, (err) => {
+                console.warn("Aviso listener global_live_state:", err);
+            });
+
+            const situacionesCol = collection(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas');
+            onSnapshot(situacionesCol, (snapshot) => {
+                if (Date.now() - lastLocalMutationAt < 5000) return;
+                const list = [];
+                snapshot.forEach(d => list.push({ id: d.id, ...d.data() }));
+                if (list.length > 0) {
+                    situacionesData = list;
+                    persistStateSnapshotLocally(false);
+                    updateLicenciaturaFilter();
+                    updateGrupoFilter();
+                    updateDashboardStats();
+                    renderTable();
+                }
+            });
+
+            const usersCol = collection(db, 'artifacts', appId, 'public', 'data', 'usuarios_sistema');
+            onSnapshot(usersCol, (snapshot) => {
+                if (Date.now() - lastLocalMutationAt < 5000) return;
+                const list = [];
+                snapshot.forEach(d => list.push({ id: d.id, ...d.data() }));
+                if (list.length > 0) {
+                    systemUsersData = list;
+                    persistStateSnapshotLocally(false);
+                    updateLoginGlobalSyncStatus(false);
+                    syncActiveUserSession();
+                    renderUsersTable();
+                }
+            });
+
             const configDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'configuracion_sistema', 'github_sync');
             onSnapshot(configDocRef, (docSnap) => {
                 if (docSnap.exists()) {
@@ -856,7 +1091,803 @@
             }, (error) => {
                 console.error("Error leyendo configuración GitHub:", error);
             });
-// ... existing code ... -->
+        }
+
+        function startRealtimeGlobalSync() {
+            if (realtimePollTimer) clearInterval(realtimePollTimer);
+            realtimePollTimer = setInterval(() => {
+                if (document.hidden || isSyncingNow) return;
+                isSyncingNow = true;
+                fetchLatestFromGithubQuietly().finally(() => {
+                    isSyncingNow = false;
+                });
+            }, 1500);
+        }
+
+        window.forceGlobalServerSync = async function(silent = false) {
+            updateServerLiveBadge(true, "Sincronizando...");
+            const tasks = [fetchLatestFromGithubQuietly()];
+            if (isFirebaseReady && db) {
+                tasks.push((async () => {
+                    try {
+                        const [sitSnap, usrSnap] = await Promise.all([
+                            getDocs(collection(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas')),
+                            getDocs(collection(db, 'artifacts', appId, 'public', 'data', 'usuarios_sistema'))
+                        ]);
+                        if (!sitSnap.empty) {
+                            situacionesData = sitSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+                        }
+                        if (!usrSnap.empty) {
+                            systemUsersData = usrSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+                        }
+                    } catch (e) {
+                        console.warn("Aviso lectura directa Firestore:", e);
+                    }
+                })());
+            }
+            await Promise.allSettled(tasks);
+            persistStateSnapshotLocally(false);
+            updateLoginGlobalSyncStatus(false);
+            updateLicenciaturaFilter();
+            updateGrupoFilter();
+            updateRecordCareerSelect();
+            updateDashboardStats();
+            renderTable();
+            renderUsersTable();
+            renderCareersTable();
+            updateServerLiveBadge(true, `Servidor conectado • v${deployedVersionNumber}`);
+            if (!silent) showToast("Sincronización global completada.", "success");
+        };
+
+        window.forceLoginGlobalSync = async function() {
+            updateLoginGlobalSyncStatus(true);
+            await window.forceGlobalServerSync(true);
+            updateLoginGlobalSyncStatus(false);
+            showToast("Usuarios y versión actual sincronizados.", "success");
+        };
+
+        async function initAppStorage() {
+            const statusDot = document.getElementById('db-status-dot');
+            const statusText = document.getElementById('db-status-text');
+
+            applyEmbeddedInitialSnapshot();
+            loadLocalStateSnapshot();
+            loadSavedGithubConfigLocal();
+            if (systemCareersData.length === 0) {
+                systemCareersData = DEFAULT_CAREERS.map((name, idx) => ({ id: 'car-' + idx, name }));
+            }
+            if (situacionesData.length === 0) {
+                situacionesData = [...SAMPLE_RECORDS];
+            }
+
+            try {
+                if ('BroadcastChannel' in window) {
+                    localBroadcastChannel = new BroadcastChannel('ce_global_sync_' + appId);
+                    localBroadcastChannel.onmessage = (ev) => {
+                        if (ev.data && ev.data.type === 'STATE_SYNC' && ev.data.snap) {
+                            applyIncomingStateSnapshot(ev.data.snap, 'Sincronizado entre pestañas');
+                        }
+                    };
+                }
+            } catch (e) {}
+
+            updateGithubConfigUI();
+            updateLoginGlobalSyncStatus(true);
+
+            const firebaseBootPromise = (async () => {
+                try {
+                    if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+                        const firebaseConfig = typeof __firebase_config === 'string' ? JSON.parse(__firebase_config) : __firebase_config;
+                        const app = initializeApp(firebaseConfig);
+                        auth = getAuth(app);
+                        db = getFirestore(app);
+                        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                            await signInWithCustomToken(auth, __initial_auth_token);
+                        } else {
+                            await signInAnonymously(auth);
+                        }
+                        currentUserAuth = auth.currentUser;
+                        isFirebaseReady = true;
+                        setupRealtimeListeners();
+                        if (statusDot) statusDot.className = "w-2 h-2 rounded-full bg-emerald-500";
+                        if (statusText) statusText.textContent = "Servidor en línea";
+                    } else {
+                        if (statusDot) statusDot.className = "w-2 h-2 rounded-full bg-emerald-500";
+                        if (statusText) statusText.textContent = "Modo local / GitHub activo";
+                    }
+                } catch (err) {
+                    console.warn("Aviso inicializando Firebase:", err);
+                    if (statusDot) statusDot.className = "w-2 h-2 rounded-full bg-amber-500";
+                    if (statusText) statusText.textContent = "Respaldo local / GitHub activo";
+                }
+            })();
+
+            await Promise.allSettled([firebaseBootPromise, fetchLatestFromGithubQuietly()]);
+            updateLoginGlobalSyncStatus(false);
+            updateLicenciaturaFilter();
+            updateGrupoFilter();
+            updateRecordCareerSelect();
+            updateDashboardStats();
+            renderTable();
+            startRealtimeGlobalSync();
+        }
+
+        window.handleUnifiedLogin = async function(e) {
+            e.preventDefault();
+            const codeInput = document.getElementById('access-code');
+            const code = (codeInput?.value || '').trim();
+            if (!code) return;
+
+            if (code === ADMIN_PASSWORD) {
+                sessionRole = 'admin';
+                sessionUser = { id: 'admin-master', fullname: 'Administrador General', role: 'admin', password: ADMIN_PASSWORD };
+                enterApplication();
+                return;
+            }
+
+            let matchedUser = systemUsersData.find(u => String(u.password || '').trim() === code);
+            if (!matchedUser) {
+                updateLoginGlobalSyncStatus(true, "Verificando código en servidor...");
+                await window.forceGlobalServerSync(true);
+                updateLoginGlobalSyncStatus(false);
+                matchedUser = systemUsersData.find(u => String(u.password || '').trim() === code);
+            }
+
+            if (matchedUser) {
+                sessionRole = matchedUser.role || 'editor';
+                sessionUser = matchedUser;
+                enterApplication();
+            } else {
+                showToast("Código de acceso inválido o usuario no autorizado.", "error");
+                codeInput.focus();
+                codeInput.select();
+            }
+        };
+
+        function syncActiveUserSession() {
+            if (!sessionUser || sessionRole === 'admin') return;
+            const updated = systemUsersData.find(u => u.id === sessionUser.id || u.password === sessionUser.password);
+            if (updated) {
+                sessionUser = updated;
+                sessionRole = updated.role || 'editor';
+                const nameEl = document.getElementById('current-user-name');
+                const roleEl = document.getElementById('current-user-role');
+                if (nameEl) nameEl.textContent = sessionUser.fullname;
+                if (roleEl) roleEl.textContent = sessionRole === 'editor' ? 'Editor Operativo' : 'Operador de Estado';
+            }
+        }
+
+        function enterApplication() {
+            document.getElementById('login-screen').classList.add('hidden');
+            document.getElementById('app-screen').classList.remove('hidden');
+
+            document.getElementById('current-user-name').textContent = sessionUser.fullname;
+            const roleLabels = { admin: 'Acceso Total (Administrador)', editor: 'Editor Operativo', viewer: 'Operador de Estado' };
+            document.getElementById('current-user-role').textContent = roleLabels[sessionRole] || 'Usuario';
+
+            const adminBtn = document.getElementById('btn-open-admin-panel');
+            if (sessionRole === 'admin') {
+                adminBtn.classList.remove('hidden');
+                adminBtn.classList.add('inline-flex');
+            } else {
+                adminBtn.classList.add('hidden');
+                adminBtn.classList.remove('inline-flex');
+            }
+
+            const newBtn = document.getElementById('btn-new-record');
+            if (sessionRole === 'viewer') {
+                newBtn.classList.add('hidden');
+            } else {
+                newBtn.classList.remove('hidden');
+            }
+
+            updateLicenciaturaFilter();
+            updateGrupoFilter();
+            updateRecordCareerSelect();
+            updateDashboardStats();
+            renderTable();
+            if (window.lucide) window.lucide.createIcons();
+            showToast(`Bienvenido(a), ${sessionUser.fullname}`, "success");
+        }
+
+        window.logout = function() {
+            sessionRole = null;
+            sessionUser = null;
+            document.getElementById('access-code').value = '';
+            document.getElementById('app-screen').classList.add('hidden');
+            document.getElementById('login-screen').classList.remove('hidden');
+            updateLoginGlobalSyncStatus(false);
+        };
+
+        window.setStatusFilter = function(status) {
+            activeStatusFilter = status;
+            ['all', 'resuelto', 'pendiente', 'critica'].forEach(key => {
+                const card = document.getElementById('kpi-card-' + key);
+                if (!card) return;
+                if (key === status) {
+                    card.classList.add('border-indigo-500', 'ring-2', 'ring-indigo-500/15');
+                    card.classList.remove('border-slate-200/80');
+                } else {
+                    card.classList.remove('border-indigo-500', 'ring-2', 'ring-indigo-500/15');
+                    card.classList.add('border-slate-200/80');
+                }
+            });
+            renderTable();
+        };
+
+        function updateDashboardStats() {
+            const total = situacionesData.length;
+            const solved = situacionesData.filter(r => r.estado === 'resuelto').length;
+            const pending = situacionesData.filter(r => (r.estado || 'pendiente') === 'pendiente').length;
+            const critical = situacionesData.filter(r => r.estado === 'critica').length;
+            document.getElementById('stat-total').textContent = total;
+            document.getElementById('stat-solved').textContent = solved;
+            document.getElementById('stat-pending').textContent = pending;
+            document.getElementById('stat-critical').textContent = critical;
+        }
+
+        function getAllAvailableCareers() {
+            const set = new Set();
+            systemCareersData.forEach(c => {
+                const name = typeof c === 'string' ? c : c.name;
+                if (name && name.trim()) set.add(name.trim());
+            });
+            situacionesData.forEach(r => {
+                if (r.licenciatura && r.licenciatura.trim()) set.add(r.licenciatura.trim());
+            });
+            if (set.size === 0) {
+                DEFAULT_CAREERS.forEach(c => set.add(c));
+            }
+            return Array.from(set).sort((a, b) => a.localeCompare(b, 'es'));
+        }
+
+        function updateLicenciaturaFilter() {
+            const select = document.getElementById('filter-licenciatura');
+            if (!select) return;
+            const currentVal = select.value;
+            const careers = getAllAvailableCareers();
+            select.innerHTML = `<option value="">Todas las Licenciaturas (${situacionesData.length})</option>`;
+            careers.forEach(career => {
+                const count = situacionesData.filter(r => r.licenciatura === career).length;
+                const opt = document.createElement('option');
+                opt.value = career;
+                opt.textContent = `${career} (${count})`;
+                select.appendChild(opt);
+            });
+            if (currentVal && careers.includes(currentVal)) select.value = currentVal;
+        }
+
+        function updateGrupoFilter() {
+            const select = document.getElementById('filter-grupo');
+            if (!select) return;
+            const currentVal = select.value;
+            const selectedLic = document.getElementById('filter-licenciatura')?.value || '';
+            const source = selectedLic ? situacionesData.filter(r => r.licenciatura === selectedLic) : situacionesData;
+            const groups = Array.from(new Set(source.map(r => (r.grupo || '').trim()).filter(Boolean))).sort();
+            select.innerHTML = '<option value="">Todos los Grupos</option>';
+            groups.forEach(g => {
+                const opt = document.createElement('option');
+                opt.value = g;
+                opt.textContent = `Grupo ${g}`;
+                select.appendChild(opt);
+            });
+            if (currentVal && groups.includes(currentVal)) select.value = currentVal;
+        }
+
+        function updateRecordCareerSelect(selectedValue = null) {
+            const select = document.getElementById('field-licenciatura');
+            if (!select) return;
+            const modalOpen = !document.getElementById('record-modal')?.classList.contains('hidden');
+            const preserved = selectedValue !== null ? selectedValue : (modalOpen ? select.value : '');
+            const careers = getAllAvailableCareers();
+            select.innerHTML = '<option value="">Seleccione una licenciatura...</option>';
+            careers.forEach(c => {
+                const opt = document.createElement('option');
+                opt.value = c;
+                opt.textContent = c;
+                select.appendChild(opt);
+            });
+            const customOpt = document.createElement('option');
+            customOpt.value = '__CUSTOM__';
+            customOpt.textContent = '+ Escribir otra licenciatura...';
+            select.appendChild(customOpt);
+
+            if (preserved && preserved !== '__CUSTOM__') {
+                if (!careers.includes(preserved)) {
+                    const extraOpt = document.createElement('option');
+                    extraOpt.value = preserved;
+                    extraOpt.textContent = preserved;
+                    select.insertBefore(extraOpt, customOpt);
+                }
+                select.value = preserved;
+            }
+        }
+
+        window.handleRecordCareerSelectChange = function(selectEl) {
+            const customInput = document.getElementById('field-licenciatura-custom');
+            if (!customInput) return;
+            if (selectEl.value === '__CUSTOM__') {
+                customInput.classList.remove('hidden');
+                customInput.required = true;
+                customInput.focus();
+            } else {
+                customInput.classList.add('hidden');
+                customInput.required = false;
+                customInput.value = '';
+            }
+        };
+
+        window.handleFilterChange = function() {
+            updateGrupoFilter();
+            renderTable();
+        };
+
+        function escapeHtml(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        window.renderTable = function() {
+            const tbody = document.getElementById('situaciones-tbody');
+            const emptyState = document.getElementById('empty-state');
+            if (!tbody) return;
+
+            const search = (document.getElementById('search-input')?.value || '').trim().toLowerCase();
+            const licFilter = document.getElementById('filter-licenciatura')?.value || '';
+            const grpFilter = document.getElementById('filter-grupo')?.value || '';
+
+            const filtered = situacionesData.filter(item => {
+                if (activeStatusFilter !== 'all' && (item.estado || 'pendiente') !== activeStatusFilter) return false;
+                if (licFilter && item.licenciatura !== licFilter) return false;
+                if (grpFilter && item.grupo !== grpFilter) return false;
+                if (search) {
+                    const blob = `${item.matricula} ${item.alumno} ${item.licenciatura} ${item.grupo} ${item.incidencia} ${item.accion} ${item.comentario}`.toLowerCase();
+                    if (!blob.includes(search)) return false;
+                }
+                return true;
+            });
+
+            const badge = document.getElementById('table-counter-badge');
+            if (badge) badge.textContent = `Mostrando ${filtered.length} registro(s)`;
+
+            const pill = document.getElementById('active-career-count-pill');
+            const pillText = document.getElementById('active-career-count-text');
+            if (pill && pillText) {
+                if (licFilter) {
+                    pillText.textContent = `${licFilter}: ${filtered.length}`;
+                    pill.classList.remove('hidden');
+                } else {
+                    pill.classList.add('hidden');
+                }
+            }
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = '';
+                emptyState?.classList.remove('hidden');
+                return;
+            }
+            emptyState?.classList.add('hidden');
+
+            tbody.innerHTML = filtered.map((item, idx) => {
+                const status = item.estado || 'pendiente';
+                const rowHighlight = status === 'critica' ? 'bg-rose-50/40 hover:bg-rose-50/80' : (status === 'resuelto' ? 'bg-emerald-50/30 hover:bg-emerald-50/60' : 'hover:bg-slate-50');
+                const statusBadgeColors = {
+                    pendiente: 'bg-amber-50 text-amber-800 border-amber-200',
+                    resuelto: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+                    critica: 'bg-rose-50 text-rose-800 border-rose-200'
+                };
+                const canDelete = sessionRole === 'admin';
+                const canEdit = sessionRole === 'admin' || sessionRole === 'editor';
+
+                return `
+                    <tr class="${rowHighlight} transition-colors align-top">
+                        <td class="py-3.5 px-4 text-center font-semibold text-slate-500">${idx + 1}</td>
+                        <td class="py-3.5 px-4 font-mono text-xs font-bold text-indigo-700">${escapeHtml(item.matricula)}</td>
+                        <td class="py-3.5 px-4 text-xs font-medium text-slate-700">${escapeHtml(item.licenciatura)}</td>
+                        <td class="py-3.5 px-4 font-semibold text-slate-900 text-xs">${escapeHtml(item.alumno)}</td>
+                        <td class="py-3.5 px-4 text-center">
+                            <span class="inline-flex px-2 py-0.5 rounded-md text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200">${escapeHtml(item.grupo)}</span>
+                        </td>
+                        <td class="py-3.5 px-4 text-xs text-slate-700 leading-relaxed">${escapeHtml(item.incidencia)}</td>
+                        <td class="py-3.5 px-4 text-xs text-slate-700 leading-relaxed">${escapeHtml(item.accion)}</td>
+                        <td class="py-3.5 px-4 text-xs text-slate-700 space-y-2">
+                            <p class="leading-relaxed">${escapeHtml(item.comentario || 'Sin comentarios aún.')}</p>
+                            <select onchange="quickUpdateStatus('${escapeHtml(item.id)}', this.value)"
+                                class="no-print px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer focus:outline-none ${statusBadgeColors[status] || statusBadgeColors.pendiente}">
+                                <option value="pendiente" ${status === 'pendiente' ? 'selected' : ''}>⏳ En Seguimiento</option>
+                                <option value="resuelto" ${status === 'resuelto' ? 'selected' : ''}>✅ Resuelto</option>
+                                <option value="critica" ${status === 'critica' ? 'selected' : ''}>🚨 Situación Crítica</option>
+                            </select>
+                        </td>
+                        <td class="py-3.5 px-4 text-right whitespace-nowrap no-print">
+                            <div class="inline-flex items-center gap-1">
+                                <button onclick="openRecordModal('${escapeHtml(item.id)}')" title="${canEdit ? 'Editar registro' : 'Actualizar comentario/estado'}"
+                                    class="p-1.5 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors">
+                                    <i data-lucide="edit-3" class="w-4 h-4"></i>
+                                </button>
+                                ${canDelete ? `
+                                <button onclick="confirmDeleteRecord('${escapeHtml(item.id)}')" title="Eliminar registro"
+                                    class="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>` : ''}
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+
+            if (window.lucide) window.lucide.createIcons();
+        };
+
+        async function commitGlobalMutation(reason) {
+            lastLocalMutationAt = Date.now();
+            currentStateRevision += 1;
+            deployedVersionNumber = Math.max(deployedVersionNumber, currentStateRevision);
+            lastAppliedFingerprint = computeStateFingerprint({
+                revision: currentStateRevision,
+                deployedVersion: deployedVersionNumber,
+                situaciones: situacionesData,
+                usuariosOperativos: systemUsersData,
+                licenciaturas: systemCareersData
+            });
+            persistStateSnapshotLocally(true);
+            updateLoginGlobalSyncStatus(false);
+            updateLicenciaturaFilter();
+            updateGrupoFilter();
+            updateRecordCareerSelect();
+            updateDashboardStats();
+            renderTable();
+            renderUsersTable();
+            renderCareersTable();
+            await broadcastServerMutationPulse(reason);
+            pushSnapshotToGithub(reason);
+        }
+
+        window.quickUpdateStatus = async function(id, newStatus) {
+            const idx = situacionesData.findIndex(r => r.id === id);
+            if (idx === -1) return;
+            situacionesData[idx] = { ...situacionesData[idx], estado: newStatus, updatedAt: Date.now() };
+            if (isFirebaseReady && db && currentUserAuth) {
+                try {
+                    await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas', id), situacionesData[idx], { merge: true });
+                } catch (e) {}
+            }
+            await commitGlobalMutation(`Estado actualizado (${situacionesData[idx].matricula})`);
+            showToast("Estado actualizado y desplegado en tiempo real.", "success");
+        };
+
+        window.openRecordModal = function(recordId = null) {
+            const modal = document.getElementById('record-modal');
+            const title = document.getElementById('record-modal-title');
+            const customInput = document.getElementById('field-licenciatura-custom');
+            if (customInput) {
+                customInput.classList.add('hidden');
+                customInput.required = false;
+                customInput.value = '';
+            }
+
+            if (recordId) {
+                const rec = situacionesData.find(r => r.id === recordId);
+                if (!rec) return;
+                title.textContent = "Modificar Situación Atípica";
+                document.getElementById('record-id').value = rec.id;
+                document.getElementById('field-matricula').value = rec.matricula || '';
+                document.getElementById('field-alumno').value = rec.alumno || '';
+                updateRecordCareerSelect(rec.licenciatura || '');
+                document.getElementById('field-grupo').value = rec.grupo || '';
+                document.getElementById('field-estado').value = rec.estado || 'pendiente';
+                document.getElementById('field-incidencia').value = rec.incidencia || '';
+                document.getElementById('field-accion').value = rec.accion || '';
+                document.getElementById('field-comentario').value = rec.comentario || '';
+            } else {
+                title.textContent = "Registrar Nueva Situación Atípica";
+                document.getElementById('record-form').reset();
+                document.getElementById('record-id').value = '';
+                updateRecordCareerSelect('');
+            }
+            modal.classList.remove('hidden');
+            if (window.lucide) window.lucide.createIcons();
+        };
+
+        window.closeRecordModal = function() {
+            document.getElementById('record-modal').classList.add('hidden');
+        };
+
+        window.saveRecord = async function(e) {
+            e.preventDefault();
+            const existingId = document.getElementById('record-id').value.trim();
+            const matricula = document.getElementById('field-matricula').value.trim().toUpperCase();
+            const alumno = document.getElementById('field-alumno').value.trim().toUpperCase();
+            const selectCareer = document.getElementById('field-licenciatura').value;
+            const customCareer = document.getElementById('field-licenciatura-custom').value.trim();
+            const licenciatura = selectCareer === '__CUSTOM__' ? customCareer : selectCareer;
+            const grupo = document.getElementById('field-grupo').value.trim().toUpperCase();
+            const estado = document.getElementById('field-estado').value;
+            const incidencia = document.getElementById('field-incidencia').value.trim();
+            const accion = document.getElementById('field-accion').value.trim();
+            const comentario = document.getElementById('field-comentario').value.trim();
+
+            if (!licenciatura) {
+                showToast("Selecciona o escribe una licenciatura válida.", "error");
+                return;
+            }
+
+            if (selectCareer === '__CUSTOM__' && customCareer) {
+                const exists = systemCareersData.some(c => (typeof c === 'string' ? c : c.name).toLowerCase() === customCareer.toLowerCase());
+                if (!exists) {
+                    systemCareersData.push({ id: 'car-' + Date.now(), name: customCareer });
+                }
+            }
+
+            const recordId = existingId || ('sit-' + Date.now());
+            const recordObj = {
+                id: recordId,
+                matricula,
+                alumno,
+                licenciatura,
+                grupo,
+                estado,
+                incidencia,
+                accion,
+                comentario,
+                updatedAt: Date.now()
+            };
+
+            if (existingId) {
+                const idx = situacionesData.findIndex(r => r.id === existingId);
+                if (idx !== -1) situacionesData[idx] = recordObj;
+                else situacionesData.unshift(recordObj);
+            } else {
+                situacionesData.unshift(recordObj);
+            }
+
+            closeRecordModal();
+
+            if (isFirebaseReady && db && currentUserAuth) {
+                try {
+                    await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas', recordId), recordObj, { merge: true });
+                } catch (err) {}
+            }
+
+            await commitGlobalMutation(existingId ? `Modificación (${matricula})` : `Nuevo registro (${matricula})`);
+            showToast(existingId ? "Registro actualizado y sincronizado." : "Situación registrada y desplegada en vivo.", "success");
+        };
+
+        function openConfirmDialog(title, message, onConfirm) {
+            const modal = document.getElementById('confirm-modal');
+            document.getElementById('confirm-title').textContent = title;
+            document.getElementById('confirm-message').textContent = message;
+            const btn = document.getElementById('confirm-action-btn');
+            btn.onclick = async () => {
+                closeConfirmModal();
+                await onConfirm();
+            };
+            modal.classList.remove('hidden');
+        }
+
+        window.closeConfirmModal = function() {
+            document.getElementById('confirm-modal').classList.add('hidden');
+        };
+
+        window.confirmDeleteRecord = function(id) {
+            const rec = situacionesData.find(r => r.id === id);
+            if (!rec) return;
+            openConfirmDialog(
+                "¿Eliminar situación atípica?",
+                `Se eliminará permanentemente el registro de ${rec.alumno} (${rec.matricula}).`,
+                async () => {
+                    situacionesData = situacionesData.filter(r => r.id !== id);
+                    if (isFirebaseReady && db && currentUserAuth) {
+                        try {
+                            await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas', id));
+                        } catch (e) {}
+                    }
+                    await commitGlobalMutation(`Eliminación (${rec.matricula})`);
+                    showToast("Registro eliminado y guardado globalmente.", "success");
+                }
+            );
+        };
+
+        window.openAdminModal = function() {
+            if (sessionRole !== 'admin') return;
+            renderUsersTable();
+            renderCareersTable();
+            updateGithubConfigUI();
+            document.getElementById('admin-modal').classList.remove('hidden');
+            if (window.lucide) window.lucide.createIcons();
+        };
+
+        window.closeAdminModal = function() {
+            document.getElementById('admin-modal').classList.add('hidden');
+        };
+
+        window.switchAdminSubtab = function(tab) {
+            ['users', 'careers', 'github'].forEach(t => {
+                const btn = document.getElementById('admin-subtab-' + t);
+                const sec = document.getElementById('admin-section-' + t);
+                if (t === tab) {
+                    btn?.classList.add('bg-white', 'text-indigo-600', 'border-t', 'border-x', 'border-slate-200', '-mb-px');
+                    btn?.classList.remove('text-slate-500');
+                    sec?.classList.remove('hidden');
+                } else {
+                    btn?.classList.remove('bg-white', 'text-indigo-600', 'border-t', 'border-x', 'border-slate-200', '-mb-px');
+                    btn?.classList.add('text-slate-500');
+                    sec?.classList.add('hidden');
+                }
+            });
+            if (window.lucide) window.lucide.createIcons();
+        };
+
+        function renderUsersTable() {
+            const tbody = document.getElementById('users-tbody');
+            const badge = document.getElementById('users-count-badge');
+            if (!tbody) return;
+            if (badge) badge.textContent = `${systemUsersData.length} usuario(s)`;
+
+            if (systemUsersData.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="4" class="py-6 text-center text-slate-400">No hay usuarios operativos registrados aún.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = systemUsersData.map(u => `
+                <tr class="hover:bg-slate-50">
+                    <td class="py-2.5 px-3 font-semibold text-slate-800">${escapeHtml(u.fullname)}</td>
+                    <td class="py-2.5 px-3 font-mono text-indigo-700 font-bold">${escapeHtml(u.password)}</td>
+                    <td class="py-2.5 px-3">
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${u.role === 'editor' ? 'bg-indigo-50 text-indigo-700' : 'bg-amber-50 text-amber-700'}">
+                            ${u.role === 'editor' ? 'Editor' : 'Operador'}
+                        </span>
+                    </td>
+                    <td class="py-2.5 px-3 text-right whitespace-nowrap">
+                        <button type="button" onclick="editSystemUser('${escapeHtml(u.id)}')" class="p-1 text-slate-500 hover:text-indigo-600 rounded">
+                            <i data-lucide="edit-2" class="w-3.5 h-3.5"></i>
+                        </button>
+                        <button type="button" onclick="confirmDeleteUser('${escapeHtml(u.id)}')" class="p-1 text-slate-500 hover:text-rose-600 rounded">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                        </button>
+                    </td>
+                </tr>
+            `).join('');
+            if (window.lucide) window.lucide.createIcons();
+        }
+
+        window.editSystemUser = function(id) {
+            const u = systemUsersData.find(x => x.id === id);
+            if (!u) return;
+            document.getElementById('edit-user-id').value = u.id;
+            document.getElementById('sys-user-fullname').value = u.fullname;
+            document.getElementById('sys-user-password').value = u.password;
+            document.getElementById('sys-user-role').value = u.role || 'editor';
+            document.getElementById('user-form-title').innerHTML = '<i data-lucide="user-check" class="w-4 h-4 text-indigo-600"></i><span>Modificar Usuario</span>';
+            document.getElementById('btn-save-user-text').textContent = 'Actualizar Usuario';
+            document.getElementById('btn-cancel-edit-user').classList.remove('hidden');
+            if (window.lucide) window.lucide.createIcons();
+        };
+
+        window.resetUserForm = function() {
+            document.getElementById('user-admin-form').reset();
+            document.getElementById('edit-user-id').value = '';
+            document.getElementById('user-form-title').innerHTML = '<i data-lucide="user-plus" class="w-4 h-4 text-indigo-600"></i><span>Dar de Alta Nuevo Usuario</span>';
+            document.getElementById('btn-save-user-text').textContent = 'Guardar Usuario';
+            document.getElementById('btn-cancel-edit-user').classList.add('hidden');
+            if (window.lucide) window.lucide.createIcons();
+        };
+
+        window.saveSystemUser = async function(e) {
+            e.preventDefault();
+            const editId = document.getElementById('edit-user-id').value.trim();
+            const fullname = document.getElementById('sys-user-fullname').value.trim();
+            const password = document.getElementById('sys-user-password').value.trim();
+            const role = document.getElementById('sys-user-role').value;
+
+            if (password === ADMIN_PASSWORD) {
+                showToast("Ese código está reservado para el Administrador.", "error");
+                return;
+            }
+            const duplicate = systemUsersData.find(u => u.password === password && u.id !== editId);
+            if (duplicate) {
+                showToast("Ya existe otro usuario con ese código de acceso.", "error");
+                return;
+            }
+
+            const userId = editId || ('usr-' + Date.now());
+            const userObj = { id: userId, fullname, password, role, updatedAt: Date.now() };
+
+            if (editId) {
+                const idx = systemUsersData.findIndex(u => u.id === editId);
+                if (idx !== -1) systemUsersData[idx] = userObj;
+                else systemUsersData.push(userObj);
+            } else {
+                systemUsersData.push(userObj);
+            }
+
+            resetUserForm();
+
+            if (isFirebaseReady && db && currentUserAuth) {
+                try {
+                    await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'usuarios_sistema', userId), userObj, { merge: true });
+                } catch (err) {}
+            }
+
+            await commitGlobalMutation(editId ? `Usuario actualizado (${fullname})` : `Nuevo usuario (${fullname})`);
+            showToast("Usuario guardado y sincronizado en todos los dispositivos.", "success");
+        };
+
+        window.confirmDeleteUser = function(id) {
+            const u = systemUsersData.find(x => x.id === id);
+            if (!u) return;
+            openConfirmDialog(
+                "¿Eliminar usuario operativo?",
+                `Se revocará el acceso de ${u.fullname}.`,
+                async () => {
+                    systemUsersData = systemUsersData.filter(x => x.id !== id);
+                    if (isFirebaseReady && db && currentUserAuth) {
+                        try {
+                            await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'usuarios_sistema', id));
+                        } catch (e) {}
+                    }
+                    await commitGlobalMutation(`Usuario eliminado (${u.fullname})`);
+                    showToast("Usuario eliminado y sincronizado.", "success");
+                }
+            );
+        };
+
+        function renderCareersTable() {
+            const tbody = document.getElementById('careers-tbody');
+            const badge = document.getElementById('careers-count-badge');
+            if (!tbody) return;
+            if (badge) badge.textContent = `${systemCareersData.length} licenciatura(s)`;
+
+            tbody.innerHTML = systemCareersData.map(c => {
+                const id = typeof c === 'string' ? c : c.id;
+                const name = typeof c === 'string' ? c : c.name;
+                return `
+                    <tr class="hover:bg-slate-50">
+                        <td class="py-2.5 px-4 font-medium text-slate-800">${escapeHtml(name)}</td>
+                        <td class="py-2.5 px-4 text-right">
+                            <button type="button" onclick="confirmDeleteCareer('${escapeHtml(id)}')" class="p-1 text-slate-500 hover:text-rose-600 rounded">
+                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+            if (window.lucide) window.lucide.createIcons();
+        }
+
+        window.saveSystemCareer = async function(e) {
+            e.preventDefault();
+            const name = document.getElementById('sys-career-name').value.trim();
+            if (!name) return;
+            const exists = systemCareersData.some(c => (typeof c === 'string' ? c : c.name).toLowerCase() === name.toLowerCase());
+            if (exists) {
+                showToast("Esa licenciatura ya está registrada.", "error");
+                return;
+            }
+            systemCareersData.push({ id: 'car-' + Date.now(), name });
+            document.getElementById('career-admin-form').reset();
+            await commitGlobalMutation(`Nueva licenciatura (${name})`);
+            showToast("Licenciatura agregada y sincronizada.", "success");
+        };
+
+        window.confirmDeleteCareer = function(id) {
+            const target = systemCareersData.find(c => (typeof c === 'string' ? c : c.id) === id);
+            const name = target ? (typeof target === 'string' ? target : target.name) : id;
+            openConfirmDialog(
+                "¿Eliminar licenciatura del catálogo?",
+                `Se quitará "${name}" del catálogo de nuevas capturas.`,
+                async () => {
+                    systemCareersData = systemCareersData.filter(c => (typeof c === 'string' ? c : c.id) !== id);
+                    await commitGlobalMutation(`Licenciatura eliminada (${name})`);
+                    showToast("Licenciatura eliminada del catálogo.", "success");
+                }
+            );
+        };
+
         function pushSnapshotToGithub(reason = "Actualización automática") {
             if (!githubConfig || !githubConfig.owner || !githubConfig.repo || !githubConfig.token) {
                 return Promise.resolve(false);
@@ -881,7 +1912,45 @@
                     licenciaturas: systemCareersData.map(c => typeof c === 'string' ? c : c.name),
                     usuariosOperativos: systemUsersData
                 };
-// ... existing code ... -->
+
+                try {
+                    let currentSha = lastGithubSha;
+                    if (!currentSha) {
+                        const checkResp = await fetch(apiUrl + '?_t=' + Date.now(), {
+                            cache: 'no-store',
+                            headers: {
+                                'Authorization': 'Bearer ' + token,
+                                'Accept': 'application/vnd.github+json'
+                            }
+                        });
+                        if (checkResp.ok) {
+                            const checkData = await checkResp.json();
+                            currentSha = checkData.sha || null;
+                        }
+                    }
+
+                    const encodedJson = btoa(unescape(encodeURIComponent(JSON.stringify(payloadObject, null, 2))));
+                    const putBody = {
+                        message: `[v${targetVersion}] ${activeReason}`,
+                        content: encodedJson
+                    };
+                    if (currentSha) putBody.sha = currentSha;
+
+                    const putResp = await fetch(apiUrl, {
+                        method: 'PUT',
+                        headers: {
+                            'Authorization': 'Bearer ' + token,
+                            'Accept': 'application/vnd.github+json',
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify(putBody)
+                    });
+
+                    if (!putResp.ok) {
+                        lastGithubSha = null;
+                        return false;
+                    }
+
                     const putData = await putResp.json();
                     lastGithubSha = putData?.content?.sha || currentSha;
                     deployedVersionNumber = targetVersion;
@@ -899,9 +1968,7 @@
                         }, { merge: true });
                     }
 
-                    // Auto-desplegar automáticamente la última versión de index.html en GitHub Pages para todos los dispositivos
                     await autoDeployWebVersion(activeReason, true);
-
                     return true;
                 } catch (error) {
                     console.error("Error al sincronizar snapshot en GitHub:", error);
