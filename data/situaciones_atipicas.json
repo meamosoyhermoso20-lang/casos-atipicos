@@ -1,0 +1,54 @@
+{
+  "ultimaActualizacion": "2026-12-08T19:30:50.551Z",
+  "actualizadoPor": "Administrador General",
+  "motivo": "Sincronización inicial desde Control Escolar",
+  "totalRegistros": 3,
+  "situaciones": [
+    {
+      "id": "local-0",
+      "matricula": "20241045",
+      "licenciatura": "Licenciatura en Derecho",
+      "alumno": "HERNÁNDEZ SALAZAR CARLOS ALBERTO",
+      "grupo": "301-A",
+      "estado": "resuelto",
+      "incidencia": "Alumno inscrito en sistema con cruce de horario en la asignatura de Derecho Civil II.",
+      "accion": "Se realizó ajuste de carga académica y reasignación de grupo autorizado por Coordinación.",
+      "comentario": "Situación resuelta satisfactoriamente. El alumno ya aparece en listas oficiales del grupo 301-B.",
+      "createdAt": 1796585301990
+    },
+    {
+      "id": "local-1",
+      "matricula": "20230892",
+      "licenciatura": "Ingeniería en Sistemas Computacionales",
+      "alumno": "MENDOZA RUIZ VALERIA SOFÍA",
+      "grupo": "502-B",
+      "estado": "pendiente",
+      "incidencia": "Falta de validación de certificado de bachillerato original en expediente físico.",
+      "accion": "Se notificó a la alumna y se generó prórroga administrativa por 15 días hábiles.",
+      "comentario": "Pendiente de entrega de documento apostillado por parte de la alumna.",
+      "createdAt": 1796671701990
+    },
+    {
+      "id": "local-2",
+      "matricula": "20241120",
+      "licenciatura": "Licenciatura en Administración de Empresas",
+      "alumno": "TORRES CASTILLO LUIS FERNANDO",
+      "grupo": "101-A",
+      "estado": "resuelto",
+      "incidencia": "Duplicidad de matrícula generada durante el proceso de reinscripción en línea.",
+      "accion": "Depuración de registro duplicado en base de datos central y unificación de historial.",
+      "comentario": "Solucionado. Se mantiene activa únicamente la matrícula 20241120.",
+      "createdAt": 1796758101990
+    }
+  ],
+  "licenciaturas": [
+    "Licenciatura en Derecho",
+    "Licenciatura en Administración de Empresas",
+    "Licenciatura en Contaduría Pública",
+    "Ingeniería en Sistemas Computacionales",
+    "Licenciatura en Psicología",
+    "Licenciatura en Pedagogía",
+    "Licenciatura en Enfermería"
+  ],
+  "usuariosOperativos": []
+}
