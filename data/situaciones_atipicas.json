@@ -1,8 +1,8 @@
 {
-  "ultimaActualizacion": "2026-12-08T20:52:15.122Z",
+  "ultimaActualizacion": "2026-12-08T20:53:13.116Z",
   "actualizadoPor": "Administrador General",
-  "motivo": "Alta de alumno LJKGV",
-  "totalRegistros": 4,
+  "motivo": "Alta de alumno ,JBHKJGH",
+  "totalRegistros": 5,
   "situaciones": [
     {
       "id": "local-2",
@@ -57,6 +57,20 @@
       "updatedAt": 1796763135115,
       "updatedBy": "admin",
       "createdAt": 1796763135115
+    },
+    {
+      "id": "local-1796763193110",
+      "matricula": ",JBHKJGH",
+      "alumno": "ÑKG",
+      "licenciatura": "Licenciatura en Administración de Empresas",
+      "grupo": "LJKGH",
+      "estado": "resuelto",
+      "incidencia": "ñljkvh",
+      "accion": "ljhv",
+      "comentario": "lkjfgv",
+      "updatedAt": 1796763193110,
+      "updatedBy": "admin",
+      "createdAt": 1796763193110
     }
   ],
   "licenciaturas": [
