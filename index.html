@@ -1095,11 +1095,9 @@
                                     <button onclick="openRecordModal('${item.id}')" title="Editar formato completo" class="p-1.5 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors">
                                         <i data-lucide="pencil" class="w-4 h-4"></i>
                                     </button>
-                                    ${sessionRole === 'admin' ? `
-                                        <button onclick="confirmDeleteRecord('${item.id}')" title="Eliminar registro" class="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors">
-                                            <i data-lucide="trash-2" class="w-4 h-4"></i>
-                                        </button>
-                                    ` : ''}
+                                    <button onclick="confirmDeleteRecord('${item.id}')" title="Eliminar registro" class="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors">
+                                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                    </button>
                                 </div>
                             ` : ''}
                         </td>
