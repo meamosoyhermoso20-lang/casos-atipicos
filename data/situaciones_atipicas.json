@@ -1,8 +1,8 @@
 {
-  "ultimaActualizacion": "2026-12-08T20:51:21.693Z",
+  "ultimaActualizacion": "2026-12-08T20:51:45.415Z",
   "actualizadoPor": "Administrador General",
   "motivo": "Alta de alumno 321",
-  "totalRegistros": 2,
+  "totalRegistros": 3,
   "situaciones": [
     {
       "id": "local-2",
@@ -29,6 +29,20 @@
       "updatedAt": 1796763081687,
       "updatedBy": "admin",
       "createdAt": 1796763081687
+    },
+    {
+      "id": "local-1796763105406",
+      "matricula": "321",
+      "alumno": "LKJHGVBJKLHGJKLHGJKLGHH",
+      "licenciatura": "Licenciatura en Contaduría Pública",
+      "grupo": "6464654",
+      "estado": "pendiente",
+      "incidencia": "ñkjhgñkjghikgh",
+      "accion": "khgvblgbjlhb",
+      "comentario": "",
+      "updatedAt": 1796763105406,
+      "updatedBy": "admin",
+      "createdAt": 1796763105406
     }
   ],
   "licenciaturas": [
