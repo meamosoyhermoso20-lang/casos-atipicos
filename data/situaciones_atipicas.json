@@ -1,7 +1,7 @@
 {
-  "ultimaActualizacion": "2026-12-08T21:09:56.923Z",
+  "ultimaActualizacion": "2026-12-08T21:10:32.058Z",
   "actualizadoPor": "Administrador General",
-  "motivo": "Alta de alumno 321",
+  "motivo": "Actualización de usuario usuario",
   "totalRegistros": 4,
   "situaciones": [
     {
@@ -75,7 +75,7 @@
       "id": "usr-1796759214835",
       "fullname": "usuario",
       "username": "usuario",
-      "password": "1234",
+      "password": "123",
       "role": "editor"
     }
   ]
