@@ -1,24 +1,10 @@
 {
-  "revision": 1796766619828,
-  "ultimaActualizacion": "2026-12-08T21:50:19.843Z",
+  "revision": 1796766673474,
+  "ultimaActualizacion": "2026-12-08T21:51:13.491Z",
   "actualizadoPor": "Administrador General",
-  "motivo": "Alta de alumno 123",
-  "totalRegistros": 6,
+  "motivo": "Eliminación de alumno LJKGV",
+  "totalRegistros": 4,
   "situaciones": [
-    {
-      "id": "local-1796763135115",
-      "matricula": "LJKGV",
-      "alumno": "LJK",
-      "licenciatura": "Licenciatura en Administración de Empresas",
-      "grupo": "6345",
-      "estado": "pendiente",
-      "incidencia": "ñjkvh",
-      "accion": "m,.bn",
-      "comentario": "",
-      "updatedAt": 1796763135115,
-      "updatedBy": "admin",
-      "createdAt": 1796763135115
-    },
     {
       "id": "local-1796763314587",
       "matricula": "321",
@@ -74,20 +60,6 @@
       "updatedAt": 1796766024977,
       "updatedBy": "admin",
       "createdAt": 1796766024977
-    },
-    {
-      "id": "local-1796766619828",
-      "matricula": "123",
-      "alumno": "132",
-      "licenciatura": "Licenciatura en Administración de Empresas",
-      "grupo": "13",
-      "estado": "pendiente",
-      "incidencia": "123",
-      "accion": "123",
-      "comentario": "",
-      "updatedAt": 1796766619828,
-      "updatedBy": "admin",
-      "createdAt": 1796766619828
     }
   ],
   "licenciaturas": [
