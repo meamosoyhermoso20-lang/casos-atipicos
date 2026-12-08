@@ -1,9 +1,9 @@
 {
-  "revision": 1796766275057,
-  "ultimaActualizacion": "2026-12-08T21:44:35.065Z",
+  "revision": 1796766311600,
+  "ultimaActualizacion": "2026-12-08T21:45:11.601Z",
   "actualizadoPor": "Administrador General",
-  "motivo": "Alta de alumno 132",
-  "totalRegistros": 7,
+  "motivo": "Eliminación de alumno 321",
+  "totalRegistros": 6,
   "situaciones": [
     {
       "id": "local-1796763135115",
@@ -46,20 +46,6 @@
       "updatedAt": 1796763342170,
       "updatedBy": "admin",
       "createdAt": 1796763342170
-    },
-    {
-      "id": "local-1796764196915",
-      "matricula": "321",
-      "alumno": "SDFGHJKLÑ",
-      "licenciatura": "Licenciatura en Derecho",
-      "grupo": "6345",
-      "estado": "resuelto",
-      "incidencia": "6541",
-      "accion": "6541",
-      "comentario": "6312",
-      "updatedAt": 1796764196915,
-      "updatedBy": "admin",
-      "createdAt": 1796764196915
     },
     {
       "id": "local-1796764750387",
