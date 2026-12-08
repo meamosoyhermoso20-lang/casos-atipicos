@@ -1,21 +1,9 @@
 {
-  "ultimaActualizacion": "2026-12-08T20:53:13.116Z",
+  "ultimaActualizacion": "2026-12-08T20:53:33.883Z",
   "actualizadoPor": "Administrador General",
-  "motivo": "Alta de alumno ,JBHKJGH",
-  "totalRegistros": 5,
+  "motivo": "Eliminación de registro",
+  "totalRegistros": 3,
   "situaciones": [
-    {
-      "id": "local-2",
-      "matricula": "20241120",
-      "licenciatura": "Licenciatura en Administración de Empresas",
-      "alumno": "TORRES CASTILLO LUIS FERNANDO",
-      "grupo": "101-A",
-      "estado": "resuelto",
-      "incidencia": "Duplicidad de matrícula generada durante el proceso de reinscripción en línea.",
-      "accion": "Depuración de registro duplicado en base de datos central y unificación de historial.",
-      "comentario": "Solucionado. Se mantiene activa únicamente la matrícula 20241120.",
-      "createdAt": 1796758101990
-    },
     {
       "id": "local-1796763081687",
       "matricula": "321",
@@ -57,20 +45,6 @@
       "updatedAt": 1796763135115,
       "updatedBy": "admin",
       "createdAt": 1796763135115
-    },
-    {
-      "id": "local-1796763193110",
-      "matricula": ",JBHKJGH",
-      "alumno": "ÑKG",
-      "licenciatura": "Licenciatura en Administración de Empresas",
-      "grupo": "LJKGH",
-      "estado": "resuelto",
-      "incidencia": "ñljkvh",
-      "accion": "ljhv",
-      "comentario": "lkjfgv",
-      "updatedAt": 1796763193110,
-      "updatedBy": "admin",
-      "createdAt": 1796763193110
     }
   ],
   "licenciaturas": [
