@@ -87,7 +87,7 @@
                         <span id="db-status-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
                         <span id="db-status-text">Conectando servidor...</span>
                     </span>
-                    <span>v2.4 Pro</span>
+                    <span>v2.5 Auto-GitHub</span>
                 </div>
             </div>
         </div>
@@ -375,7 +375,7 @@
                     </div>
                     <div>
                         <h3 class="text-base font-bold">Panel de Administrador — Configuración del Sistema</h3>
-                        <p class="text-xs text-slate-400">Gestión de usuarios operativos y catálogo oficial de licenciaturas</p>
+                        <p class="text-xs text-slate-400">Gestión de usuarios operativos, licenciaturas y extracción de GitHub</p>
                     </div>
                 </div>
                 <button onclick="closeAdminModal()" class="text-slate-400 hover:text-white p-1.5 rounded-lg">
@@ -520,21 +520,39 @@
                 </div>
             </div>
 
-            <!-- SECCIÓN 3: SINCRONIZACIÓN GLOBAL EN TIEMPO REAL Y GITHUB -->
+            <!-- SECCIÓN 3: SINCRONIZACIÓN GLOBAL EN TIEMPO REAL Y EXTRACCIÓN AUTOMÁTICA DE GITHUB -->
             <div id="admin-section-github" class="hidden p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
-                <div class="lg:col-span-6 bg-slate-50 p-5 rounded-2xl border border-slate-200/80 space-y-4">
+                <div class="lg:col-span-7 bg-slate-50 p-5 rounded-2xl border border-slate-200/80 space-y-4">
                     <div class="flex items-center justify-between">
                         <h4 class="text-sm font-bold text-slate-900 flex items-center gap-2">
                             <i data-lucide="github" class="w-4 h-4 text-slate-900"></i>
-                            <span>Conexión a Repositorio GitHub</span>
+                            <span>Conexión y Extracción Automática GitHub</span>
                         </h4>
                         <span id="github-sync-badge" class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-200 text-slate-700">
                             No configurado
                         </span>
                     </div>
-                    <p class="text-xs text-slate-500 leading-relaxed">
-                        Todos los cambios ya se sincronizan automáticamente en tiempo real entre todos los usuarios conectados. Si además deseas respaldar cada modificación como un archivo JSON versionado en tu repositorio de GitHub, completa estos datos:
-                    </p>
+
+                    <!-- Asistente de Extracción Automática -->
+                    <div class="p-3.5 bg-indigo-50/80 border border-indigo-200/80 rounded-xl space-y-2.5">
+                        <label class="block text-[11px] font-bold text-indigo-900 uppercase tracking-wider flex items-center gap-1.5">
+                            <i data-lucide="sparkles" class="w-3.5 h-3.5 text-indigo-600"></i>
+                            <span>Extracción Automática desde URL o Token</span>
+                        </label>
+                        <div class="flex flex-col sm:flex-row gap-2">
+                            <input type="text" id="gh-auto-url" oninput="autoExtractFromGithubUrl(this.value)" placeholder="Pega aquí la URL de tu repo o archivo JSON de GitHub..."
+                                class="flex-1 px-3 py-1.5 bg-white border border-indigo-200 rounded-lg text-xs font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            <button type="button" onclick="autoDetectGithubFromToken()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1.5 whitespace-nowrap">
+                                <i data-lucide="wand-2" class="w-3.5 h-3.5"></i>
+                                <span>Autodetectar con Token</span>
+                            </button>
+                        </div>
+                        <div id="gh-detected-repos-wrapper" class="hidden pt-1">
+                            <select id="gh-detected-repos" onchange="selectDetectedRepo(this.value)" class="w-full px-2.5 py-1.5 bg-white border border-indigo-200 rounded-lg text-xs font-mono text-slate-700">
+                                <option value="">Selecciona un repositorio detectado...</option>
+                            </select>
+                        </div>
+                    </div>
 
                     <form id="github-config-form" onsubmit="saveGithubConfig(event)" class="space-y-3">
                         <div>
@@ -568,13 +586,13 @@
                             </button>
                             <button type="button" onclick="pullFromGithubNow()" class="py-2.5 px-3.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5">
                                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
-                                <span>Importar desde GitHub</span>
+                                <span>Extraer Datos de GitHub</span>
                             </button>
                         </div>
                     </form>
                 </div>
 
-                <div class="lg:col-span-6 flex flex-col justify-between bg-white p-5 rounded-2xl border border-slate-200 space-y-4">
+                <div class="lg:col-span-5 flex flex-col justify-between bg-white p-5 rounded-2xl border border-slate-200 space-y-4">
                     <div class="space-y-3">
                         <h4 class="text-sm font-bold text-slate-900 flex items-center gap-2">
                             <i data-lucide="activity" class="w-4 h-4 text-emerald-600"></i>
@@ -586,7 +604,7 @@
                                 Sincronización Multi-Usuario Activa
                             </p>
                             <p class="text-emerald-800">
-                                Cada alta, edición, cambio de estado (Pendiente, Resuelto, Crítica), usuario o licenciatura queda guardado de inmediato en la nube compartida. Al cerrar sesión o entrar desde otro navegador, todos verán la última versión exacta.
+                                Cada alta, edición, cambio de estado (Pendiente, Resuelto, Crítica), usuario o licenciatura queda guardado de inmediato. Además, si conectas tu repositorio de GitHub, los datos se extraen y respaldan automáticamente.
                             </p>
                         </div>
 
@@ -652,6 +670,7 @@
         let githubConfig = null;
         let isFirebaseReady = false;
         let activeStatusFilter = 'all'; // 'all' | 'resuelto' | 'pendiente' | 'critica'
+
         // Catálogo base inicial de licenciaturas
         const DEFAULT_CAREERS = [
             "Licenciatura en Derecho",
@@ -700,10 +719,24 @@
             }
         ];
 
+        // Cargar configuración de GitHub guardada en localStorage si existe
+        function loadSavedGithubConfigLocal() {
+            try {
+                const raw = localStorage.getItem('gh_config_' + appId);
+                if (raw) {
+                    githubConfig = JSON.parse(raw);
+                    updateGithubConfigUI();
+                }
+            } catch (e) {
+                console.warn("No se pudo leer configuración local de GitHub:", e);
+            }
+        }
+
         // Inicialización de Firebase con respaldo local automático si no hay entorno Firebase
         async function initAppStorage() {
             const statusDot = document.getElementById('db-status-dot');
             const statusText = document.getElementById('db-status-text');
+            loadSavedGithubConfigLocal();
 
             try {
                 if (typeof __firebase_config !== 'undefined' && __firebase_config) {
@@ -737,6 +770,11 @@
                 systemCareersData = DEFAULT_CAREERS.map((name, idx) => ({ id: 'car-' + idx, name }));
                 statusDot.className = "w-2 h-2 rounded-full bg-indigo-500";
                 statusText.textContent = "Sistema listo (Modo Sesión)";
+
+                // Si ya existe configuración de GitHub guardada localmente, extraer los datos automáticamente al iniciar
+                if (githubConfig && githubConfig.owner && githubConfig.repo && githubConfig.token) {
+                    await pullFromGithubNow(true);
+                }
             }
         }
 
@@ -806,12 +844,153 @@
             onSnapshot(configDocRef, (docSnap) => {
                 if (docSnap.exists()) {
                     githubConfig = docSnap.data();
+                    localStorage.setItem('gh_config_' + appId, JSON.stringify(githubConfig));
                     updateGithubConfigUI();
                 }
             }, (error) => {
                 console.error("Error leyendo configuración GitHub:", error);
             });
         }
+
+        // ==================== EXTRACCIÓN AUTOMÁTICA DESDE URL O TOKEN DE GITHUB ====================
+        window.autoExtractFromGithubUrl = function(rawUrl) {
+            if (!rawUrl || !rawUrl.trim()) return;
+            const trimmed = rawUrl.trim();
+
+            try {
+                // Caso 1: URL estándar de GitHub (https://github.com/owner/repo/blob/branch/path/to/file.json o https://github.com/owner/repo)
+                const ghMatch = trimmed.match(/github\.com\/([^\/\s]+)\/([^\/\s#?]+)(?:\/(?:blob|tree)\/[^\/\s]+\/(.+))?/i);
+                if (ghMatch) {
+                    const owner = ghMatch[1];
+                    const repo = ghMatch[2].replace(/\.git$/i, '');
+                    const path = ghMatch[3] ? ghMatch[3].split('?')[0].split('#')[0] : 'data/situaciones_atipicas.json';
+
+                    document.getElementById('gh-owner').value = owner;
+                    document.getElementById('gh-repo').value = repo;
+                    document.getElementById('gh-path').value = path;
+                    showToast(`Datos extraídos de URL: ${owner}/${repo}`, "success");
+                    return;
+                }
+
+                // Caso 2: URL raw.githubusercontent.com (https://raw.githubusercontent.com/owner/repo/branch/path/to/file.json)
+                const rawMatch = trimmed.match(/raw\.githubusercontent\.com\/([^\/\s]+)\/([^\/\s]+)\/[^\/\s]+\/(.+)/i);
+                if (rawMatch) {
+                    const owner = rawMatch[1];
+                    const repo = rawMatch[2];
+                    const path = rawMatch[3].split('?')[0].split('#')[0];
+
+                    document.getElementById('gh-owner').value = owner;
+                    document.getElementById('gh-repo').value = repo;
+                    document.getElementById('gh-path').value = path;
+                    showToast(`Datos extraídos de Raw URL: ${owner}/${repo}`, "success");
+                    return;
+                }
+
+                // Caso 3: Formato corto owner/repo o owner/repo/path
+                const shortMatch = trimmed.match(/^([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+)(?:\/(.+))?$/);
+                if (shortMatch) {
+                    document.getElementById('gh-owner').value = shortMatch[1];
+                    document.getElementById('gh-repo').value = shortMatch[2];
+                    if (shortMatch[3]) {
+                        document.getElementById('gh-path').value = shortMatch[3];
+                    }
+                    showToast(`Repositorio detectado: ${shortMatch[1]}/${shortMatch[2]}`, "success");
+                }
+            } catch (err) {
+                console.warn("Error analizando URL de GitHub:", err);
+            }
+        };
+
+        window.autoDetectGithubFromToken = async function() {
+            const token = document.getElementById('gh-token').value.trim();
+            if (!token) {
+                showToast("Ingresa primero tu Personal Access Token de GitHub para autodetectar tus repositorios", "info");
+                document.getElementById('gh-token').focus();
+                return;
+            }
+
+            try {
+                showToast("Consultando cuenta y repositorios en GitHub...", "info");
+                const userResp = await fetch('https://api.github.com/user', {
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Accept': 'application/vnd.github+json'
+                    }
+                });
+                if (!userResp.ok) throw new Error(`Token inválido o sin permisos (HTTP ${userResp.status})`);
+                const userData = await userResp.json();
+                document.getElementById('gh-owner').value = userData.login;
+
+                const reposResp = await fetch('https://api.github.com/user/repos?sort=updated&per_page=30', {
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Accept': 'application/vnd.github+json'
+                    }
+                });
+                if (!reposResp.ok) throw new Error("No se pudieron listar los repositorios");
+                const repos = await reposResp.json();
+
+                const wrapper = document.getElementById('gh-detected-repos-wrapper');
+                const select = document.getElementById('gh-detected-repos');
+                select.innerHTML = '<option value="">Selecciona un repositorio detectado...</option>';
+
+                repos.forEach(r => {
+                    const opt = document.createElement('option');
+                    opt.value = `${r.owner.login}/${r.name}`;
+                    opt.textContent = `${r.full_name} ${r.private ? '🔒' : '🌐'}`;
+                    select.appendChild(opt);
+                });
+
+                wrapper.classList.remove('hidden');
+
+                // Buscar automáticamente si existe un repositorio relacionado con escolar o situaciones
+                const preferredRepo = repos.find(r => /escolar|situacion|atipic|control|db/i.test(r.name)) || repos[0];
+                if (preferredRepo) {
+                    select.value = `${preferredRepo.owner.login}/${preferredRepo.name}`;
+                    await selectDetectedRepo(select.value);
+                }
+
+                showToast(`Cuenta detectada: ${userData.login} (${repos.length} repositorios)`, "success");
+            } catch (error) {
+                console.error("Error autodetectando desde GitHub:", error);
+                showToast(`Error GitHub: ${error.message}`, "error");
+            }
+        };
+
+        window.selectDetectedRepo = async function(fullName) {
+            if (!fullName) return;
+            const [owner, repo] = fullName.split('/');
+            document.getElementById('gh-owner').value = owner;
+            document.getElementById('gh-repo').value = repo;
+
+            const token = document.getElementById('gh-token').value.trim();
+            if (!token) return;
+
+            // Intentar localizar automáticamente cualquier archivo .json existente en el repositorio
+            try {
+                const treeResp = await fetch(`https://api.github.com/repos/${owner}/${repo}/git/trees/HEAD?recursive=1`, {
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Accept': 'application/vnd.github+json'
+                    }
+                });
+                if (treeResp.ok) {
+                    const treeData = await treeResp.json();
+                    const jsonFile = (treeData.tree || []).find(item =>
+                        item.type === 'blob' &&
+                        item.path.endsWith('.json') &&
+                        !item.path.includes('package') &&
+                        !item.path.includes('tsconfig')
+                    );
+                    if (jsonFile) {
+                        document.getElementById('gh-path').value = jsonFile.path;
+                        showToast(`Archivo JSON detectado automáticamente: ${jsonFile.path}`, "success");
+                    }
+                }
+            } catch (e) {
+                console.warn("No se pudo inspeccionar el árbol de archivos:", e);
+            }
+        };
 
         // ==================== CONTROL DE ACCESO UNIFICADO Y PERFILES ====================
         window.handleUnifiedLogin = function(e) {
@@ -1546,14 +1725,22 @@
             };
 
             githubConfig = configData;
+            localStorage.setItem('gh_config_' + appId, JSON.stringify(configData));
+
             try {
                 if (isFirebaseReady && currentUserAuth) {
                     const configDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'configuracion_sistema', 'github_sync');
                     await setDoc(configDocRef, configData, { merge: true });
                 }
-                const synced = await pushSnapshotToGithub("Sincronización inicial desde Control Escolar");
-                if (synced) {
-                    showToast("Repositorio GitHub conectado y sincronizado", "success");
+                // Intentar extraer primero si ya existe el archivo en GitHub; si no existe, crear/subir snapshot inicial
+                const pulled = await pullFromGithubNow(true);
+                if (pulled) {
+                    showToast("Repositorio GitHub conectado y datos extraídos automáticamente", "success");
+                } else {
+                    const synced = await pushSnapshotToGithub("Sincronización inicial desde Control Escolar");
+                    if (synced) {
+                        showToast("Repositorio GitHub conectado y sincronizado", "success");
+                    }
                 }
             } catch (err) {
                 console.error("Error guardando configuración GitHub:", err);
@@ -1619,6 +1806,7 @@
 
                 githubConfig.lastSyncAt = Date.now();
                 githubConfig.lastCommitMsg = reason;
+                localStorage.setItem('gh_config_' + appId, JSON.stringify(githubConfig));
                 updateGithubConfigUI();
 
                 if (isFirebaseReady && currentUserAuth) {
@@ -1637,13 +1825,25 @@
             }
         }
 
-        window.pullFromGithubNow = async function() {
-            if (!githubConfig || !githubConfig.owner || !githubConfig.repo || !githubConfig.token) {
-                showToast("Primero configure y guarde los datos de su repositorio GitHub", "error");
-                return;
+        window.pullFromGithubNow = async function(silentIfNotFound = false) {
+            // Permitir leer desde los inputs si aún no se ha guardado
+            const ownerInput = document.getElementById('gh-owner')?.value.trim();
+            const repoInput = document.getElementById('gh-repo')?.value.trim();
+            const pathInput = document.getElementById('gh-path')?.value.trim();
+            const tokenInput = document.getElementById('gh-token')?.value.trim();
+
+            const cfg = (ownerInput && repoInput && tokenInput)
+                ? { owner: ownerInput, repo: repoInput, path: pathInput || 'data/situaciones_atipicas.json', token: tokenInput }
+                : githubConfig;
+
+            if (!cfg || !cfg.owner || !cfg.repo || !cfg.token) {
+                if (!silentIfNotFound) {
+                    showToast("Primero configure o pegue la URL/Token de su repositorio GitHub", "error");
+                }
+                return false;
             }
 
-            const { owner, repo, path, token } = githubConfig;
+            const { owner, repo, path, token } = cfg;
             const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${path.replace(/^\/+/, '')}`;
 
             try {
@@ -1653,36 +1853,67 @@
                         'Accept': 'application/vnd.github+json'
                     }
                 });
-                if (!resp.ok) throw new Error(`No se pudo leer el archivo (HTTP ${resp.status})`);
+                if (!resp.ok) {
+                    if (silentIfNotFound && resp.status === 404) return false;
+                    throw new Error(`No se pudo leer el archivo (HTTP ${resp.status})`);
+                }
                 const fileData = await resp.json();
                 const decoded = decodeURIComponent(escape(atob(fileData.content.replace(/\n/g, ''))));
                 const parsed = JSON.parse(decoded);
 
-                if (Array.isArray(parsed.situaciones)) {
+                // Soporta tanto el formato estructurado { situaciones: [...] } como un arreglo directo [...]
+                const extractedSituaciones = Array.isArray(parsed) ? parsed : parsed.situaciones;
+
+                if (Array.isArray(extractedSituaciones)) {
                     if (isFirebaseReady && currentUserAuth) {
                         const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas');
                         const existingDocs = await getDocs(colRef);
                         for (const d of existingDocs.docs) {
                             await deleteDoc(d.ref);
                         }
-                        for (const item of parsed.situaciones) {
+                        for (const item of extractedSituaciones) {
                             const { id, ...cleanItem } = item;
                             await addDoc(colRef, cleanItem);
                         }
                     } else {
-                        situacionesData = parsed.situaciones;
+                        situacionesData = extractedSituaciones.map((item, idx) => ({
+                            id: item.id || 'gh-' + idx,
+                            ...item
+                        }));
+                        if (Array.isArray(parsed.licenciaturas)) {
+                            systemCareersData = parsed.licenciaturas.map((name, idx) => ({ id: 'car-' + idx, name }));
+                            renderCareersTable();
+                        }
                         updateLicenciaturaFilter();
                         updateGrupoFilter();
                         updateDashboardStats();
                         renderTable();
                     }
-                    showToast(`Se importaron ${parsed.situaciones.length} registros desde GitHub`, "success");
+
+                    githubConfig = {
+                        ...cfg,
+                        lastSyncAt: Date.now(),
+                        lastCommitMsg: `Extracción de ${extractedSituaciones.length} registros`
+                    };
+                    localStorage.setItem('gh_config_' + appId, JSON.stringify(githubConfig));
+                    updateGithubConfigUI();
+
+                    if (!silentIfNotFound) {
+                        showToast(`Se extrajeron ${extractedSituaciones.length} registros desde GitHub`, "success");
+                    }
+                    return true;
                 } else {
-                    showToast("El archivo de GitHub no contiene registros válidos", "error");
+                    if (!silentIfNotFound) {
+                        showToast("El archivo de GitHub no contiene registros válidos", "error");
+                    }
+                    return false;
                 }
             } catch (error) {
                 console.error("Error importando de GitHub:", error);
-                showToast(`Error al importar: ${error.message}`, "error");
+                if (!silentIfNotFound) {
+                    showToast(`Error al extraer datos: ${error.message}`, "error");
+                }
+                return false;
             }
         };
 
