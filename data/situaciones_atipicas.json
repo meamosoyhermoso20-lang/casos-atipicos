@@ -1,21 +1,9 @@
 {
-  "ultimaActualizacion": "2026-12-08T19:46:54.842Z",
+  "ultimaActualizacion": "2026-12-08T19:55:53.994Z",
   "actualizadoPor": "Administrador General",
-  "motivo": "Alta de usuario: usuario",
-  "totalRegistros": 2,
+  "motivo": "Eliminación de registro",
+  "totalRegistros": 1,
   "situaciones": [
-    {
-      "id": "local-1",
-      "matricula": "20230892",
-      "licenciatura": "Ingeniería en Sistemas Computacionales",
-      "alumno": "MENDOZA RUIZ VALERIA SOFÍA",
-      "grupo": "502-B",
-      "estado": "pendiente",
-      "incidencia": "Falta de validación de certificado de bachillerato original en expediente físico.",
-      "accion": "Se notificó a la alumna y se generó prórroga administrativa por 15 días hábiles.",
-      "comentario": "Pendiente de entrega de documento apostillado por parte de la alumna.",
-      "createdAt": 1796671701990
-    },
     {
       "id": "local-2",
       "matricula": "20241120",
