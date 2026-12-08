@@ -1,9 +1,9 @@
 {
-  "revision": 1796766679956,
-  "ultimaActualizacion": "2026-12-08T22:37:53.524Z",
+  "revision": 1796766679957,
+  "ultimaActualizacion": "2026-12-08T22:45:17.362Z",
   "actualizadoPor": "Administrador General",
-  "motivo": "Eliminación de alumno 321",
-  "totalRegistros": 3,
+  "motivo": "Alta de alumno 12",
+  "totalRegistros": 4,
   "situaciones": [
     {
       "id": "local-1796763342170",
@@ -46,6 +46,20 @@
       "updatedAt": 1796766024977,
       "updatedBy": "admin",
       "createdAt": 1796766024977
+    },
+    {
+      "id": "local-1796769917350",
+      "matricula": "12",
+      "alumno": "132",
+      "licenciatura": "Licenciatura en Administración de Empresas",
+      "grupo": "123",
+      "estado": "pendiente",
+      "incidencia": "132",
+      "accion": "132",
+      "comentario": "",
+      "updatedAt": 1796769917350,
+      "updatedBy": "admin",
+      "createdAt": 1796769917350
     }
   ],
   "licenciaturas": [
