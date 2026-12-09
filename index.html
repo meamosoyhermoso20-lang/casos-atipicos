@@ -749,6 +749,7 @@
         let syncStartedAt = 0; // Watchdog para liberar cualquier petición colgada
         let lastLocalMutationAt = 0; // Protege los cambios recién guardados contra caché atrasada de CDN
         let currentStateRevision = 0; // Número de versión secuencial de los datos
+        let lastAppliedMutationId = ''; // Identificador único de la última mutación aplicada
         let githubPushQueue = Promise.resolve(); // Cola atómica para evitar colisiones de SHA en guardados rápidos
         let pendingPushReason = null;
         let isPushingGithub = false;
@@ -845,27 +846,37 @@
         function computeStateFingerprint(snap) {
             try {
                 return JSON.stringify({
+                    m: snap.mutationId || '',
                     r: snap.revision || 0,
                     s: (snap.situaciones || []).length,
                     u: (snap.usuariosOperativos || []).length,
                     c: (snap.licenciaturas || []).length,
                     sd: snap.situaciones || [],
-                    ud: snap.usuariosOperativos || []
+                    ud: snap.usuariosOperativos || [],
+                    cd: snap.licenciaturas || []
                 });
             } catch (e) {
                 return String(Date.now());
             }
         }
 
-        function applyIncomingStateSnapshot(snap, sourceLabel = "Servidor en vivo") {
+        function applyIncomingStateSnapshot(snap, sourceLabel = "Servidor en vivo", notifyRemoteUser = false) {
             if (!snap || typeof snap !== 'object') return false;
             const incomingRev = Number(snap.revision || snap.versionDesplegada || 0);
-            if (incomingRev > 0 && incomingRev < currentStateRevision) {
+            const incomingMutationId = String(snap.mutationId || '');
+
+            // Evitar aplicar de nuevo una mutación que este mismo cliente ya aplicó
+            if (incomingMutationId && incomingMutationId === lastAppliedMutationId) {
+                return false;
+            }
+
+            // Si este cliente acaba de guardar algo hace menos de 2.5s y llega una copia vieja sin mutationId nuevo, ignorar
+            if (!incomingMutationId && incomingRev > 0 && incomingRev < currentStateRevision) {
                 return false;
             }
 
             const nextFingerprint = computeStateFingerprint(snap);
-            if (nextFingerprint === lastAppliedFingerprint && incomingRev <= currentStateRevision) {
+            if (nextFingerprint === lastAppliedFingerprint && (!incomingMutationId || incomingMutationId === lastAppliedMutationId)) {
                 return false;
             }
 
@@ -884,12 +895,36 @@
             if (incomingRev > currentStateRevision) {
                 currentStateRevision = incomingRev;
             }
+            if (incomingMutationId) {
+                lastAppliedMutationId = incomingMutationId;
+            }
+
             if (snap.deployedVersion && Number(snap.deployedVersion) > deployedVersionNumber) {
                 deployedVersionNumber = Number(snap.deployedVersion);
                 const appBanner = document.getElementById('app-version-update-banner');
                 const loginBanner = document.getElementById('login-version-update-banner');
                 if (appBanner) appBanner.classList.remove('hidden');
                 if (loginBanner) loginBanner.classList.remove('hidden');
+            }
+
+            // Sincronizar sesión activa si el usuario conectado fue modificado o eliminado por el Administrador
+            if (sessionUser && sessionRole !== 'admin') {
+                const updatedMe = systemUsersData.find(u => u.id === sessionUser.id);
+                if (!updatedMe) {
+                    showToast("Tu usuario fue actualizado o revocado por el Administrador.", "error");
+                    window.logout();
+                    return true;
+                } else {
+                    sessionUser = updatedMe;
+                    sessionRole = updatedMe.role || 'editor';
+                    const nameEl = document.getElementById('current-user-name');
+                    if (nameEl) nameEl.textContent = sessionUser.fullname || 'Usuario';
+                    const newRecBtn = document.getElementById('btn-new-record');
+                    if (newRecBtn) {
+                        if (sessionRole === 'viewer') newRecBtn.classList.add('hidden');
+                        else newRecBtn.classList.remove('hidden');
+                    }
+                }
             }
 
             lastAppliedFingerprint = nextFingerprint;
@@ -902,6 +937,11 @@
             renderUsersTable();
             renderCareersTable();
             updateServerLiveBadge(true, sourceLabel);
+
+            if (notifyRemoteUser && sessionUser && snap.reason) {
+                const author = snap.updatedBy ? ` (${snap.updatedBy})` : '';
+                showToast(`Actualización en vivo: ${snap.reason}${author}`, "info");
+            }
             return true;
         }
 
@@ -975,7 +1015,7 @@
                         if (Date.now() - lastLocalMutationAt < 8000 && incomingRev < currentStateRevision) {
                             return false;
                         }
-                        return applyIncomingStateSnapshot(parsed, `GitHub v${incomingRev || deployedVersionNumber} • En vivo`);
+                        return applyIncomingStateSnapshot(parsed, `GitHub v${incomingRev || deployedVersionNumber} • En vivo`, true);
                     }
                 } else if (!token) {
                     for (const branch of ['main', 'master']) {
@@ -987,7 +1027,7 @@
                             if (Date.now() - lastLocalMutationAt < 8000 && incomingRev < currentStateRevision) {
                                 return false;
                             }
-                            return applyIncomingStateSnapshot(parsed, `GitHub v${incomingRev || deployedVersionNumber} • En vivo`);
+                            return applyIncomingStateSnapshot(parsed, `GitHub v${incomingRev || deployedVersionNumber} • En vivo`, true);
                         }
                     }
                 }
@@ -997,11 +1037,12 @@
             return false;
         }
 
-        async function broadcastServerMutationPulse(reason) {
+        async function broadcastServerMutationPulse(reason, mutationId) {
             if (!isFirebaseReady || !db || !currentUserAuth) return;
             try {
                 const liveDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'configuracion_sistema', 'global_live_state');
                 await setDoc(liveDocRef, {
+                    mutationId: mutationId || lastAppliedMutationId,
                     revision: currentStateRevision,
                     deployedVersion: deployedVersionNumber,
                     reason: reason || 'Actualización',
@@ -1010,7 +1051,7 @@
                     situaciones: situacionesData,
                     usuariosOperativos: systemUsersData,
                     licenciaturas: systemCareersData
-                }, { merge: true });
+                });
             } catch (e) {
                 console.warn("Aviso difundiendo pulso en servidor:", e);
             }
@@ -1104,8 +1145,10 @@
             onSnapshot(liveDocRef, (snap) => {
                 if (!snap.exists()) return;
                 const data = snap.data();
-                if (Date.now() - lastLocalMutationAt < 3000 && Number(data.revision || 0) <= currentStateRevision) return;
-                applyIncomingStateSnapshot(data, `En vivo • ${data.reason || 'Sincronizado'}`);
+                if (data.mutationId && data.mutationId === lastAppliedMutationId) return;
+                applyIncomingStateSnapshot(data, `En vivo • ${data.reason || 'Sincronizado'}`, true);
+            }, (err) => {
+                console.warn("Aviso listener global_live_state:", err);
             });
 
             const ghDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'configuracion_sistema', 'github_sync');
@@ -1116,10 +1159,12 @@
                     githubConfig = { ...(githubConfig || {}), ...remoteGh };
                     updateGithubConfigUI();
                 }
+            }, (err) => {
+                console.warn("Aviso listener github_sync:", err);
             });
 
             onSnapshot(collection(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas'), (snapshot) => {
-                if (Date.now() - lastLocalMutationAt < 3000) return;
+                if (Date.now() - lastLocalMutationAt < 2500) return;
                 if (!snapshot.empty) {
                     situacionesData = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
                     updateLicenciaturaFilter();
@@ -1127,13 +1172,17 @@
                     updateDashboardStats();
                     renderTable();
                 }
+            }, (err) => {
+                console.warn("Aviso listener situaciones_atipicas:", err);
             });
 
             onSnapshot(collection(db, 'artifacts', appId, 'public', 'data', 'usuarios_sistema'), (snapshot) => {
-                if (Date.now() - lastLocalMutationAt < 3000) return;
+                if (Date.now() - lastLocalMutationAt < 2500) return;
                 systemUsersData = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
                 updateLoginGlobalSyncStatus(false);
                 renderUsersTable();
+            }, (err) => {
+                console.warn("Aviso listener usuarios_sistema:", err);
             });
         }
 
@@ -1495,9 +1544,13 @@
 
         function commitGlobalMutation(reason) {
             lastLocalMutationAt = Date.now();
-            currentStateRevision += 1;
-            deployedVersionNumber = Math.max(deployedVersionNumber, currentStateRevision);
+            currentStateRevision = Math.max(currentStateRevision + 1, Date.now());
+            deployedVersionNumber += 1;
+            const mutationId = 'mut-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7);
+            lastAppliedMutationId = mutationId;
+
             lastAppliedFingerprint = computeStateFingerprint({
+                mutationId,
                 revision: currentStateRevision,
                 deployedVersion: deployedVersionNumber,
                 situaciones: situacionesData,
@@ -1513,7 +1566,8 @@
             renderTable();
             renderUsersTable();
             renderCareersTable();
-            broadcastServerMutationPulse(reason).catch(() => {});
+            updateServerLiveBadge(true, `Desplazado • ${reason}`);
+            broadcastServerMutationPulse(reason, mutationId).catch(() => {});
             pushSnapshotToGithub(reason);
         }
 
@@ -1871,6 +1925,7 @@
                         const targetVersion = Math.max(currentStateRevision, deployedVersionNumber);
 
                         const payloadObject = {
+                            mutationId: lastAppliedMutationId,
                             revision: currentStateRevision,
                             versionDesplegada: targetVersion,
                             ultimaActualizacion: new Date().toISOString(),
@@ -1979,6 +2034,7 @@
 
                 const publicConfigObj = { owner, repo, path };
                 const snapshotObj = {
+                    mutationId: lastAppliedMutationId,
                     revision: currentStateRevision,
                     deployedVersion: targetVersion,
                     situaciones: situacionesData,
