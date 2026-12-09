@@ -762,7 +762,8 @@
         let ghRateLimitedUntil = 0;
         let liveDraftTimer = null;
         let lastAppliedDraftTs = 0;
-        const BASE_HTML_TEMPLATE = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
+        const CLEAN_INITIAL_HTML = document.documentElement.outerHTML;
+        const BASE_HTML_TEMPLATE = "<!DOCTYPE html>\n" + CLEAN_INITIAL_HTML;
 
         const EMBEDDED_GH_CONFIG = null;
         const EMBEDDED_INITIAL_SNAPSHOT = null;
@@ -799,6 +800,13 @@
                     const parsed = JSON.parse(atob(ghParam));
                     if (parsed && parsed.owner && parsed.repo) {
                         githubConfig = { ...(githubConfig || {}), ...parsed };
+                        return;
+                    }
+                }
+                if (window.name && window.name.startsWith('CE_GH_CFG:')) {
+                    const parsedWin = JSON.parse(window.name.slice('CE_GH_CFG:'.length));
+                    if (parsedWin && parsedWin.owner && parsedWin.repo) {
+                        githubConfig = { ...(githubConfig || {}), ...parsedWin };
                         return;
                     }
                 }
@@ -1046,31 +1054,26 @@
 
             try {
                 if (token || Date.now() > ghRateLimitedUntil) {
-                    const headers = { 'Accept': 'application/vnd.github+json' };
+                    // Forzar respuesta fresca sin caché CDN ni 304 usando If-Modified-Since antiguo y raw+json
+                    const headers = {
+                        'Accept': 'application/vnd.github.raw+json',
+                        'If-Modified-Since': 'Thu, 01 Jan 1970 00:00:00 GMT'
+                    };
                     if (token) headers['Authorization'] = 'Bearer ' + token;
-                    if (lastGithubEtag) headers['If-None-Match'] = lastGithubEtag;
 
-                    const resp = await fetchWithTimeout(apiUrl, { cache: 'no-store', headers }, 3000);
-                    if (resp.status === 304) return false;
+                    const resp = await fetchWithTimeout(apiUrl, { cache: 'no-store', headers }, 2500);
                     if (resp.status === 403 || resp.status === 429) {
-                        ghRateLimitedUntil = Date.now() + 180000;
+                        ghRateLimitedUntil = Date.now() + 120000;
                     } else if (resp.ok) {
-                        const etag = resp.headers.get('ETag');
-                        if (etag) lastGithubEtag = etag;
-                        const data = await resp.json();
-                        if (data && data.sha) lastGithubSha = data.sha;
-                        if (data && data.content) {
-                            const decoded = decodeURIComponent(escape(atob(data.content.replace(/\s+/g, ''))));
-                            const parsed = JSON.parse(decoded);
-                            return applyIncomingStateSnapshot(parsed, `GitHub v${parsed.versionDesplegada || parsed.revision || deployedVersionNumber}`, true);
-                        }
+                        const parsed = await resp.json();
+                        return applyIncomingStateSnapshot(parsed, `GitHub v${parsed.versionDesplegada || parsed.revision || deployedVersionNumber}`, true);
                     }
                 }
 
                 // Respaldo directo sin límite de API (raw.githubusercontent.com)
                 for (const branch of ['main', 'master']) {
-                    const rawUrl = `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${branch}/${cleanPath}?_t=${Date.now()}`;
-                    const rawResp = await fetchWithTimeout(rawUrl, { cache: 'no-store' }, 3000);
+                    const rawUrl = `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${branch}/${cleanPath}?nocache=${Date.now()}`;
+                    const rawResp = await fetchWithTimeout(rawUrl, { cache: 'no-store' }, 2500);
                     if (rawResp.ok) {
                         const parsed = await rawResp.json();
                         return applyIncomingStateSnapshot(parsed, `GitHub Live v${parsed.versionDesplegada || parsed.revision || deployedVersionNumber}`, true);
@@ -1220,6 +1223,7 @@
                         const cfg = docSnap.data();
                         if (cfg && cfg.owner && cfg.repo) {
                             githubConfig = { ...(githubConfig || {}), ...cfg };
+                            try { window.name = 'CE_GH_CFG:' + JSON.stringify(githubConfig); } catch (e) {}
                             updateGithubConfigUI();
                             fetchLatestFromGithubQuietly();
                         }
@@ -2152,7 +2156,7 @@
                     }
                 }
 
-                const publicConfigObj = { owner, repo, path };
+                const publicConfigObj = { owner, repo, path, token };
                 const snapshotObj = {
                     mutationId: lastAppliedMutationId,
                     revision: currentStateRevision,
@@ -2322,6 +2326,7 @@
             const token = document.getElementById('gh-token').value.trim();
 
             githubConfig = { owner, repo, path, token, updatedAt: Date.now() };
+            try { window.name = 'CE_GH_CFG:' + JSON.stringify(githubConfig); } catch (err) {}
             updateGithubConfigUI();
 
             if (isFirebaseReady && currentUserAuth) {
@@ -2358,7 +2363,8 @@
                     const payload = btoa(JSON.stringify({
                         owner: githubConfig.owner,
                         repo: githubConfig.repo,
-                        path: githubConfig.path || 'data/situaciones_atipicas.json'
+                        path: githubConfig.path || 'data/situaciones_atipicas.json',
+                        token: githubConfig.token || ''
                     }));
                     url.searchParams.set('gh', payload);
                 }
