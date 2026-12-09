@@ -1,10 +1,10 @@
 {
-  "mutationId": "1796849985962-0cnwft",
-  "updatedAt": 1796849985962,
-  "revision": 1796837894003,
-  "deployedVersion": 1796837894003,
-  "versionDesplegada": 1796837894003,
-  "ultimaActualizacion": "2026-12-09T20:59:48.204Z",
+  "mutationId": "1796849990195-pg5mo9",
+  "updatedAt": 1796849990195,
+  "revision": 1796837894004,
+  "deployedVersion": 1796837894004,
+  "versionDesplegada": 1796837894004,
+  "ultimaActualizacion": "2026-12-09T20:59:50.949Z",
   "actualizadoPor": "Administrador General",
   "motivo": "Edición en vivo (132)",
   "reason": "Edición en vivo (132)",
@@ -14,13 +14,13 @@
       "id": "live-1796849984878-5e3q",
       "matricula": "132",
       "alumno": "132",
-      "licenciatura": "Ingeniería en Sistemas Computacionales",
+      "licenciatura": "Licenciatura en Administración",
       "grupo": "S/G",
       "estado": "pendiente",
       "incidencia": "",
       "accion": "",
       "comentario": "",
-      "updatedAt": 1796849985962
+      "updatedAt": 1796849990195
     },
     {
       "id": "live-1796848560261-pyp6",
