@@ -735,6 +735,8 @@
         let situacionesData = [];
         let systemUsersData = [];
         let systemCareersData = [];
+        let deletedRecordIds = new Set();
+        let deletedUserIds = new Set();
         let githubConfig = null;
         let isFirebaseReady = false;
         let activeStatusFilter = 'all'; // 'all' | 'resuelto' | 'pendiente' | 'critica'
@@ -849,7 +851,9 @@
                     c: (snap.licenciaturas || []).length,
                     sd: snap.situaciones || [],
                     ud: snap.usuariosOperativos || [],
-                    cd: snap.licenciaturas || []
+                    cd: snap.licenciaturas || [],
+                    dr: snap.deletedRecordIds || [],
+                    du: snap.deletedUserIds || []
                 });
             } catch (e) {
                 return String(Date.now());
@@ -866,8 +870,11 @@
                 return false;
             }
 
-            // Si este cliente acaba de guardar algo hace menos de 2.5s y llega una copia vieja sin mutationId nuevo, ignorar
-            if (!incomingMutationId && incomingRev > 0 && incomingRev < currentStateRevision) {
+            // Nunca permitir que una versión anterior regrese registros o usuarios ya eliminados/modificados
+            if (currentStateRevision > 0 && incomingRev > 0 && incomingRev < currentStateRevision) {
+                return false;
+            }
+            if (Date.now() - lastLocalMutationAt < 15000 && incomingRev <= currentStateRevision) {
                 return false;
             }
 
@@ -876,13 +883,20 @@
                 return false;
             }
 
+            if (Array.isArray(snap.deletedRecordIds)) {
+                snap.deletedRecordIds.forEach(id => deletedRecordIds.add(String(id)));
+            }
+            if (Array.isArray(snap.deletedUserIds)) {
+                snap.deletedUserIds.forEach(id => deletedUserIds.add(String(id)));
+            }
+
             if (Array.isArray(snap.situaciones)) {
-                situacionesData = snap.situaciones;
+                situacionesData = snap.situaciones.filter(r => !deletedRecordIds.has(String(r.id)));
             }
             if (Array.isArray(snap.usuariosOperativos)) {
-                systemUsersData = snap.usuariosOperativos;
+                systemUsersData = snap.usuariosOperativos.filter(u => !deletedUserIds.has(String(u.id)));
             }
-            if (Array.isArray(snap.licenciaturas) && snap.licenciaturas.length > 0) {
+            if (Array.isArray(snap.licenciaturas)) {
                 systemCareersData = snap.licenciaturas.map((item, idx) =>
                     typeof item === 'string' ? { id: 'car-' + idx, name: item } : item
                 );
@@ -1012,7 +1026,7 @@
                         const decoded = decodeURIComponent(escape(atob(data.content.replace(/\s/g, ''))));
                         const parsed = JSON.parse(decoded);
                         const incomingRev = Number(parsed.revision || parsed.versionDesplegada || 0);
-                        if (Date.now() - lastLocalMutationAt < 8000 && incomingRev < currentStateRevision) {
+                        if (incomingRev < currentStateRevision || (Date.now() - lastLocalMutationAt < 15000 && incomingRev <= currentStateRevision)) {
                             return false;
                         }
                         return applyIncomingStateSnapshot(parsed, `GitHub v${incomingRev || deployedVersionNumber} • En vivo`, true);
@@ -1024,7 +1038,7 @@
                         if (rawResp.ok) {
                             const parsed = await rawResp.json();
                             const incomingRev = Number(parsed.revision || parsed.versionDesplegada || 0);
-                            if (Date.now() - lastLocalMutationAt < 8000 && incomingRev < currentStateRevision) {
+                            if (incomingRev < currentStateRevision || (Date.now() - lastLocalMutationAt < 15000 && incomingRev <= currentStateRevision)) {
                                 return false;
                             }
                             return applyIncomingStateSnapshot(parsed, `GitHub v${incomingRev || deployedVersionNumber} • En vivo`, true);
@@ -1050,7 +1064,9 @@
                     updatedAt: Date.now(),
                     situaciones: situacionesData,
                     usuariosOperativos: systemUsersData,
-                    licenciaturas: systemCareersData
+                    licenciaturas: systemCareersData,
+                    deletedRecordIds: Array.from(deletedRecordIds),
+                    deletedUserIds: Array.from(deletedUserIds)
                 });
             } catch (e) {
                 console.warn("Aviso difundiendo pulso en servidor:", e);
@@ -1089,15 +1105,25 @@
             if (isFirebaseReady && db) {
                 tasks.push((async () => {
                     try {
-                        const [sitSnap, usrSnap] = await Promise.all([
-                            getDocs(collection(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas')),
-                            getDocs(collection(db, 'artifacts', appId, 'public', 'data', 'usuarios_sistema'))
-                        ]);
-                        if (!sitSnap.empty) {
-                            situacionesData = sitSnap.docs.map(d => ({ id: d.id, ...d.data() }));
-                        }
-                        if (!usrSnap.empty) {
-                            systemUsersData = usrSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+                        const liveSnap = await getDocs(collection(db, 'artifacts', appId, 'public', 'data', 'configuracion_sistema'));
+                        const liveDoc = liveSnap.docs.find(d => d.id === 'global_live_state');
+                        if (liveDoc) {
+                            applyIncomingStateSnapshot(liveDoc.data(), `Servidor conectado • v${deployedVersionNumber}`, false);
+                        } else if (currentStateRevision === 0) {
+                            const [sitSnap, usrSnap] = await Promise.all([
+                                getDocs(collection(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas')),
+                                getDocs(collection(db, 'artifacts', appId, 'public', 'data', 'usuarios_sistema'))
+                            ]);
+                            if (!sitSnap.empty) {
+                                situacionesData = sitSnap.docs
+                                    .map(d => ({ id: d.id, ...d.data() }))
+                                    .filter(r => !deletedRecordIds.has(String(r.id)));
+                            }
+                            if (!usrSnap.empty) {
+                                systemUsersData = usrSnap.docs
+                                    .map(d => ({ id: d.id, ...d.data() }))
+                                    .filter(u => !deletedUserIds.has(String(u.id)));
+                            }
                         }
                     } catch (e) {
                         console.warn("Aviso lectura directa Firestore:", e);
@@ -1164,11 +1190,12 @@
             });
 
             onSnapshot(collection(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas'), (snapshot) => {
-                if (Date.now() - lastLocalMutationAt < 6000) return;
+                // Si ya existe el estado maestro global_live_state, evitar que colecciones secundarias resuciten borrados
+                if (currentStateRevision > 0 || Date.now() - lastLocalMutationAt < 15000) return;
                 if (!snapshot.empty) {
-                    const docsList = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
-                    // Si existe global_live_state con una revisión más reciente, respetar global_live_state
-                    if (currentStateRevision > 0 && docsList.length === 0) return;
+                    const docsList = snapshot.docs
+                        .map(d => ({ id: d.id, ...d.data() }))
+                        .filter(r => !deletedRecordIds.has(String(r.id)));
                     situacionesData = docsList;
                     updateLicenciaturaFilter();
                     updateGrupoFilter();
@@ -1180,9 +1207,12 @@
             });
 
             onSnapshot(collection(db, 'artifacts', appId, 'public', 'data', 'usuarios_sistema'), (snapshot) => {
-                if (Date.now() - lastLocalMutationAt < 6000) return;
-                if (!snapshot.empty || currentStateRevision === 0) {
-                    systemUsersData = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+                // Si ya existe el estado maestro global_live_state, evitar que colecciones secundarias resuciten usuarios borrados
+                if (currentStateRevision > 0 || Date.now() - lastLocalMutationAt < 15000) return;
+                if (!snapshot.empty) {
+                    systemUsersData = snapshot.docs
+                        .map(d => ({ id: d.id, ...d.data() }))
+                        .filter(u => !deletedUserIds.has(String(u.id)));
                     updateLoginGlobalSyncStatus(false);
                     renderUsersTable();
                 }
@@ -1560,7 +1590,9 @@
                 updatedBy: sessionUser?.fullname || 'Administrador',
                 situaciones: situacionesData,
                 usuariosOperativos: systemUsersData,
-                licenciaturas: systemCareersData
+                licenciaturas: systemCareersData,
+                deletedRecordIds: Array.from(deletedRecordIds),
+                deletedUserIds: Array.from(deletedUserIds)
             };
             lastAppliedFingerprint = computeStateFingerprint(snap);
 
@@ -1656,6 +1688,7 @@
             }
 
             const recordId = existingId || ('sit-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6));
+            deletedRecordIds.delete(String(recordId));
             const payload = {
                 id: recordId,
                 matricula,
@@ -1693,6 +1726,7 @@
                 "¿Eliminar situación atípica?",
                 `Se eliminará permanentemente el registro de ${label} en todos los dispositivos.`,
                 async () => {
+                    deletedRecordIds.add(String(recordId));
                     situacionesData = situacionesData.filter(r => String(r.id) !== String(recordId));
                     commitGlobalMutation(`Registro eliminado (${label})`);
                     if (isFirebaseReady && currentUserAuth) {
@@ -1810,6 +1844,7 @@
             }
 
             const userId = editId || ('usr-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6));
+            deletedUserIds.delete(String(userId));
             const userObj = { id: userId, fullname, password, role, updatedAt: Date.now() };
 
             if (editId) {
@@ -1836,6 +1871,7 @@
                 "¿Eliminar usuario autorizado?",
                 `Se revocará el acceso inmediato de "${label}" en todos los dispositivos.`,
                 async () => {
+                    deletedUserIds.add(String(userId));
                     systemUsersData = systemUsersData.filter(u => String(u.id) !== String(userId));
                     commitGlobalMutation(`Usuario eliminado (${label})`);
                     if (isFirebaseReady && currentUserAuth) {
@@ -1956,7 +1992,9 @@
                             totalRegistros: situacionesData.length,
                             situaciones: situacionesData,
                             licenciaturas: systemCareersData.map(c => typeof c === 'string' ? c : c.name),
-                            usuariosOperativos: systemUsersData
+                            usuariosOperativos: systemUsersData,
+                            deletedRecordIds: Array.from(deletedRecordIds),
+                            deletedUserIds: Array.from(deletedUserIds)
                         };
 
                         let currentSha = lastGithubSha;
@@ -2061,7 +2099,9 @@
                     deployedVersion: targetVersion,
                     situaciones: situacionesData,
                     usuariosOperativos: systemUsersData,
-                    licenciaturas: systemCareersData.map(c => typeof c === 'string' ? c : c.name)
+                    licenciaturas: systemCareersData.map(c => typeof c === 'string' ? c : c.name),
+                    deletedRecordIds: Array.from(deletedRecordIds),
+                    deletedUserIds: Array.from(deletedUserIds)
                 };
 
                 let rawHtml = BASE_HTML_TEMPLATE;
