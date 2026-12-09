@@ -1,10 +1,10 @@
 {
-  "mutationId": "1796849687142-qsakgv",
-  "updatedAt": 1796849687142,
-  "revision": 1796837893997,
-  "deployedVersion": 1796837893997,
-  "versionDesplegada": 1796837893997,
-  "ultimaActualizacion": "2026-12-09T20:54:47.972Z",
+  "mutationId": "1796849689583-f48l6g",
+  "updatedAt": 1796849689583,
+  "revision": 1796837893998,
+  "deployedVersion": 1796837893998,
+  "versionDesplegada": 1796837893998,
+  "ultimaActualizacion": "2026-12-09T20:54:50.621Z",
   "actualizadoPor": "Administrador General",
   "motivo": "Edición en vivo (123)",
   "reason": "Edición en vivo (123)",
@@ -16,11 +16,11 @@
       "alumno": "EN CAPTURA...",
       "licenciatura": "Licenciatura en Administración de Empresas",
       "grupo": "S/G",
-      "estado": "pendiente",
+      "estado": "critica",
       "incidencia": "",
       "accion": "",
       "comentario": "",
-      "updatedAt": 1796849687142
+      "updatedAt": 1796849689583
     },
     {
       "id": "live-1796848560261-pyp6",
