@@ -1057,7 +1057,8 @@
             updateLicenciaturaFilter();
             updateGrupoFilter();
             // No tocar el selector de licenciatura mientras el modal está abierto para no reiniciar la selección
-            const modalOpen = !document.getElementById('record-modal')?.classList.contains('hidden');
+            const modalEl = document.getElementById('record-modal');
+            const modalOpen = modalEl && !modalEl.classList.contains('hidden');
             if (!modalOpen) {
                 updateRecordCareerSelect('');
             }
@@ -1628,7 +1629,7 @@
         function updateRecordCareerSelect(selectedValue = '') {
             const select = document.getElementById('field-licenciatura');
             if (!select) return;
-            const currentVal = selectedValue || select.value || '';
+            const currentVal = selectedValue || select.dataset.lockedValue || select.value || '';
             const careers = getAllCareerNames();
             select.innerHTML = `<option value="">Seleccione una licenciatura...</option>`;
             careers.forEach(name => {
@@ -1645,8 +1646,10 @@
             if (currentVal) {
                 if (careers.includes(currentVal)) {
                     select.value = currentVal;
+                    select.dataset.lockedValue = currentVal;
                 } else {
                     select.value = '__custom__';
+                    select.dataset.lockedValue = '__custom__';
                     const customInput = document.getElementById('field-licenciatura-custom');
                     if (customInput) {
                         customInput.classList.remove('hidden');
@@ -1654,6 +1657,9 @@
                         if (selectedValue) customInput.value = selectedValue;
                     }
                 }
+            } else {
+                select.value = '';
+                select.dataset.lockedValue = '';
             }
         }
 
@@ -1685,6 +1691,8 @@
         }
 
         window.handleRecordCareerSelectChange = function(selectEl) {
+            if (!selectEl) return;
+            selectEl.dataset.lockedValue = selectEl.value || '';
             const customInput = document.getElementById('field-licenciatura-custom');
             if (customInput) {
                 if (selectEl.value === '__custom__') {
@@ -1869,7 +1877,12 @@
             const form = document.getElementById('record-form');
             const title = document.getElementById('record-modal-title');
             const customInput = document.getElementById('field-licenciatura-custom');
+            const careerSelect = document.getElementById('field-licenciatura');
             form.reset();
+            if (careerSelect) {
+                careerSelect.dataset.lockedValue = '';
+                careerSelect.value = '';
+            }
             if (customInput) {
                 customInput.classList.add('hidden');
                 customInput.required = false;
@@ -1893,20 +1906,20 @@
                 title.textContent = "Registrar Nueva Situación Atípica";
                 document.getElementById('record-id').value = '';
                 updateRecordCareerSelect('');
-                document.getElementById('field-licenciatura').value = '';
+                if (careerSelect) {
+                    careerSelect.dataset.lockedValue = '';
+                    careerSelect.value = '';
+                }
             }
             modal.classList.remove('hidden');
             if (window.lucide) window.lucide.createIcons();
         };
 
         window.closeRecordModal = function() {
+            const careerSelect = document.getElementById('field-licenciatura');
+            if (careerSelect) careerSelect.dataset.lockedValue = '';
             document.getElementById('record-modal').classList.add('hidden');
-            // Al cerrar el modal, sincronizar inmediatamente cualquier cambio externo pendiente
             void window.forceGlobalServerSync(true);
-        };
-
-        window.closeRecordModal = function() {
-            document.getElementById('record-modal').classList.add('hidden');
         };
 
         window.saveRecord = async function(e) {
@@ -1914,7 +1927,8 @@
             const existingId = document.getElementById('record-id').value.trim();
             const matricula = document.getElementById('field-matricula').value.trim().toUpperCase();
             const alumno = document.getElementById('field-alumno').value.trim().toUpperCase();
-            const licSelect = document.getElementById('field-licenciatura').value;
+            const careerSelect = document.getElementById('field-licenciatura');
+            const licSelect = careerSelect.dataset.lockedValue || careerSelect.value;
             const licCustom = document.getElementById('field-licenciatura-custom').value.trim();
             const licenciatura = licSelect === '__custom__' ? licCustom : licSelect;
             const grupo = document.getElementById('field-grupo').value.trim().toUpperCase();
