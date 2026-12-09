@@ -1,10 +1,24 @@
 {
-  "revision": 1796766679960,
-  "ultimaActualizacion": "2026-12-08T23:09:33.871Z",
+  "revision": 1796766679961,
+  "versionDesplegada": 1796766679961,
+  "ultimaActualizacion": "2026-12-09T17:20:37.299Z",
   "actualizadoPor": "Administrador General",
-  "motivo": "Eliminación de alumno 132",
-  "totalRegistros": 5,
+  "motivo": "Nuevo registro (123)",
+  "totalRegistros": 6,
   "situaciones": [
+    {
+      "id": "sit-1796836837270",
+      "matricula": "123",
+      "alumno": "123",
+      "licenciatura": "Licenciatura en Administración",
+      "grupo": "132",
+      "estado": "pendiente",
+      "incidencia": "132",
+      "accion": "132",
+      "comentario": "",
+      "updatedAt": 1796836837270,
+      "updatedBy": "Administrador General"
+    },
     {
       "id": "local-1796763342170",
       "matricula": "321",
