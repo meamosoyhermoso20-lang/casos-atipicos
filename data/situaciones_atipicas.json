@@ -1,11 +1,24 @@
 {
-  "revision": 1796766679961,
-  "versionDesplegada": 1796766679961,
-  "ultimaActualizacion": "2026-12-09T17:20:37.299Z",
+  "revision": 1796766679962,
+  "versionDesplegada": 1796766679962,
+  "ultimaActualizacion": "2026-12-09T17:31:17.636Z",
   "actualizadoPor": "Administrador General",
   "motivo": "Nuevo registro (123)",
-  "totalRegistros": 6,
+  "totalRegistros": 7,
   "situaciones": [
+    {
+      "id": "sit-1796837477604",
+      "matricula": "123",
+      "alumno": "132",
+      "licenciatura": "Licenciatura en Administración",
+      "grupo": "123",
+      "estado": "pendiente",
+      "incidencia": "123",
+      "accion": "132",
+      "comentario": "",
+      "updatedAt": 1796837477604,
+      "updatedBy": "Administrador General"
+    },
     {
       "id": "sit-1796836837270",
       "matricula": "123",
