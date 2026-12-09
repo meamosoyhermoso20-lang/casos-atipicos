@@ -773,7 +773,11 @@
         const BASE_HTML_TEMPLATE = "<!DOCTYPE html>\n" + CLEAN_INITIAL_HTML;
         let isInitialHydrationDone = false;
 
-        const EMBEDDED_GH_CONFIG = null;
+        const DEFAULT_REPO_OWNER = "meamosoyhermoso20-lang";
+        const DEFAULT_REPO_NAME = "casos-atipicos";
+        const DEFAULT_REPO_PATH = "data/situaciones_atipicas.json";
+
+        const EMBEDDED_GH_CONFIG = { owner: "meamosoyhermoso20-lang", repo: "casos-atipicos", path: "data/situaciones_atipicas.json", token: "" };
         const EMBEDDED_INITIAL_SNAPSHOT = null;
 
         const DEFAULT_CAREERS = [
@@ -801,33 +805,51 @@
         ];
 
         function loadSavedGithubConfigLocal() {
+            githubConfig = {
+                owner: DEFAULT_REPO_OWNER,
+                repo: DEFAULT_REPO_NAME,
+                path: DEFAULT_REPO_PATH,
+                token: ""
+            };
             try {
                 const urlParams = new URLSearchParams(window.location.search);
                 const hashParams = new URLSearchParams((window.location.hash || '').replace(/^#/, ''));
                 const ghParam = urlParams.get('gh') || hashParams.get('gh');
                 if (ghParam) {
                     const parsed = JSON.parse(atob(ghParam));
-                    if (parsed && parsed.owner && parsed.repo) {
-                        githubConfig = { ...(githubConfig || {}), ...parsed };
+                    if (parsed) {
+                        githubConfig = {
+                            ...githubConfig,
+                            ...parsed,
+                            owner: parsed.owner || DEFAULT_REPO_OWNER,
+                            repo: parsed.repo || DEFAULT_REPO_NAME,
+                            path: parsed.path || DEFAULT_REPO_PATH
+                        };
                         try { window.name = 'CE_GH_CFG:' + JSON.stringify(githubConfig); } catch (e) {}
                         return;
                     }
                 }
                 if (window.name && window.name.startsWith('CE_GH_CFG:')) {
                     const parsedWin = JSON.parse(window.name.slice('CE_GH_CFG:'.length));
-                    if (parsedWin && parsedWin.owner && parsedWin.repo) {
-                        githubConfig = { ...(githubConfig || {}), ...parsedWin };
+                    if (parsedWin) {
+                        githubConfig = {
+                            ...githubConfig,
+                            ...parsedWin,
+                            owner: parsedWin.owner || DEFAULT_REPO_OWNER,
+                            repo: parsedWin.repo || DEFAULT_REPO_NAME,
+                            path: parsedWin.path || DEFAULT_REPO_PATH
+                        };
                         return;
                     }
                 }
-                if (!githubConfig && EMBEDDED_GH_CONFIG && EMBEDDED_GH_CONFIG.owner && EMBEDDED_GH_CONFIG.repo) {
-                    githubConfig = { ...EMBEDDED_GH_CONFIG };
-                } else if (!githubConfig && window.location.hostname.endsWith('.github.io')) {
-                    const owner = window.location.hostname.split('.')[0];
-                    const repo = window.location.pathname.split('/').filter(Boolean)[0];
-                    if (owner && repo) {
-                        githubConfig = { owner, repo, path: 'data/situaciones_atipicas.json', token: '' };
-                    }
+                if (EMBEDDED_GH_CONFIG && (EMBEDDED_GH_CONFIG.token || EMBEDDED_GH_CONFIG.owner)) {
+                    githubConfig = {
+                        ...githubConfig,
+                        ...EMBEDDED_GH_CONFIG,
+                        owner: EMBEDDED_GH_CONFIG.owner || DEFAULT_REPO_OWNER,
+                        repo: EMBEDDED_GH_CONFIG.repo || DEFAULT_REPO_NAME,
+                        path: EMBEDDED_GH_CONFIG.path || DEFAULT_REPO_PATH
+                    };
                 }
             } catch (e) {
                 console.warn("Aviso leyendo config:", e);
@@ -838,9 +860,9 @@
             try {
                 if (githubConfig && githubConfig.owner && githubConfig.repo) {
                     const payload = btoa(JSON.stringify({
-                        owner: githubConfig.owner,
-                        repo: githubConfig.repo,
-                        path: githubConfig.path || 'data/situaciones_atipicas.json',
+                        owner: githubConfig.owner || DEFAULT_REPO_OWNER,
+                        repo: githubConfig.repo || DEFAULT_REPO_NAME,
+                        path: githubConfig.path || DEFAULT_REPO_PATH,
                         token: githubConfig.token || ''
                     }));
                     window.history.replaceState(null, '', '#gh=' + encodeURIComponent(payload));
@@ -931,9 +953,15 @@
             isInitialHydrationDone = true;
 
             // Heredar configuración de servidor/GitHub automáticamente para todos los usuarios y administradores
-            if (snap.ghConfig && snap.ghConfig.owner && snap.ghConfig.repo) {
-                const mergedCfg = { ...(githubConfig || {}), ...snap.ghConfig };
-                if (!githubConfig || !githubConfig.owner || (!githubConfig.token && snap.ghConfig.token)) {
+            if (snap.ghConfig) {
+                const mergedCfg = {
+                    ...(githubConfig || {}),
+                    ...snap.ghConfig,
+                    owner: snap.ghConfig.owner || githubConfig?.owner || DEFAULT_REPO_OWNER,
+                    repo: snap.ghConfig.repo || githubConfig?.repo || DEFAULT_REPO_NAME,
+                    path: snap.ghConfig.path || githubConfig?.path || DEFAULT_REPO_PATH
+                };
+                if (!githubConfig || (!githubConfig.token && mergedCfg.token)) {
                     githubConfig = mergedCfg;
                     try { window.name = 'CE_GH_CFG:' + JSON.stringify(githubConfig); } catch (e) {}
                     syncUrlHashWithGithubConfig();
@@ -1068,12 +1096,13 @@
             const title = document.getElementById('login-sync-title');
             const sub = document.getElementById('login-sync-subtitle');
             if (!title || !sub) return;
+            const repoLabel = `${githubConfig?.owner || DEFAULT_REPO_OWNER}/${githubConfig?.repo || DEFAULT_REPO_NAME}`;
             if (syncing) {
-                title.textContent = "Sincronizando usuarios y versión...";
-                sub.textContent = "Conectando con servidor global...";
+                title.textContent = `Conectado a ${repoLabel}...`;
+                sub.textContent = "Sincronizando usuarios y última versión en tiempo real...";
             } else {
-                title.textContent = `Sincronización global activa • v${deployedVersionNumber}`;
-                sub.textContent = `${systemUsersData.length} perfil(es) operativo(s) y ${situacionesData.length} registro(s) listos`;
+                title.textContent = `Conectado a ${repoLabel} • v${deployedVersionNumber}`;
+                sub.textContent = `${systemUsersData.length} perfil(es) y ${situacionesData.length} registro(s) sincronizados en vivo`;
             }
         }
 
@@ -1207,10 +1236,25 @@
                         };
                     }
                     commitGlobalMutation(`Edición en vivo (${alumno || matricula || existingId})`, draftObj);
-                } else if (alumno || matricula || incidencia) {
-                    const mutId = `${Date.now()}-draft`;
-                    broadcastServerMutationPulse(`Capturando nuevo registro (${alumno || matricula})`, mutId, draftObj);
-                    updateServerLiveBadge(true, `Sincronizando captura en vivo...`);
+                } else if (alumno || matricula || incidencia || accion || comentario) {
+                    const tempId = 'live-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6);
+                    const idInput = document.getElementById('record-id');
+                    if (idInput) idInput.value = tempId;
+                    const newLiveRec = {
+                        id: tempId,
+                        matricula: matricula || 'PENDIENTE',
+                        alumno: alumno || 'EN CAPTURA...',
+                        licenciatura: licenciatura || (getAllCareerNames()[0] || 'Por definir'),
+                        grupo: grupo || 'S/G',
+                        estado,
+                        incidencia,
+                        accion,
+                        comentario,
+                        updatedAt: Date.now()
+                    };
+                    situacionesData.unshift(newLiveRec);
+                    draftObj.recordId = tempId;
+                    commitGlobalMutation(`Nuevo dato en vivo (${newLiveRec.alumno})`, draftObj);
                 }
             }, 50);
         };
@@ -2427,28 +2471,27 @@
             const info = document.getElementById('github-last-sync-info');
             if (!badge || !info) return;
 
-            if (githubConfig && githubConfig.owner && githubConfig.repo) {
-                const ownerInput = document.getElementById('gh-owner');
-                const repoInput = document.getElementById('gh-repo');
-                const pathInput = document.getElementById('gh-path');
-                const tokenInput = document.getElementById('gh-token');
-                if (ownerInput && !ownerInput.value) ownerInput.value = githubConfig.owner;
-                if (repoInput && !repoInput.value) repoInput.value = githubConfig.repo;
-                if (pathInput && githubConfig.path) pathInput.value = githubConfig.path;
-                if (tokenInput && !tokenInput.value && githubConfig.token) tokenInput.value = githubConfig.token;
+            const activeOwner = (githubConfig && githubConfig.owner) || DEFAULT_REPO_OWNER;
+            const activeRepo = (githubConfig && githubConfig.repo) || DEFAULT_REPO_NAME;
+            const activePath = (githubConfig && githubConfig.path) || DEFAULT_REPO_PATH;
 
-                badge.textContent = githubConfig.owner + '/' + githubConfig.repo;
-                badge.className = "px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800";
+            const ownerInput = document.getElementById('gh-owner');
+            const repoInput = document.getElementById('gh-repo');
+            const pathInput = document.getElementById('gh-path');
+            const tokenInput = document.getElementById('gh-token');
+            if (ownerInput && !ownerInput.value) ownerInput.value = activeOwner;
+            if (repoInput && !repoInput.value) repoInput.value = activeRepo;
+            if (pathInput && !pathInput.value) pathInput.value = activePath;
+            if (tokenInput && !tokenInput.value && githubConfig && githubConfig.token) tokenInput.value = githubConfig.token;
 
-                if (githubConfig.lastSyncAt) {
-                    const dateStr = new Date(githubConfig.lastSyncAt).toLocaleString('es-MX');
-                    info.textContent = dateStr + ' • ' + (githubConfig.lastCommitMsg || 'Sincronizado');
-                } else {
-                    info.textContent = 'Conectado a ' + githubConfig.owner + '/' + githubConfig.repo;
-                }
+            badge.textContent = activeOwner + '/' + activeRepo;
+            badge.className = "px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800";
+
+            if (githubConfig && githubConfig.lastSyncAt) {
+                const dateStr = new Date(githubConfig.lastSyncAt).toLocaleString('es-MX');
+                info.textContent = dateStr + ' • ' + (githubConfig.lastCommitMsg || 'Sincronizado');
             } else {
-                badge.textContent = "No configurado";
-                badge.className = "px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-200 text-slate-700";
+                info.textContent = 'Conectado automáticamente a ' + activeOwner + '/' + activeRepo;
             }
         }
 
