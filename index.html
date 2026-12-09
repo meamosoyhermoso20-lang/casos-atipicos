@@ -83,11 +83,11 @@
 
                 <!-- Indicador de Sincronización Global en Inicio de Sesión -->
                 <div id="login-global-sync-box" class="mt-5 p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2">
-                    <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="flex items-center gap-2.5">
                         <span id="login-sync-dot" class="w-2.5 h-2.5 rounded-full bg-indigo-500 animate-pulse shrink-0"></span>
                         <div class="min-w-0">
-                            <p id="login-sync-title" class="text-[11px] font-bold text-slate-700 truncate">Sincronización global activa</p>
-                            <p id="login-sync-subtitle" class="text-[10px] text-slate-500 truncate">Verificando perfiles autorizados...</p>
+                            <p id="login-sync-title" class="text-[11px] font-bold text-slate-700 truncate">Sincronización global instantánea</p>
+                            <p id="login-sync-subtitle" class="text-[10px] text-slate-500 truncate">Cargando última versión y datos actuales...</p>
                         </div>
                     </div>
                     <button type="button" onclick="forceLoginGlobalSync()" title="Sincronizar usuarios y versión ahora"
@@ -771,6 +771,7 @@
         let lastAppliedDraftTs = 0;
         const CLEAN_INITIAL_HTML = document.documentElement.outerHTML;
         const BASE_HTML_TEMPLATE = "<!DOCTYPE html>\n" + CLEAN_INITIAL_HTML;
+        let isInitialHydrationDone = false;
 
         const EMBEDDED_GH_CONFIG = null;
         const EMBEDDED_INITIAL_SNAPSHOT = null;
@@ -895,19 +896,22 @@
             // Resolver por sello temporal más reciente o versión superior (nunca quedarse trabado en una versión vieja)
             const isNewerTimestamp = incomingUpdatedAt > 0 && incomingUpdatedAt > lastAppliedUpdatedAt;
             const isHigherVersion = incomingVer > deployedVersionNumber || incomingRev > currentStateRevision;
-            if (!isNewerTimestamp && !isHigherVersion) {
+            const isInitialLoad = !isInitialHydrationDone && (Array.isArray(snap.situaciones) || Array.isArray(snap.usuariosOperativos));
+
+            if (!isInitialLoad && !isNewerTimestamp && !isHigherVersion) {
                 if (currentStateRevision > 0 && incomingRev > 0 && incomingRev < currentStateRevision) {
                     return false;
                 }
-                if (Date.now() - lastLocalMutationAt < 4000 && !incomingMutationId) {
+                if (Date.now() - lastLocalMutationAt < 3000 && !incomingMutationId) {
                     return false;
                 }
             }
 
             const nextFingerprint = computeStateFingerprint(snap);
-            if (nextFingerprint === lastAppliedFingerprint && incomingVer <= deployedVersionNumber && (!incomingMutationId || incomingMutationId === lastAppliedMutationId)) {
+            if (!isInitialLoad && nextFingerprint === lastAppliedFingerprint && incomingVer <= deployedVersionNumber && (!incomingMutationId || incomingMutationId === lastAppliedMutationId)) {
                 return false;
             }
+            isInitialHydrationDone = true;
 
             // Heredar configuración de servidor/GitHub automáticamente si el dispositivo aún no la tenía
             if (snap.ghConfig && snap.ghConfig.owner && snap.ghConfig.repo) {
@@ -1091,7 +1095,7 @@
                         ghRateLimitedUntil = Date.now() + 120000;
                     } else if (resp.ok) {
                         const parsed = await resp.json();
-                        return applyIncomingStateSnapshot(parsed, `GitHub v${parsed.versionDesplegada || parsed.revision || deployedVersionNumber}`, true);
+                        return applyIncomingStateSnapshot(parsed, `GitHub v${parsed.versionDesplegada || parsed.revision || deployedVersionNumber}`, Boolean(sessionUser));
                     }
                 }
 
@@ -1101,7 +1105,7 @@
                     const rawResp = await fetchWithTimeout(rawUrl, { cache: 'no-store' }, 2500);
                     if (rawResp.ok) {
                         const parsed = await rawResp.json();
-                        return applyIncomingStateSnapshot(parsed, `GitHub Live v${parsed.versionDesplegada || parsed.revision || deployedVersionNumber}`, true);
+                        return applyIncomingStateSnapshot(parsed, `GitHub Live v${parsed.versionDesplegada || parsed.revision || deployedVersionNumber}`, Boolean(sessionUser));
                     }
                 }
             } catch (e) {
@@ -1113,7 +1117,7 @@
                 const relResp = await fetchWithTimeout(`./${cleanPath}?nocache=${Date.now()}`, { cache: 'no-store' }, 2000);
                 if (relResp.ok) {
                     const parsedRel = await relResp.json();
-                    return applyIncomingStateSnapshot(parsedRel, `Web Live v${parsedRel.versionDesplegada || parsedRel.revision || deployedVersionNumber}`, true);
+                    return applyIncomingStateSnapshot(parsedRel, `Web Live v${parsedRel.versionDesplegada || parsedRel.revision || deployedVersionNumber}`, Boolean(sessionUser));
                 }
             } catch (e) {}
 
@@ -1399,13 +1403,13 @@
                     } else {
                         await signInAnonymously(auth);
                     }
-
-                    onAuthStateChanged(auth, (user) => {
+                    onAuthStateChanged(auth, async (user) => {
                         currentUserAuth = user;
                         if (user) {
                             isFirebaseReady = true;
                             updateServerLiveBadge(true, `Servidor conectado • v${deployedVersionNumber}`);
                             setupRealtimeListeners();
+                            await window.forceGlobalServerSync(true);
                         }
                     });
                 } else {
@@ -1416,7 +1420,7 @@
                 updateServerLiveBadge(true, `Modo Respaldo Activo • v${deployedVersionNumber}`);
             }
 
-            await Promise.race([ghPromise, new Promise(r => setTimeout(r, 2500))]);
+            await Promise.race([ghPromise, new Promise(r => setTimeout(r, 2000))]);
             updateLoginGlobalSyncStatus(false);
             updateLicenciaturaFilter();
             updateGrupoFilter();
