@@ -1,11 +1,11 @@
 {
-  "mutationId": "1796839907937-l3h5s5",
-  "revision": 1796837893962,
-  "versionDesplegada": 1796837893962,
-  "ultimaActualizacion": "2026-12-09T18:13:25.362Z",
+  "mutationId": "1796840023096-4d4m5s",
+  "revision": 1796837893963,
+  "versionDesplegada": 1796837893963,
+  "ultimaActualizacion": "2026-12-09T18:13:43.115Z",
   "actualizadoPor": "Administrador General",
-  "motivo": "Configuración y despliegue inicial",
-  "totalRegistros": 3,
+  "motivo": "Registro eliminado (132 (123))",
+  "totalRegistros": 2,
   "situaciones": [
     {
       "id": "sit-1796839907937-kitl",
@@ -18,18 +18,6 @@
       "accion": "132",
       "comentario": "132",
       "updatedAt": 1796839907937
-    },
-    {
-      "id": "sit-1796839886861-havz",
-      "matricula": "123",
-      "alumno": "132",
-      "licenciatura": "Licenciatura en Administración de Empresas",
-      "grupo": "132",
-      "estado": "pendiente",
-      "incidencia": "132",
-      "accion": "132",
-      "comentario": "132",
-      "updatedAt": 1796839886861
     },
     {
       "id": "local-1796770222591",
@@ -65,7 +53,8 @@
     }
   ],
   "deletedRecordIds": [
-    "local-1796769917350"
+    "local-1796769917350",
+    "sit-1796839886861-havz"
   ],
   "deletedUserIds": []
 }
