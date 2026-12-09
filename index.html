@@ -1089,31 +1089,17 @@
             } catch (e) {
                 // Silencioso para no interrumpir el ciclo en vivo
             }
-            return false;
-        }
 
-        async function broadcastServerMutationPulse(reason, mutationId, liveDraft = null) {
-            if (!isFirebaseReady || !db || !currentUserAuth) return;
+            // Respaldo relativo al mismo hosting (funciona en cualquier dispositivo externo sin configuración extra)
             try {
-                const payload = {
-                    mutationId: mutationId || lastAppliedMutationId,
-                    revision: currentStateRevision,
-                    deployedVersion: deployedVersionNumber,
-                    reason: reason || 'Actualización',
-                    updatedBy: sessionUser?.fullname || 'Sistema',
-                    updatedAt: Date.now(),
-                    situaciones: situacionesData,
-                    usuariosOperativos: systemUsersData,
-                    licenciaturas: systemCareersData,
-                    deletedRecordIds: Array.from(deletedRecordIds),
-                    deletedUserIds: Array.from(deletedUserIds),
-                    liveDraft: liveDraft
-                };
-                const liveDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'configuracion_sistema', 'global_live_state');
-                await setDoc(liveDocRef, payload);
-            } catch (e) {
-                console.warn("Aviso difundiendo pulso en servidor:", e);
-            }
+                const relResp = await fetchWithTimeout(`./${cleanPath}?nocache=${Date.now()}`, { cache: 'no-store' }, 2000);
+                if (relResp.ok) {
+                    const parsedRel = await relResp.json();
+                    return applyIncomingStateSnapshot(parsedRel, `Web Live v${parsedRel.versionDesplegada || parsedRel.revision || deployedVersionNumber}`, true);
+                }
+            } catch (e) {}
+
+            return false;
         }
 
         window.scheduleLiveDraftBroadcast = function() {
@@ -1366,6 +1352,8 @@
         window.handleUnifiedLogin = async function(e) {
             e.preventDefault();
             const codeInput = document.getElementById('access-code');
+            const submitBtn = document.getElementById('btn-login-submit');
+            const submitText = document.getElementById('btn-login-submit-text');
             const code = (codeInput?.value || '').trim();
             if (!code) return;
 
@@ -1376,11 +1364,37 @@
                 return;
             }
 
-            let matched = systemUsersData.find(u => String(u.password || '').trim() === code);
+            const findMatchingUser = () => systemUsersData.find(u => {
+                const savedPass = String(u.password || '').trim();
+                return savedPass === code || savedPass.toLowerCase() === code.toLowerCase();
+            });
+
+            let matched = findMatchingUser();
             if (!matched) {
+                if (submitBtn) submitBtn.disabled = true;
+                if (submitText) submitText.textContent = "Verificando acceso global...";
                 updateLoginGlobalSyncStatus(true);
-                await window.forceGlobalServerSync(true);
-                matched = systemUsersData.find(u => String(u.password || '').trim() === code);
+
+                try {
+                    await window.forceGlobalServerSync(true);
+                    matched = findMatchingUser();
+
+                    // Consulta directa a colección usuarios_sistema si Firestore está activo
+                    if (!matched && isFirebaseReady && db && currentUserAuth) {
+                        const usersSnap = await getDocs(collection(db, 'artifacts', appId, 'public', 'data', 'usuarios_sistema'));
+                        usersSnap.forEach(docItem => {
+                            const uData = { id: docItem.id, ...docItem.data() };
+                            if (!deletedUserIds.has(String(uData.id)) && !systemUsersData.some(x => String(x.id) === String(uData.id))) {
+                                systemUsersData.push(uData);
+                            }
+                        });
+                        matched = findMatchingUser();
+                    }
+                } finally {
+                    if (submitBtn) submitBtn.disabled = false;
+                    if (submitText) submitText.textContent = "Ingresar a mi Perfil";
+                    updateLoginGlobalSyncStatus(false);
+                }
             }
 
             if (matched) {
@@ -1388,7 +1402,7 @@
                 sessionUser = matched;
                 enterApplication();
             } else {
-                showToast("Código de acceso inválido o no autorizado.", "error");
+                showToast("Código no encontrado. Verifica el código o pide el Enlace en Vivo al Administrador.", "error");
                 if (codeInput) {
                     codeInput.value = '';
                     codeInput.focus();
