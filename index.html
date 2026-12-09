@@ -803,11 +803,13 @@
         function loadSavedGithubConfigLocal() {
             try {
                 const urlParams = new URLSearchParams(window.location.search);
-                const ghParam = urlParams.get('gh');
+                const hashParams = new URLSearchParams((window.location.hash || '').replace(/^#/, ''));
+                const ghParam = urlParams.get('gh') || hashParams.get('gh');
                 if (ghParam) {
                     const parsed = JSON.parse(atob(ghParam));
                     if (parsed && parsed.owner && parsed.repo) {
                         githubConfig = { ...(githubConfig || {}), ...parsed };
+                        try { window.name = 'CE_GH_CFG:' + JSON.stringify(githubConfig); } catch (e) {}
                         return;
                     }
                 }
@@ -832,6 +834,20 @@
             }
         }
 
+        function syncUrlHashWithGithubConfig() {
+            try {
+                if (githubConfig && githubConfig.owner && githubConfig.repo) {
+                    const payload = btoa(JSON.stringify({
+                        owner: githubConfig.owner,
+                        repo: githubConfig.repo,
+                        path: githubConfig.path || 'data/situaciones_atipicas.json',
+                        token: githubConfig.token || ''
+                    }));
+                    window.history.replaceState(null, '', '#gh=' + encodeURIComponent(payload));
+                }
+            } catch (e) {}
+        }
+
         function loadLocalStateSnapshot() {
             if (EMBEDDED_INITIAL_SNAPSHOT) {
                 applyIncomingStateSnapshot(EMBEDDED_INITIAL_SNAPSHOT, "Snapshot incrustado");
@@ -839,7 +855,8 @@
             if (systemCareersData.length === 0) {
                 systemCareersData = DEFAULT_CAREERS.map((name, i) => ({ id: 'def-' + i, name }));
             }
-            if (situacionesData.length === 0) {
+            // Solo cargar registro de ejemplo si no hay conexión externa configurada
+            if (situacionesData.length === 0 && !githubConfig && typeof __firebase_config === 'undefined') {
                 situacionesData = [...SAMPLE_RECORDS];
             }
         }
@@ -919,6 +936,7 @@
                 if (!githubConfig || !githubConfig.owner || (!githubConfig.token && snap.ghConfig.token)) {
                     githubConfig = mergedCfg;
                     try { window.name = 'CE_GH_CFG:' + JSON.stringify(githubConfig); } catch (e) {}
+                    syncUrlHashWithGithubConfig();
                     updateGithubConfigUI();
                 }
             }
@@ -1384,6 +1402,7 @@
             } catch (e) {}
 
             const ghPromise = fetchLatestFromGithubQuietly();
+            syncUrlHashWithGithubConfig();
 
             try {
                 if (typeof __firebase_config !== 'undefined' && __firebase_config) {
@@ -2521,7 +2540,7 @@
 
         window.copyGlobalShareLink = function() {
             try {
-                const url = new URL(window.location.href.split('?')[0]);
+                const url = new URL(window.location.href.split('?')[0].split('#')[0]);
                 if (githubConfig && githubConfig.owner && githubConfig.repo) {
                     const payload = btoa(JSON.stringify({
                         owner: githubConfig.owner,
@@ -2530,6 +2549,7 @@
                         token: githubConfig.token || ''
                     }));
                     url.searchParams.set('gh', payload);
+                    url.hash = 'gh=' + encodeURIComponent(payload);
                 }
                 const shareStr = url.toString();
                 const tempInput = document.createElement('input');
