@@ -1,25 +1,35 @@
 {
-  "mutationId": "mut-1796837893959-fqskv",
-  "revision": 1796837893959,
-  "versionDesplegada": 1796837893959,
-  "ultimaActualizacion": "2026-12-09T17:38:14.076Z",
+  "mutationId": "1796839907937-l3h5s5",
+  "revision": 1796837893962,
+  "versionDesplegada": 1796837893962,
+  "ultimaActualizacion": "2026-12-09T18:13:25.362Z",
   "actualizadoPor": "Administrador General",
-  "motivo": "Eliminación (123)",
-  "totalRegistros": 2,
+  "motivo": "Configuración y despliegue inicial",
+  "totalRegistros": 3,
   "situaciones": [
     {
-      "id": "local-1796769917350",
-      "matricula": "12",
+      "id": "sit-1796839907937-kitl",
+      "matricula": "132",
+      "alumno": "132",
+      "licenciatura": "Ingeniería en Sistemas Computacionales",
+      "grupo": "132",
+      "estado": "resuelto",
+      "incidencia": "132",
+      "accion": "132",
+      "comentario": "132",
+      "updatedAt": 1796839907937
+    },
+    {
+      "id": "sit-1796839886861-havz",
+      "matricula": "123",
       "alumno": "132",
       "licenciatura": "Licenciatura en Administración de Empresas",
-      "grupo": "123",
+      "grupo": "132",
       "estado": "pendiente",
       "incidencia": "132",
       "accion": "132",
-      "comentario": "",
-      "updatedAt": 1796769917350,
-      "updatedBy": "admin",
-      "createdAt": 1796769917350
+      "comentario": "132",
+      "updatedAt": 1796839886861
     },
     {
       "id": "local-1796770222591",
@@ -53,5 +63,9 @@
       "password": "123",
       "role": "editor"
     }
-  ]
+  ],
+  "deletedRecordIds": [
+    "local-1796769917350"
+  ],
+  "deletedUserIds": []
 }
