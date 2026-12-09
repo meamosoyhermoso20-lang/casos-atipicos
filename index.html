@@ -341,7 +341,7 @@
         </main>
     </div>
 
-    <!-- ==================== MODAL: REGISTRAR / MODIFICAR SITUACIÓN ATÍPICA ==================== -->
+            <!-- ==================== MODAL: REGISTRAR / MODIFICAR SITUACIÓN ATÍPICA ==================== -->
     <div id="record-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
         <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full overflow-hidden border border-slate-200 my-8">
             <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
@@ -1056,7 +1056,7 @@
             updateLoginGlobalSyncStatus(false);
             updateLicenciaturaFilter();
             updateGrupoFilter();
-            // Solo reconstruir el selector del modal si está cerrado para jamás interferir con la selección activa
+            // No tocar el selector de licenciatura mientras el modal está abierto para no reiniciar la selección
             const modalOpen = !document.getElementById('record-modal')?.classList.contains('hidden');
             if (!modalOpen) {
                 updateRecordCareerSelect('');
@@ -1195,7 +1195,10 @@
         function startRealtimeGlobalSync() {
             if (realtimePollTimer) clearInterval(realtimePollTimer);
             const runSyncCycle = async () => {
-                if (isSyncingNow && (Date.now() - syncStartedAt < 2000)) return;
+                // Pausar sincronización entrante mientras el usuario captura un registro en el modal
+                const isEditingInModal = !document.getElementById('record-modal')?.classList.contains('hidden');
+                if (isEditingInModal) return;
+                if (isSyncingNow && (Date.now() - syncStartedAt < 1800)) return;
                 isSyncingNow = true;
                 syncStartedAt = Date.now();
                 try {
@@ -1219,7 +1222,7 @@
                 }
             };
 
-            realtimePollTimer = setInterval(runSyncCycle, 200);
+            realtimePollTimer = setInterval(runSyncCycle, 180);
             window.addEventListener('focus', runSyncCycle);
             document.addEventListener('visibilitychange', () => {
                 if (!document.hidden) runSyncCycle();
@@ -1890,9 +1893,16 @@
                 title.textContent = "Registrar Nueva Situación Atípica";
                 document.getElementById('record-id').value = '';
                 updateRecordCareerSelect('');
+                document.getElementById('field-licenciatura').value = '';
             }
             modal.classList.remove('hidden');
             if (window.lucide) window.lucide.createIcons();
+        };
+
+        window.closeRecordModal = function() {
+            document.getElementById('record-modal').classList.add('hidden');
+            // Al cerrar el modal, sincronizar inmediatamente cualquier cambio externo pendiente
+            void window.forceGlobalServerSync(true);
         };
 
         window.closeRecordModal = function() {
@@ -2210,6 +2220,7 @@
 
             githubPushQueue = githubPushQueue.then(async () => {
                 isPushingGithub = true;
+                updateServerLiveBadge(true, `Desplegando en GitHub (${reason})...`);
                 try {
                     while (pendingPushReason) {
                         const activeReason = pendingPushReason;
@@ -2249,7 +2260,7 @@
                                             'Authorization': 'Bearer ' + token,
                                             'Accept': 'application/vnd.github+json'
                                         }
-                                    }, 2500);
+                                    }, 2000);
                                     if (checkResp.ok) {
                                         const checkData = await checkResp.json();
                                         currentSha = checkData.sha || null;
@@ -2271,7 +2282,7 @@
                                         'Content-Type': 'application/json'
                                     },
                                     body: JSON.stringify(putBody)
-                                }, 3500);
+                                }, 3000);
 
                                 if (putResp.ok) {
                                     const putData = await putResp.json();
@@ -2294,7 +2305,7 @@
                             githubConfig.lastSyncAt = Date.now();
                             githubConfig.lastCommitMsg = 'v' + targetVersion + ' - ' + activeReason;
                             updateGithubConfigUI();
-                            updateServerLiveBadge(true, `Desplegado v${targetVersion} • Sincronizado`);
+                            updateServerLiveBadge(true, `Desplegado v${targetVersion} • GitHub al día`);
 
                             if (isFirebaseReady && currentUserAuth) {
                                 const configDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'configuracion_sistema', 'github_sync');
