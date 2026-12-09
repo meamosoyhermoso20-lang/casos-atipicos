@@ -1,25 +1,12 @@
 {
-  "mutationId": "mut-1796837884736-xlj77",
-  "revision": 1796837884736,
-  "versionDesplegada": 1796837884736,
-  "ultimaActualizacion": "2026-12-09T17:38:04.769Z",
+  "mutationId": "mut-1796837888710-sic8n",
+  "revision": 1796837888710,
+  "versionDesplegada": 1796837888710,
+  "ultimaActualizacion": "2026-12-09T17:38:08.741Z",
   "actualizadoPor": "Administrador General",
-  "motivo": "Eliminación (132)",
-  "totalRegistros": 5,
+  "motivo": "Eliminación (465)",
+  "totalRegistros": 4,
   "situaciones": [
-    {
-      "id": "sit-1796837855140",
-      "matricula": "465",
-      "alumno": "465",
-      "licenciatura": "Ingeniería en Sistemas Computacionales",
-      "grupo": "465",
-      "estado": "pendiente",
-      "incidencia": "465",
-      "accion": "456",
-      "comentario": "",
-      "updatedAt": 1796837855140,
-      "updatedBy": "Administrador General"
-    },
     {
       "id": "local-1796764750387",
       "matricula": "1123",
