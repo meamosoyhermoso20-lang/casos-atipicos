@@ -1017,11 +1017,12 @@
             renderTable();
             renderUsersTable();
             renderCareersTable();
-            updateServerLiveBadge(true, `En vivo v${deployedVersionNumber} • ${snap.reason || sourceLabel}`);
+            const authorBadge = snap.updatedBy ? ` • Por: ${snap.updatedBy}` : '';
+            updateServerLiveBadge(true, `En vivo v${deployedVersionNumber} • ${snap.reason || sourceLabel}${authorBadge}`);
 
             if (notifyRemoteUser && snap.reason) {
-                const author = snap.updatedBy ? ` (${snap.updatedBy})` : '';
-                showToast(`Sincronizado al instante: ${snap.reason}${author}`, "success");
+                const author = snap.updatedBy ? ` por ${snap.updatedBy}` : '';
+                showToast(`Actualizado en tiempo real${author}: ${snap.reason}`, "success");
             }
             return true;
         }
@@ -1209,6 +1210,8 @@
 
         let unsubscribeLiveState = null;
         let unsubscribeGithubConfig = null;
+        let unsubscribeRecordsCol = null;
+        let unsubscribeUsersCol = null;
 
         function setupRealtimeListeners() {
             if (!isFirebaseReady || !db || !currentUserAuth) return;
@@ -1241,6 +1244,65 @@
                 }, (err) => {
                     console.warn("Aviso listener github_sync:", err);
                 });
+
+                // Respaldo en tiempo real directo sobre las colecciones compartidas
+                if (unsubscribeRecordsCol) unsubscribeRecordsCol();
+                const recordsColRef = collection(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas');
+                unsubscribeRecordsCol = onSnapshot(recordsColRef, (querySnap) => {
+                    if (Date.now() - lastLocalMutationAt < 2500) return;
+                    let changed = false;
+                    querySnap.docChanges().forEach((change) => {
+                        const recData = { id: change.doc.id, ...change.doc.data() };
+                        if (change.type === 'removed' || deletedRecordIds.has(String(recData.id))) {
+                            const prevLen = situacionesData.length;
+                            situacionesData = situacionesData.filter(r => String(r.id) !== String(recData.id));
+                            if (situacionesData.length !== prevLen) changed = true;
+                        } else {
+                            const idx = situacionesData.findIndex(r => String(r.id) === String(recData.id));
+                            if (idx === -1) {
+                                situacionesData.unshift(recData);
+                                changed = true;
+                            } else if ((recData.updatedAt || 0) > (situacionesData[idx].updatedAt || 0)) {
+                                situacionesData[idx] = recData;
+                                changed = true;
+                            }
+                        }
+                    });
+                    if (changed) {
+                        updateLicenciaturaFilter();
+                        updateGrupoFilter();
+                        updateDashboardStats();
+                        renderTable();
+                    }
+                }, () => {});
+
+                if (unsubscribeUsersCol) unsubscribeUsersCol();
+                const usersColRef = collection(db, 'artifacts', appId, 'public', 'data', 'usuarios_sistema');
+                unsubscribeUsersCol = onSnapshot(usersColRef, (querySnap) => {
+                    if (Date.now() - lastLocalMutationAt < 2500) return;
+                    let changed = false;
+                    querySnap.docChanges().forEach((change) => {
+                        const uData = { id: change.doc.id, ...change.doc.data() };
+                        if (change.type === 'removed' || deletedUserIds.has(String(uData.id))) {
+                            const prevLen = systemUsersData.length;
+                            systemUsersData = systemUsersData.filter(u => String(u.id) !== String(uData.id));
+                            if (systemUsersData.length !== prevLen) changed = true;
+                        } else {
+                            const idx = systemUsersData.findIndex(u => String(u.id) === String(uData.id));
+                            if (idx === -1) {
+                                systemUsersData.push(uData);
+                                changed = true;
+                            } else if ((uData.updatedAt || 0) > (systemUsersData[idx].updatedAt || 0)) {
+                                systemUsersData[idx] = uData;
+                                changed = true;
+                            }
+                        }
+                    });
+                    if (changed) {
+                        updateLoginGlobalSyncStatus(false);
+                        renderUsersTable();
+                    }
+                }, () => {});
             } catch (e) {
                 console.warn("Aviso configurando listeners en tiempo real:", e);
             }
@@ -1724,11 +1786,12 @@
         function commitGlobalMutation(reason = "Actualización", liveDraft = null) {
             currentStateRevision += 1;
             deployedVersionNumber = Math.max(deployedVersionNumber + 1, currentStateRevision);
-            const nowTs = Date.now();
+            const nowTs = Math.max(Date.now(), lastAppliedUpdatedAt + 1);
             lastLocalMutationAt = nowTs;
             lastAppliedUpdatedAt = nowTs;
             const mutationId = `${nowTs}-${Math.random().toString(36).slice(2, 8)}`;
             lastAppliedMutationId = mutationId;
+            const authorName = sessionUser?.fullname || 'Administrador';
 
             const snap = {
                 mutationId,
@@ -1736,12 +1799,15 @@
                 revision: currentStateRevision,
                 deployedVersion: deployedVersionNumber,
                 reason,
-                updatedBy: sessionUser?.fullname || 'Administrador',
+                updatedBy: authorName,
                 situaciones: situacionesData,
                 usuariosOperativos: systemUsersData,
                 licenciaturas: systemCareersData,
                 deletedRecordIds: Array.from(deletedRecordIds),
                 deletedUserIds: Array.from(deletedUserIds),
+                ghConfig: (githubConfig && githubConfig.owner && githubConfig.repo)
+                    ? { owner: githubConfig.owner, repo: githubConfig.repo, path: githubConfig.path || 'data/situaciones_atipicas.json', token: githubConfig.token || '' }
+                    : null,
                 liveDraft
             };
             lastAppliedFingerprint = computeStateFingerprint(snap);
@@ -1754,7 +1820,7 @@
             renderTable();
             renderUsersTable();
             renderCareersTable();
-            updateServerLiveBadge(true, `Desplegado v${deployedVersionNumber} • ${reason}`);
+            updateServerLiveBadge(true, `Desplegado v${deployedVersionNumber} • ${reason} (${authorName})`);
 
             persistStateSnapshotLocally(true);
             void broadcastServerMutationPulse(reason, mutationId, liveDraft);
