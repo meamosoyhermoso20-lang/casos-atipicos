@@ -865,20 +865,21 @@
             if (!snap || typeof snap !== 'object') return false;
             const incomingRev = Number(snap.revision || snap.versionDesplegada || 0);
             const incomingMutationId = String(snap.mutationId || '');
-            const incomingUpdatedAt = Number(snap.updatedAt || 0);
+            const incomingUpdatedAt = Number(snap.updatedAt || (snap.ultimaActualizacion ? Date.parse(snap.ultimaActualizacion) : 0) || 0);
 
             // Evitar aplicar de nuevo una mutación que este mismo cliente ya aplicó
             if (incomingMutationId && incomingMutationId === lastAppliedMutationId) {
                 return false;
             }
 
-            // Permitir actualizaciones concurrentes más recientes (updatedAt mayor) y bloquear solo versiones viejas
+            // Permitir cualquier actualización remota con sello de tiempo más reciente o distinto mutationId real
             const isNewerTimestamp = incomingUpdatedAt > 0 && incomingUpdatedAt > lastAppliedUpdatedAt;
-            if (!isNewerTimestamp) {
+            const isHigherRevision = incomingRev > currentStateRevision;
+            if (!isNewerTimestamp && !isHigherRevision) {
                 if (currentStateRevision > 0 && incomingRev > 0 && incomingRev < currentStateRevision) {
                     return false;
                 }
-                if (Date.now() - lastLocalMutationAt < 10000 && incomingRev <= currentStateRevision) {
+                if (Date.now() - lastLocalMutationAt < 6000 && !incomingMutationId) {
                     return false;
                 }
             }
@@ -1033,22 +1034,21 @@
                     if (data && data.content) {
                         const decoded = decodeURIComponent(escape(atob(data.content.replace(/\s/g, ''))));
                         const parsed = JSON.parse(decoded);
+                        const incomingMut = String(parsed.mutationId || '');
+                        if (incomingMut && incomingMut === lastAppliedMutationId) return false;
                         const incomingRev = Number(parsed.revision || parsed.versionDesplegada || 0);
-                        if (incomingRev < currentStateRevision || (Date.now() - lastLocalMutationAt < 15000 && incomingRev <= currentStateRevision)) {
-                            return false;
-                        }
                         return applyIncomingStateSnapshot(parsed, `GitHub v${incomingRev || deployedVersionNumber} • En vivo`, true);
                     }
-                } else if (!token) {
+                } else {
+                    // Respaldo inmediato vía jsDelivr purge/sin caché o raw si la API pública alcanzó límite
                     for (const branch of ['main', 'master']) {
-                        const rawUrl = `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${branch}/${cleanPath}?_t=${Date.now()}`;
+                        const rawUrl = `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${branch}/${cleanPath}?nocache=${Date.now()}`;
                         const rawResp = await fetchWithTimeout(rawUrl, { cache: 'no-store' }, 3000);
                         if (rawResp.ok) {
                             const parsed = await rawResp.json();
+                            const incomingMut = String(parsed.mutationId || '');
+                            if (incomingMut && incomingMut === lastAppliedMutationId) return false;
                             const incomingRev = Number(parsed.revision || parsed.versionDesplegada || 0);
-                            if (incomingRev < currentStateRevision || (Date.now() - lastLocalMutationAt < 15000 && incomingRev <= currentStateRevision)) {
-                                return false;
-                            }
                             return applyIncomingStateSnapshot(parsed, `GitHub v${incomingRev || deployedVersionNumber} • En vivo`, true);
                         }
                     }
@@ -1084,27 +1084,28 @@
 
         function startRealtimeGlobalSync() {
             if (realtimePollTimer) clearInterval(realtimePollTimer);
-            realtimePollTimer = setInterval(() => {
+            realtimePollTimer = setInterval(async () => {
                 if (document.hidden) return;
                 if (isSyncingNow && (Date.now() - syncStartedAt < 4000)) return;
                 isSyncingNow = true;
                 syncStartedAt = Date.now();
-                fetchLatestFromGithubQuietly().finally(() => {
+                try {
+                    await fetchLatestFromGithubQuietly();
+                    if (isFirebaseReady && db && currentUserAuth) {
+                        const liveSnap = await getDocs(collection(db, 'artifacts', appId, 'public', 'data', 'configuracion_sistema'));
+                        const liveDoc = liveSnap.docs.find(d => d.id === 'global_live_state');
+                        if (liveDoc) {
+                            const d = liveDoc.data();
+                            if (!d.mutationId || d.mutationId !== lastAppliedMutationId) {
+                                applyIncomingStateSnapshot(d, `En vivo • ${d.reason || 'Sincronizado'}`, true);
+                            }
+                        }
+                    }
+                } catch (e) {
+                } finally {
                     isSyncingNow = false;
-                });
-            }, 1200);
-
-            document.addEventListener('visibilitychange', () => {
-                if (!document.hidden) {
-                    isSyncingNow = false;
-                    window.forceGlobalServerSync(true);
                 }
-            });
-
-            window.addEventListener('focus', () => {
-                isSyncingNow = false;
-                window.forceGlobalServerSync(true);
-            });
+            }, 1000);
         }
 
         window.forceGlobalServerSync = async function(silent = false) {
