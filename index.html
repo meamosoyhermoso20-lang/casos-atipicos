@@ -149,25 +149,11 @@
                     <!-- Controles de Usuario y Administrador -->
                     <div class="flex items-center gap-2 sm:gap-3">
                         <!-- Indicador de Conexión al Servidor y Sincronización Global Activa -->
-                        <div id="live-sync-pill" onclick="forceGlobalServerSync(false)" title="Clic para sincronizar ahora con todos los dispositivos"
-                            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-pointer hover:bg-emerald-100 transition-colors max-w-[230px] sm:max-w-md">
+                        <div id="live-sync-pill" title="Sincronización y despliegue 100% automático activo para usuarios y administradores"
+                            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 max-w-[260px] sm:max-w-md select-none">
                             <span id="live-sync-dot" class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
-                            <span id="live-sync-text" class="truncate">GitHub Live • Al día</span>
+                            <span id="live-sync-text" class="truncate">Auto-Despliegue v<span id="header-deploy-version">1</span> • 100% Automático</span>
                         </div>
-
-                        <!-- Botón Desplegar Versión Actual (Visible para todos los usuarios y administradores) -->
-                        <button type="button" onclick="userTriggerLiveDeploy()" title="Desplegar y publicar la versión actual para todos los usuarios"
-                            class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-900 text-white hover:bg-slate-800 text-xs font-semibold transition-all shadow-sm">
-                            <i data-lucide="rocket" class="w-3.5 h-3.5 text-amber-400"></i>
-                            <span class="hidden xl:inline">Desplegar v<span id="header-deploy-version">1</span></span>
-                        </button>
-
-                        <!-- Botón Sincronizar Ahora -->
-                        <button type="button" onclick="forceGlobalServerSync(false)" title="Forzar actualización global instantánea desde GitHub y servidor"
-                            class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 text-xs font-semibold transition-all">
-                            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
-                            <span class="hidden xl:inline">Sincronizar</span>
-                        </button>
 
                         <!-- Botón Enlace en Vivo para todos los usuarios y administradores -->
                         <button type="button" onclick="copyGlobalShareLink()" title="Copiar enlace sincronizado en tiempo real para todos los usuarios y administradores"
@@ -703,12 +689,8 @@
                     </div>
 
                     <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
-                        <span class="text-[11px] text-slate-400">Auto-despliegue web y respaldo portátil:</span>
+                        <span class="text-[11px] text-slate-400">Despliegue 100% automático activo • Enlace y respaldo portátil:</span>
                         <div class="flex flex-wrap gap-2">
-                            <button type="button" onclick="autoDeployWebVersion('Despliegue manual desde Panel')" class="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-semibold transition-colors flex items-center gap-1.5">
-                                <i data-lucide="rocket" class="w-4 h-4 text-amber-400"></i>
-                                <span>Desplegar Última Versión Ahora</span>
-                            </button>
                             <button type="button" onclick="copyGlobalShareLink()" class="px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-semibold transition-colors flex items-center gap-1.5">
                                 <i data-lucide="share-2" class="w-4 h-4"></i>
                                 <span>Copiar URL Global Vinculada</span>
@@ -2005,15 +1987,15 @@
 
         window.userTriggerLiveDeploy = async function() {
             const authorName = sessionUser?.fullname || 'Usuario';
-            const reason = `Despliegue solicitado por ${authorName}`;
-            commitGlobalMutation(reason, null, false);
-            const ok = await pushSnapshotToGithub(reason);
-            if (ok) {
-                showToast(`Versión v${deployedVersionNumber} desplegada y sincronizada para todos.`, "success");
-            } else {
-                showToast(`Cambios sincronizados en servidor v${deployedVersionNumber}.`, "info");
+            updateServerLiveBadge(true, `Desplegando automáticamente v${deployedVersionNumber} • ${reason} (${authorName})...`);
+            recordDeployAuditEntry(deployedVersionNumber, reason, authorName, 'Auto-Broadcast Instantáneo', 0);
+
+            persistStateSnapshotLocally(true);
+            void broadcastServerMutationPulse(reason, mutationId, liveDraft);
+            if (pushToGithubNow) {
+                void pushSnapshotToGithub(reason);
             }
-        };
+        }
 
         window.quickUpdateStatus = async function(id, newStatus) {
             const idx = situacionesData.findIndex(r => String(r.id) === String(id));
@@ -2499,8 +2481,8 @@
                             githubConfig.lastSyncAt = Date.now();
                             githubConfig.lastCommitMsg = 'v' + targetVersion + ' - ' + activeReason + authorLabel + ` (${elapsedMs}ms)`;
                             updateGithubConfigUI();
-                            updateServerLiveBadge(true, `GitHub Deploy v${targetVersion} • Al día (${elapsedMs}ms)${authorLabel}`);
-                            recordDeployAuditEntry(targetVersion, activeReason, sessionUser?.fullname || 'Sistema', 'GitHub Deploy', elapsedMs);
+                            updateServerLiveBadge(true, `Auto-Despliegue v${targetVersion} • Sincronizado (${elapsedMs}ms)${authorLabel}`);
+                            recordDeployAuditEntry(targetVersion, activeReason, sessionUser?.fullname || 'Sistema', 'Auto-Deploy GitHub', elapsedMs);
 
                             if (isFirebaseReady && currentUserAuth) {
                                 const configDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'configuracion_sistema', 'github_sync');
