@@ -959,10 +959,11 @@
                 if (loginDetail) {
                     loginDetail.textContent = `Versión v${deployedVersionNumber} lista: ${reasonText}`;
                 }
+                // Aplicar automáticamente en vivo sin exigir recarga manual
                 const appBanner = document.getElementById('app-version-update-banner');
                 const loginBanner = document.getElementById('login-version-update-banner');
-                if (appBanner) appBanner.classList.remove('hidden');
-                if (loginBanner) loginBanner.classList.remove('hidden');
+                if (appBanner) appBanner.classList.add('hidden');
+                if (loginBanner) loginBanner.classList.add('hidden');
             }
 
             // Aplicar vista previa en tiempo real si otro usuario está modificando un registro activo
@@ -1016,11 +1017,11 @@
             renderTable();
             renderUsersTable();
             renderCareersTable();
-            updateServerLiveBadge(true, sourceLabel);
+            updateServerLiveBadge(true, `En vivo v${deployedVersionNumber} • ${snap.reason || sourceLabel}`);
 
             if (notifyRemoteUser && snap.reason) {
                 const author = snap.updatedBy ? ` (${snap.updatedBy})` : '';
-                showToast(`Actualización en vivo: ${snap.reason}${author}`, "info");
+                showToast(`Sincronizado al instante: ${snap.reason}${author}`, "success");
             }
             return true;
         }
