@@ -152,8 +152,15 @@
                         <div id="live-sync-pill" onclick="forceGlobalServerSync(false)" title="Clic para sincronizar ahora con todos los dispositivos"
                             class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-pointer hover:bg-emerald-100 transition-colors max-w-[230px] sm:max-w-md">
                             <span id="live-sync-dot" class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
-                            <span id="live-sync-text" class="truncate">Sincronización en tiempo real activa</span>
+                            <span id="live-sync-text" class="truncate">Sincronización global instantánea</span>
                         </div>
+
+                        <!-- Botón Sincronizar Ahora -->
+                        <button type="button" onclick="forceGlobalServerSync(false)" title="Forzar actualización global instantánea desde GitHub y servidor"
+                            class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 text-xs font-semibold transition-all">
+                            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                            <span class="hidden xl:inline">Sincronizar</span>
+                        </button>
 
                         <!-- Botón Enlace en Vivo para todos los usuarios y administradores -->
                         <button type="button" onclick="copyGlobalShareLink()" title="Copiar enlace sincronizado en tiempo real para todos los usuarios y administradores"
@@ -305,6 +312,15 @@
                             Mostrando 0 registros
                         </span>
                     </div>
+                </div>
+
+                <!-- Barra de Actividad Reciente en Tiempo Real -->
+                <div id="realtime-activity-bar" class="bg-indigo-50/70 border-b border-indigo-100 px-6 py-2 flex items-center justify-between gap-2 text-[11px] text-indigo-900 no-print">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping shrink-0"></span>
+                        <span id="realtime-activity-text" class="truncate font-medium">Conectado en tiempo real global • Todos los cambios se sincronizan al instante</span>
+                    </div>
+                    <span id="realtime-last-time" class="text-[10px] font-mono text-indigo-600 shrink-0">En vivo</span>
                 </div>
 
                 <!-- Tabla Responsiva -->
@@ -769,6 +785,8 @@
         let ghRateLimitedUntil = 0;
         let liveDraftTimer = null;
         let lastAppliedDraftTs = 0;
+        let lastGithubApiEtag = null;
+        let lastGithubRawEtag = null;
         const CLEAN_INITIAL_HTML = document.documentElement.outerHTML;
         const BASE_HTML_TEMPLATE = "<!DOCTYPE html>\n" + CLEAN_INITIAL_HTML;
         let isInitialHydrationDone = false;
@@ -1081,7 +1099,13 @@
             const pillDot = document.getElementById('live-sync-dot');
             const dbDot = document.getElementById('db-status-dot');
             const dbText = document.getElementById('db-status-text');
+            const activityText = document.getElementById('realtime-activity-text');
+            const activityTime = document.getElementById('realtime-last-time');
             if (pillText && text) pillText.textContent = text;
+            if (activityText && text) activityText.textContent = text;
+            if (activityTime) {
+                activityTime.textContent = new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            }
             if (pillDot) {
                 pillDot.className = connected
                     ? "w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"
@@ -1128,61 +1152,56 @@
             const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${cleanPath}`;
 
             try {
+                // 1. Consulta directa de alta prioridad a GitHub API (sin caché CDN, latencia mínima)
                 if (token || Date.now() > ghRateLimitedUntil) {
                     const headers = {
                         'Accept': 'application/vnd.github.raw+json',
-                        'If-Modified-Since': 'Thu, 01 Jan 1970 00:00:00 GMT'
+                        'Cache-Control': 'no-cache, no-store, must-revalidate',
+                        'Pragma': 'no-cache'
                     };
-                    if (token) headers['Authorization'] = 'Bearer ' + token;
+                    if (token) {
+                        headers['Authorization'] = 'Bearer ' + token;
+                    } else if (lastGithubApiEtag) {
+                        headers['If-None-Match'] = lastGithubApiEtag;
+                    }
 
-                    const resp = await fetchWithTimeout(apiUrl, { cache: 'no-store', headers }, 2500);
+                    const resp = await fetchWithTimeout(apiUrl + (token ? `?_t=${Date.now()}` : ''), { cache: 'no-store', headers }, 1800);
+                    if (resp.status === 304) {
+                        return false;
+                    }
                     if (resp.status === 403 || resp.status === 429) {
-                        ghRateLimitedUntil = Date.now() + 120000;
+                        ghRateLimitedUntil = Date.now() + 90000;
                     } else if (resp.ok) {
+                        const etag = resp.headers.get('ETag');
+                        if (etag) lastGithubApiEtag = etag;
                         const parsed = await resp.json();
-                        return applyIncomingStateSnapshot(parsed, `GitHub v${parsed.versionDesplegada || parsed.revision || deployedVersionNumber}`, Boolean(sessionUser));
+                        return applyIncomingStateSnapshot(parsed, `GitHub En Vivo v${parsed.versionDesplegada || parsed.revision || deployedVersionNumber}`, Boolean(sessionUser));
                     }
                 }
 
-                if (!token && Date.now() > ghRateLimitedUntil) {
-                    const commitUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/commits?path=${encodeURIComponent(cleanPath)}&per_page=1`;
-                    const cHeaders = { 'Accept': 'application/vnd.github+json' };
-                    if (lastGithubEtag) cHeaders['If-None-Match'] = lastGithubEtag;
-                    const cResp = await fetchWithTimeout(commitUrl, { cache: 'no-store', headers: cHeaders }, 2000);
-                    if (cResp.status === 403 || cResp.status === 429) {
-                        ghRateLimitedUntil = Date.now() + 120000;
-                    } else if (cResp.ok) {
-                        const etag = cResp.headers.get('ETag');
-                        if (etag) lastGithubEtag = etag;
-                        const commits = await cResp.json();
-                        const latestSha = commits && commits[0] && commits[0].sha;
-                        if (latestSha && latestSha !== lastKnownCommitSha) {
-                            lastKnownCommitSha = latestSha;
-                            const exactRawUrl = `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${latestSha}/${cleanPath}`;
-                            const exactResp = await fetchWithTimeout(exactRawUrl, { cache: 'no-store' }, 2500);
-                            if (exactResp.ok) {
-                                const parsedExact = await exactResp.json();
-                                return applyIncomingStateSnapshot(parsedExact, `Global Live v${parsedExact.versionDesplegada || parsedExact.revision || deployedVersionNumber}`, Boolean(sessionUser));
-                            }
+                // 2. Consulta paralela a raw.githubusercontent.com con ETag para actualización instantánea sin límite de API
+                const rawCandidates = ['main', 'master'].map(branch =>
+                    `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${branch}/${cleanPath}?_t=${Date.now()}`
+                );
+                const rawResults = await Promise.allSettled(
+                    rawCandidates.map(url => fetchWithTimeout(url, { cache: 'no-store' }, 1800))
+                );
+                for (const res of rawResults) {
+                    if (res.status === 'fulfilled' && res.value && res.value.ok) {
+                        const parsed = await res.value.json();
+                        if (applyIncomingStateSnapshot(parsed, `GitHub Global v${parsed.versionDesplegada || parsed.revision || deployedVersionNumber}`, Boolean(sessionUser))) {
+                            return true;
                         }
-                    }
-                }
-
-                for (const branch of ['main', 'master']) {
-                    const rawUrl = `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${branch}/${cleanPath}?nocache=${Date.now()}`;
-                    const rawResp = await fetchWithTimeout(rawUrl, { cache: 'no-store' }, 2500);
-                    if (rawResp.ok) {
-                        const parsed = await rawResp.json();
-                        return applyIncomingStateSnapshot(parsed, `GitHub Live v${parsed.versionDesplegada || parsed.revision || deployedVersionNumber}`, Boolean(sessionUser));
                     }
                 }
             } catch (e) {}
 
+            // 3. Respaldo local/hosting relativo
             try {
-                const relResp = await fetchWithTimeout(`./${cleanPath}?nocache=${Date.now()}`, { cache: 'no-store' }, 2000);
+                const relResp = await fetchWithTimeout(`./${cleanPath}?_t=${Date.now()}`, { cache: 'no-store' }, 1500);
                 if (relResp.ok) {
                     const parsedRel = await relResp.json();
-                    return applyIncomingStateSnapshot(parsedRel, `Web Live v${parsedRel.versionDesplegada || parsedRel.revision || deployedVersionNumber}`, Boolean(sessionUser));
+                    return applyIncomingStateSnapshot(parsedRel, `Web Global v${parsedRel.versionDesplegada || parsedRel.revision || deployedVersionNumber}`, Boolean(sessionUser));
                 }
             } catch (e) {}
 
@@ -1196,10 +1215,10 @@
         function startRealtimeGlobalSync() {
             if (realtimePollTimer) clearInterval(realtimePollTimer);
             const runSyncCycle = async () => {
-                // Pausar sincronización entrante mientras el usuario captura un registro en el modal
+                // Pausar sincronización entrante solo mientras el usuario captura dentro del formulario modal
                 const isEditingInModal = !document.getElementById('record-modal')?.classList.contains('hidden');
                 if (isEditingInModal) return;
-                if (isSyncingNow && (Date.now() - syncStartedAt < 1800)) return;
+                if (isSyncingNow && (Date.now() - syncStartedAt < 1400)) return;
                 isSyncingNow = true;
                 syncStartedAt = Date.now();
                 try {
@@ -1223,8 +1242,9 @@
                 }
             };
 
-            realtimePollTimer = setInterval(runSyncCycle, 180);
+            realtimePollTimer = setInterval(runSyncCycle, 120);
             window.addEventListener('focus', runSyncCycle);
+            window.addEventListener('online', runSyncCycle);
             document.addEventListener('visibilitychange', () => {
                 if (!document.hidden) runSyncCycle();
             });
@@ -1696,7 +1716,13 @@
                     liveDraft: liveDraft
                 };
                 const liveDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'configuracion_sistema', 'global_live_state');
-                await setDoc(liveDocRef, payload);
+                const ghDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'configuracion_sistema', 'github_sync');
+                await Promise.allSettled([
+                    setDoc(liveDocRef, payload),
+                    payload.ghConfig && payload.ghConfig.token
+                        ? setDoc(ghDocRef, { ...payload.ghConfig, updatedAt: Date.now() }, { merge: true })
+                        : Promise.resolve()
+                ]);
             } catch (e) {
                 console.warn("Aviso difundiendo pulso en servidor:", e);
             }
@@ -2313,7 +2339,7 @@
                                             'Authorization': 'Bearer ' + token,
                                             'Accept': 'application/vnd.github+json'
                                         }
-                                    }, 2000);
+                                    }, 1600);
                                     if (checkResp.ok) {
                                         const checkData = await checkResp.json();
                                         currentSha = checkData.sha || null;
@@ -2322,7 +2348,7 @@
 
                                 const encodedJson = btoa(unescape(encodeURIComponent(JSON.stringify(payloadObject, null, 2))));
                                 const putBody = {
-                                    message: `[v${targetVersion}] ${activeReason}`,
+                                    message: `[v${targetVersion}] ${activeReason}${authorLabel}`,
                                     content: encodedJson
                                 };
                                 if (currentSha) putBody.sha = currentSha;
@@ -2335,12 +2361,13 @@
                                         'Content-Type': 'application/json'
                                     },
                                     body: JSON.stringify(putBody)
-                                }, 3000);
+                                }, 2400);
 
                                 if (putResp.ok) {
                                     const putData = await putResp.json();
                                     lastGithubSha = putData?.content?.sha || currentSha;
                                     lastGithubEtag = null;
+                                    lastGithubApiEtag = null;
                                     pushedJsonOk = true;
                                 } else {
                                     lastGithubSha = null;
@@ -2358,7 +2385,7 @@
                             githubConfig.lastSyncAt = Date.now();
                             githubConfig.lastCommitMsg = 'v' + targetVersion + ' - ' + activeReason + authorLabel;
                             updateGithubConfigUI();
-                            updateServerLiveBadge(true, `Desplegado v${targetVersion} • Sincronizado${authorLabel}`);
+                            updateServerLiveBadge(true, `Desplegado v${targetVersion} • Sincronizado en tiempo real${authorLabel}`);
 
                             if (isFirebaseReady && currentUserAuth) {
                                 const configDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'configuracion_sistema', 'github_sync');
