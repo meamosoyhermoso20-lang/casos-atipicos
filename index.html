@@ -883,29 +883,40 @@
         function applyIncomingStateSnapshot(snap, sourceLabel = "Servidor en vivo", notifyRemoteUser = false) {
             if (!snap || typeof snap !== 'object') return false;
             const incomingRev = Number(snap.revision || snap.versionDesplegada || 0);
+            const incomingVer = Number(snap.deployedVersion || snap.versionDesplegada || incomingRev || 0);
             const incomingMutationId = String(snap.mutationId || '');
             const incomingUpdatedAt = Number(snap.updatedAt || (snap.ultimaActualizacion ? Date.parse(snap.ultimaActualizacion) : 0) || 0);
 
-            // Evitar aplicar de nuevo una mutación que este mismo cliente ya aplicó
+            // Evitar aplicar dos veces exactamente la misma mutación ya procesada
             if (incomingMutationId && incomingMutationId === lastAppliedMutationId) {
                 return false;
             }
 
-            // Permitir cualquier actualización remota con sello de tiempo más reciente o distinto mutationId real
+            // Resolver por sello temporal más reciente o versión superior (nunca quedarse trabado en una versión vieja)
             const isNewerTimestamp = incomingUpdatedAt > 0 && incomingUpdatedAt > lastAppliedUpdatedAt;
-            const isHigherRevision = incomingRev > currentStateRevision;
-            if (!isNewerTimestamp && !isHigherRevision) {
+            const isHigherVersion = incomingVer > deployedVersionNumber || incomingRev > currentStateRevision;
+            if (!isNewerTimestamp && !isHigherVersion) {
                 if (currentStateRevision > 0 && incomingRev > 0 && incomingRev < currentStateRevision) {
                     return false;
                 }
-                if (Date.now() - lastLocalMutationAt < 6000 && !incomingMutationId) {
+                if (Date.now() - lastLocalMutationAt < 4000 && !incomingMutationId) {
                     return false;
                 }
             }
 
             const nextFingerprint = computeStateFingerprint(snap);
-            if (nextFingerprint === lastAppliedFingerprint && (!incomingMutationId || incomingMutationId === lastAppliedMutationId)) {
+            if (nextFingerprint === lastAppliedFingerprint && incomingVer <= deployedVersionNumber && (!incomingMutationId || incomingMutationId === lastAppliedMutationId)) {
                 return false;
+            }
+
+            // Heredar configuración de servidor/GitHub automáticamente si el dispositivo aún no la tenía
+            if (snap.ghConfig && snap.ghConfig.owner && snap.ghConfig.repo) {
+                const mergedCfg = { ...(githubConfig || {}), ...snap.ghConfig };
+                if (!githubConfig || !githubConfig.owner || (!githubConfig.token && snap.ghConfig.token)) {
+                    githubConfig = mergedCfg;
+                    try { window.name = 'CE_GH_CFG:' + JSON.stringify(githubConfig); } catch (e) {}
+                    updateGithubConfigUI();
+                }
             }
 
             if (Array.isArray(snap.deletedRecordIds)) {
@@ -937,11 +948,16 @@
                 lastAppliedMutationId = incomingMutationId;
             }
 
-            if (snap.deployedVersion && Number(snap.deployedVersion) > deployedVersionNumber) {
-                deployedVersionNumber = Number(snap.deployedVersion);
+            if (incomingVer > deployedVersionNumber) {
+                deployedVersionNumber = incomingVer;
+                const reasonText = snap.reason || snap.motivo || 'Cambios sincronizados en vivo';
                 const bannerDetail = document.getElementById('app-version-banner-detail');
-                if (bannerDetail && snap.reason) {
-                    bannerDetail.textContent = `Versión v${deployedVersionNumber} desplegada y aplicada en vivo: ${snap.reason}`;
+                if (bannerDetail) {
+                    bannerDetail.textContent = `Versión v${deployedVersionNumber} aplicada automáticamente en tiempo real: ${reasonText}`;
+                }
+                const loginDetail = document.getElementById('login-version-detail');
+                if (loginDetail) {
+                    loginDetail.textContent = `Versión v${deployedVersionNumber} lista: ${reasonText}`;
                 }
                 const appBanner = document.getElementById('app-version-update-banner');
                 const loginBanner = document.getElementById('login-version-update-banner');
@@ -2117,11 +2133,14 @@
 
                         const payloadObject = {
                             mutationId: lastAppliedMutationId,
+                            updatedAt: lastAppliedUpdatedAt || Date.now(),
                             revision: currentStateRevision,
+                            deployedVersion: targetVersion,
                             versionDesplegada: targetVersion,
                             ultimaActualizacion: new Date().toISOString(),
                             actualizadoPor: sessionUser?.fullname || 'Sistema Control Escolar',
                             motivo: activeReason,
+                            reason: activeReason,
                             totalRegistros: situacionesData.length,
                             situaciones: situacionesData,
                             licenciaturas: systemCareersData.map(c => typeof c === 'string' ? c : c.name),
@@ -2130,30 +2149,31 @@
                             deletedUserIds: Array.from(deletedUserIds)
                         };
 
-                        let currentSha = lastGithubSha;
-                        if (!currentSha) {
-                            const checkResp = await fetchWithTimeout(apiUrl + '?_t=' + Date.now(), {
-                                cache: 'no-store',
-                                headers: {
-                                    'Authorization': 'Bearer ' + token,
-                                    'Accept': 'application/vnd.github+json'
+                        let pushedJsonOk = false;
+                        for (let attempt = 0; attempt < 2 && !pushedJsonOk; attempt++) {
+                            let currentSha = attempt === 0 ? lastGithubSha : null;
+                            if (!currentSha) {
+                                const checkResp = await fetchWithTimeout(apiUrl + '?_t=' + Date.now(), {
+                                    cache: 'no-store',
+                                    headers: {
+                                        'Authorization': 'Bearer ' + token,
+                                        'Accept': 'application/vnd.github+json'
+                                    }
+                                }, 3000);
+                                if (checkResp.ok) {
+                                    const checkData = await checkResp.json();
+                                    currentSha = checkData.sha || null;
                                 }
-                            }, 2500);
-                            if (checkResp.ok) {
-                                const checkData = await checkResp.json();
-                                currentSha = checkData.sha || null;
                             }
-                        }
 
-                        const encodedJson = btoa(unescape(encodeURIComponent(JSON.stringify(payloadObject, null, 2))));
-                        const putBody = {
-                            message: `[v${targetVersion}] ${activeReason}`,
-                            content: encodedJson
-                        };
-                        if (currentSha) putBody.sha = currentSha;
+                            const encodedJson = btoa(unescape(encodeURIComponent(JSON.stringify(payloadObject, null, 2))));
+                            const putBody = {
+                                message: `[v${targetVersion}] ${activeReason}`,
+                                content: encodedJson
+                            };
+                            if (currentSha) putBody.sha = currentSha;
 
-                        const [putResp] = await Promise.all([
-                            fetchWithTimeout(apiUrl, {
+                            const putResp = await fetchWithTimeout(apiUrl, {
                                 method: 'PUT',
                                 headers: {
                                     'Authorization': 'Bearer ' + token,
@@ -2161,30 +2181,36 @@
                                     'Content-Type': 'application/json'
                                 },
                                 body: JSON.stringify(putBody)
-                            }, 4000),
-                            autoDeployWebVersion(activeReason, true)
-                        ]);
+                            }, 4500);
 
-                        if (!putResp.ok) {
-                            lastGithubSha = null;
-                            continue;
+                            if (putResp.ok) {
+                                const putData = await putResp.json();
+                                lastGithubSha = putData?.content?.sha || currentSha;
+                                lastGithubEtag = null;
+                                pushedJsonOk = true;
+                            } else {
+                                lastGithubSha = null;
+                            }
                         }
 
-                        const putData = await putResp.json();
-                        lastGithubSha = putData?.content?.sha || currentSha;
-                        lastGithubEtag = null;
-                        deployedVersionNumber = targetVersion;
-                        githubConfig.lastSyncAt = Date.now();
-                        githubConfig.lastCommitMsg = 'v' + targetVersion + ' - ' + activeReason;
-                        updateGithubConfigUI();
+                        // Desplegar también index.html actualizado con auto-reintento de SHA
+                        await autoDeployWebVersion(activeReason, true);
 
-                        if (isFirebaseReady && currentUserAuth) {
-                            const configDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'configuracion_sistema', 'github_sync');
-                            setDoc(configDocRef, {
-                                lastSyncAt: githubConfig.lastSyncAt,
-                                lastCommitMsg: githubConfig.lastCommitMsg,
-                                deployedVersion: targetVersion
-                            }, { merge: true }).catch(() => {});
+                        if (pushedJsonOk) {
+                            deployedVersionNumber = targetVersion;
+                            githubConfig.lastSyncAt = Date.now();
+                            githubConfig.lastCommitMsg = 'v' + targetVersion + ' - ' + activeReason;
+                            updateGithubConfigUI();
+                            updateServerLiveBadge(true, `Desplegado v${targetVersion} • Sincronizado`);
+
+                            if (isFirebaseReady && currentUserAuth) {
+                                const configDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'configuracion_sistema', 'github_sync');
+                                setDoc(configDocRef, {
+                                    lastSyncAt: githubConfig.lastSyncAt,
+                                    lastCommitMsg: githubConfig.lastCommitMsg,
+                                    deployedVersion: targetVersion
+                                }, { merge: true }).catch(() => {});
+                            }
                         }
                     }
                     return true;
@@ -2200,7 +2226,7 @@
             return githubPushQueue;
         }
 
-        // Auto-despliegue continuo de la última versión de index.html en GitHub Pages
+        // Auto-despliegue continuo de la última versión de index.html en GitHub Pages con recuperación automática de SHA
         async function autoDeployWebVersion(reason = "Actualización automática", silent = false) {
             if (!githubConfig || !githubConfig.owner || !githubConfig.repo || !githubConfig.token) {
                 if (!silent) showToast("Configura tu repositorio de GitHub primero.", "error");
@@ -2210,78 +2236,80 @@
             const targetVersion = Math.max(currentStateRevision, deployedVersionNumber);
             const htmlApiUrl = 'https://api.github.com/repos/' + encodeURIComponent(owner) + '/' + encodeURIComponent(repo) + '/contents/index.html';
 
-            try {
-                let currentHtmlSha = lastDeployedHtmlSha;
-                if (!currentHtmlSha) {
-                    const checkResp = await fetchWithTimeout(htmlApiUrl + '?_t=' + Date.now(), {
-                        cache: 'no-store',
+            const publicConfigObj = { owner, repo, path, token };
+            const snapshotObj = {
+                mutationId: lastAppliedMutationId,
+                updatedAt: lastAppliedUpdatedAt || Date.now(),
+                revision: currentStateRevision,
+                deployedVersion: targetVersion,
+                situaciones: situacionesData,
+                usuariosOperativos: systemUsersData,
+                licenciaturas: systemCareersData.map(c => typeof c === 'string' ? c : c.name),
+                deletedRecordIds: Array.from(deletedRecordIds),
+                deletedUserIds: Array.from(deletedUserIds)
+            };
+
+            let rawHtml = BASE_HTML_TEMPLATE;
+            rawHtml = rawHtml.replace(
+                /const EMBEDDED_GH_CONFIG = [\s\S]*?;\n/,
+                'const EMBEDDED_GH_CONFIG = ' + JSON.stringify(publicConfigObj) + ';\n'
+            );
+            rawHtml = rawHtml.replace(
+                /const EMBEDDED_INITIAL_SNAPSHOT = [\s\S]*?;\n/,
+                'const EMBEDDED_INITIAL_SNAPSHOT = ' + JSON.stringify(snapshotObj) + ';\n'
+            );
+            const encodedHtml = btoa(unescape(encodeURIComponent(rawHtml)));
+
+            for (let attempt = 0; attempt < 2; attempt++) {
+                try {
+                    let currentHtmlSha = attempt === 0 ? lastDeployedHtmlSha : null;
+                    if (!currentHtmlSha) {
+                        const checkResp = await fetchWithTimeout(htmlApiUrl + '?_t=' + Date.now(), {
+                            cache: 'no-store',
+                            headers: {
+                                'Authorization': 'Bearer ' + token,
+                                'Accept': 'application/vnd.github+json'
+                            }
+                        }, 4500);
+                        if (checkResp.ok) {
+                            const checkData = await checkResp.json();
+                            currentHtmlSha = checkData.sha || null;
+                        }
+                    }
+
+                    const bodyPayload = {
+                        message: '[Auto-Deploy v' + targetVersion + '] ' + reason,
+                        content: encodedHtml
+                    };
+                    if (currentHtmlSha) bodyPayload.sha = currentHtmlSha;
+
+                    const putResp = await fetchWithTimeout(htmlApiUrl, {
+                        method: 'PUT',
                         headers: {
                             'Authorization': 'Bearer ' + token,
-                            'Accept': 'application/vnd.github+json'
+                            'Accept': 'application/vnd.github+json',
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify(bodyPayload)
+                    }, 7000);
+
+                    if (putResp.ok) {
+                        const putData = await putResp.json();
+                        lastDeployedHtmlSha = putData?.content?.sha || currentHtmlSha;
+                        deployedVersionNumber = targetVersion;
+                        updateServerLiveBadge(true, 'Desplegado v' + targetVersion + ' • En vivo');
+                        if (!silent) {
+                            showToast('Versión v' + targetVersion + ' desplegada automáticamente en GitHub.', "success");
                         }
-                    }, 4500);
-                    if (checkResp.ok) {
-                        const checkData = await checkResp.json();
-                        currentHtmlSha = checkData.sha || null;
+                        return true;
                     }
+                    lastDeployedHtmlSha = null;
+                } catch (err) {
+                    lastDeployedHtmlSha = null;
+                    console.warn("Aviso en auto-despliegue web:", err);
                 }
-
-                const publicConfigObj = { owner, repo, path, token };
-                const snapshotObj = {
-                    mutationId: lastAppliedMutationId,
-                    revision: currentStateRevision,
-                    deployedVersion: targetVersion,
-                    situaciones: situacionesData,
-                    usuariosOperativos: systemUsersData,
-                    licenciaturas: systemCareersData.map(c => typeof c === 'string' ? c : c.name),
-                    deletedRecordIds: Array.from(deletedRecordIds),
-                    deletedUserIds: Array.from(deletedUserIds)
-                };
-
-                let rawHtml = BASE_HTML_TEMPLATE;
-                rawHtml = rawHtml.replace(
-                    /const EMBEDDED_GH_CONFIG = [\s\S]*?;\n/,
-                    'const EMBEDDED_GH_CONFIG = ' + JSON.stringify(publicConfigObj) + ';\n'
-                );
-                rawHtml = rawHtml.replace(
-                    /const EMBEDDED_INITIAL_SNAPSHOT = [\s\S]*?;\n/,
-                    'const EMBEDDED_INITIAL_SNAPSHOT = ' + JSON.stringify(snapshotObj) + ';\n'
-                );
-
-                const encodedHtml = btoa(unescape(encodeURIComponent(rawHtml)));
-                const bodyPayload = {
-                    message: '[Auto-Deploy v' + targetVersion + '] ' + reason,
-                    content: encodedHtml
-                };
-                if (currentHtmlSha) bodyPayload.sha = currentHtmlSha;
-
-                const putResp = await fetchWithTimeout(htmlApiUrl, {
-                    method: 'PUT',
-                    headers: {
-                        'Authorization': 'Bearer ' + token,
-                        'Accept': 'application/vnd.github+json',
-                        'Content-Type': 'application/json'
-                    },
-                    body: JSON.stringify(bodyPayload)
-                }, 7000);
-
-                if (putResp.ok) {
-                    const putData = await putResp.json();
-                    lastDeployedHtmlSha = putData?.content?.sha || currentHtmlSha;
-                    deployedVersionNumber = targetVersion;
-                    updateServerLiveBadge(true, 'Desplegado v' + targetVersion + ' • En vivo');
-                    if (!silent) {
-                        showToast('Versión v' + targetVersion + ' desplegada automáticamente en GitHub.', "success");
-                    }
-                    return true;
-                }
-                lastDeployedHtmlSha = null;
-                return false;
-            } catch (err) {
-                lastDeployedHtmlSha = null;
-                console.warn("Aviso en auto-despliegue web:", err);
-                return false;
             }
+            return false;
         }
         window.autoDeployWebVersion = autoDeployWebVersion;
 
