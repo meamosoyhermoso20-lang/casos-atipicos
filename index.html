@@ -1056,7 +1056,11 @@
             updateLoginGlobalSyncStatus(false);
             updateLicenciaturaFilter();
             updateGrupoFilter();
-            updateRecordCareerSelect();
+            // Conservar la licenciatura que el usuario está seleccionando en el modal si está abierto
+            const modalOpen = !document.getElementById('record-modal')?.classList.contains('hidden');
+            const currentCareerVal = modalOpen ? (document.getElementById('field-licenciatura')?.value || '') : '';
+            const currentCustomCareerVal = modalOpen ? (document.getElementById('field-licenciatura-custom')?.value || '') : '';
+            updateRecordCareerSelect(currentCareerVal === '__custom__' ? currentCustomCareerVal : currentCareerVal);
             updateDashboardStats();
             renderTable();
             renderUsersTable();
@@ -1235,7 +1239,7 @@
                             updatedAt: Date.now()
                         };
                     }
-                    commitGlobalMutation(`Edición en vivo (${alumno || matricula || existingId})`, draftObj);
+                    commitGlobalMutation(`Edición en vivo (${alumno || matricula || existingId})`, draftObj, false);
                 } else if (alumno || matricula || incidencia || accion || comentario) {
                     const tempId = 'live-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6);
                     const idInput = document.getElementById('record-id');
@@ -1244,7 +1248,7 @@
                         id: tempId,
                         matricula: matricula || 'PENDIENTE',
                         alumno: alumno || 'EN CAPTURA...',
-                        licenciatura: licenciatura || (getAllCareerNames()[0] || 'Por definir'),
+                        licenciatura: licenciatura || '',
                         grupo: grupo || 'S/G',
                         estado,
                         incidencia,
@@ -1254,15 +1258,15 @@
                     };
                     situacionesData.unshift(newLiveRec);
                     draftObj.recordId = tempId;
-                    commitGlobalMutation(`Nuevo dato en vivo (${newLiveRec.alumno})`, draftObj);
+                    commitGlobalMutation(`Nuevo dato en vivo (${newLiveRec.alumno})`, draftObj, false);
                 }
-            }, 50);
+            }, 10);
         };
 
         function startRealtimeGlobalSync() {
             if (realtimePollTimer) clearInterval(realtimePollTimer);
             const runSyncCycle = async () => {
-                if (isSyncingNow && (Date.now() - syncStartedAt < 2000)) return;
+                if (isSyncingNow && (Date.now() - syncStartedAt < 1200)) return;
                 isSyncingNow = true;
                 syncStartedAt = Date.now();
                 try {
@@ -1286,7 +1290,7 @@
                 }
             };
 
-            realtimePollTimer = setInterval(runSyncCycle, 250);
+            realtimePollTimer = setInterval(runSyncCycle, 120);
             window.addEventListener('focus', runSyncCycle);
             document.addEventListener('visibilitychange', () => {
                 if (!document.hidden) runSyncCycle();
@@ -1697,6 +1701,13 @@
         function updateRecordCareerSelect(selectedValue = '') {
             const select = document.getElementById('field-licenciatura');
             if (!select) return;
+            const customInput = document.getElementById('field-licenciatura-custom');
+            const prevSelectVal = select.value;
+            const prevCustomVal = customInput ? customInput.value : '';
+            const effectiveSelected = selectedValue !== ''
+                ? selectedValue
+                : (prevSelectVal === '__custom__' ? prevCustomVal : prevSelectVal);
+
             const careers = getAllCareerNames();
             select.innerHTML = `<option value="">Seleccione una licenciatura...</option>`;
             careers.forEach(name => {
@@ -1710,16 +1721,26 @@
             customOpt.textContent = '+ Otra licenciatura (escribir manualmente)...';
             select.appendChild(customOpt);
 
-            if (selectedValue) {
-                if (careers.includes(selectedValue)) {
-                    select.value = selectedValue;
+            if (prevSelectVal === '__custom__' && !selectedValue) {
+                select.value = '__custom__';
+                if (customInput) {
+                    customInput.classList.remove('hidden');
+                    customInput.required = true;
+                    customInput.value = prevCustomVal;
+                }
+            } else if (effectiveSelected) {
+                if (careers.includes(effectiveSelected)) {
+                    select.value = effectiveSelected;
+                    if (customInput && !selectedValue) {
+                        customInput.classList.add('hidden');
+                        customInput.required = false;
+                    }
                 } else {
                     select.value = '__custom__';
-                    const customInput = document.getElementById('field-licenciatura-custom');
                     if (customInput) {
                         customInput.classList.remove('hidden');
                         customInput.required = true;
-                        customInput.value = selectedValue;
+                        customInput.value = effectiveSelected;
                     }
                 }
             }
@@ -1754,15 +1775,19 @@
 
         window.handleRecordCareerSelectChange = function(selectEl) {
             const customInput = document.getElementById('field-licenciatura-custom');
-            if (!customInput) return;
-            if (selectEl.value === '__custom__') {
-                customInput.classList.remove('hidden');
-                customInput.required = true;
-                customInput.focus();
-            } else {
-                customInput.classList.add('hidden');
-                customInput.required = false;
-                customInput.value = '';
+            if (customInput) {
+                if (selectEl.value === '__custom__') {
+                    customInput.classList.remove('hidden');
+                    customInput.required = true;
+                    customInput.focus();
+                } else {
+                    customInput.classList.add('hidden');
+                    customInput.required = false;
+                    customInput.value = '';
+                }
+            }
+            if (typeof window.scheduleLiveDraftBroadcast === 'function') {
+                window.scheduleLiveDraftBroadcast();
             }
         };
 
@@ -1869,7 +1894,7 @@
             }).join('');
             if (window.lucide) window.lucide.createIcons();
         }
-        function commitGlobalMutation(reason = "Actualización", liveDraft = null) {
+        function commitGlobalMutation(reason = "Actualización", liveDraft = null, pushToGithubNow = true) {
             currentStateRevision += 1;
             deployedVersionNumber = Math.max(deployedVersionNumber + 1, currentStateRevision);
             const nowTs = Math.max(Date.now(), lastAppliedUpdatedAt + 1);
@@ -1898,10 +1923,14 @@
             };
             lastAppliedFingerprint = computeStateFingerprint(snap);
 
+            const modalOpen = !document.getElementById('record-modal')?.classList.contains('hidden');
+            const currentCareerVal = modalOpen ? (document.getElementById('field-licenciatura')?.value || '') : '';
+            const currentCustomCareerVal = modalOpen ? (document.getElementById('field-licenciatura-custom')?.value || '') : '';
+
             updateLoginGlobalSyncStatus(false);
             updateLicenciaturaFilter();
             updateGrupoFilter();
-            updateRecordCareerSelect();
+            updateRecordCareerSelect(currentCareerVal === '__custom__' ? currentCustomCareerVal : currentCareerVal);
             updateDashboardStats();
             renderTable();
             renderUsersTable();
@@ -1910,7 +1939,9 @@
 
             persistStateSnapshotLocally(true);
             void broadcastServerMutationPulse(reason, mutationId, liveDraft);
-            void pushSnapshotToGithub(reason);
+            if (pushToGithubNow) {
+                void pushSnapshotToGithub(reason);
+            }
         }
 
         window.quickUpdateStatus = async function(id, newStatus) {
