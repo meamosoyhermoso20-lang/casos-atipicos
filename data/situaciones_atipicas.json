@@ -1,12 +1,25 @@
 {
-  "mutationId": "mut-1796837799471-jauke",
-  "revision": 1796837799471,
-  "versionDesplegada": 1796837799471,
-  "ultimaActualizacion": "2026-12-09T17:36:39.496Z",
+  "mutationId": "mut-1796837855141-lxx6r",
+  "revision": 1796837855141,
+  "versionDesplegada": 1796837855141,
+  "ultimaActualizacion": "2026-12-09T17:37:35.165Z",
   "actualizadoPor": "Administrador General",
-  "motivo": "Eliminación (123)",
-  "totalRegistros": 6,
+  "motivo": "Nuevo registro (465)",
+  "totalRegistros": 7,
   "situaciones": [
+    {
+      "id": "sit-1796837855140",
+      "matricula": "465",
+      "alumno": "465",
+      "licenciatura": "Ingeniería en Sistemas Computacionales",
+      "grupo": "465",
+      "estado": "pendiente",
+      "incidencia": "465",
+      "accion": "456",
+      "comentario": "",
+      "updatedAt": 1796837855140,
+      "updatedBy": "Administrador General"
+    },
     {
       "id": "sit-1796836837270",
       "matricula": "123",
