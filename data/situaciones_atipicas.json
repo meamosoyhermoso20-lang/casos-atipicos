@@ -1,15 +1,28 @@
 {
-  "mutationId": "1796847352903-sf735g",
-  "updatedAt": 1796847352903,
-  "revision": 1796837893967,
-  "deployedVersion": 1796837893967,
-  "versionDesplegada": 1796837893967,
-  "ultimaActualizacion": "2026-12-09T20:16:57.774Z",
+  "mutationId": "1796847446146-kn78fj",
+  "updatedAt": 1796847446146,
+  "revision": 1796837893968,
+  "deployedVersion": 1796837893968,
+  "versionDesplegada": 1796837893968,
+  "ultimaActualizacion": "2026-12-09T20:17:26.167Z",
   "actualizadoPor": "Administrador General",
-  "motivo": "Configuración y despliegue inicial",
-  "reason": "Configuración y despliegue inicial",
-  "totalRegistros": 0,
-  "situaciones": [],
+  "motivo": "Nuevo registro (132)",
+  "reason": "Nuevo registro (132)",
+  "totalRegistros": 1,
+  "situaciones": [
+    {
+      "id": "sit-1796847446146-yxqd",
+      "matricula": "123",
+      "alumno": "132",
+      "licenciatura": "Ingeniería en Sistemas Computacionales",
+      "grupo": "132",
+      "estado": "critica",
+      "incidencia": "132",
+      "accion": "132",
+      "comentario": "132",
+      "updatedAt": 1796847446146
+    }
+  ],
   "licenciaturas": [
     "Licenciatura en Derecho",
     "Licenciatura en Administración de Empresas",
