@@ -727,8 +727,8 @@
         let db = null;
         let auth = null;
         let currentUserAuth = null;
-        let appId = typeof __app_id !== 'undefined' ? __app_id : 'control-escolar-atipicas';
-
+        const appId = 'control-escolar-atipicas-global-v1';
+        const legacyAppId = typeof __app_id !== 'undefined' ? __app_id : 'control-escolar-atipicas';
         // Estado de la aplicación
         let sessionRole = null; // 'admin' | 'editor' | 'viewer'
         let sessionUser = null;
@@ -1062,8 +1062,7 @@
         async function broadcastServerMutationPulse(reason, mutationId) {
             if (!isFirebaseReady || !db || !currentUserAuth) return;
             try {
-                const liveDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'configuracion_sistema', 'global_live_state');
-                await setDoc(liveDocRef, {
+                const payload = {
                     mutationId: mutationId || lastAppliedMutationId,
                     revision: currentStateRevision,
                     deployedVersion: deployedVersionNumber,
@@ -1075,7 +1074,14 @@
                     licenciaturas: systemCareersData,
                     deletedRecordIds: Array.from(deletedRecordIds),
                     deletedUserIds: Array.from(deletedUserIds)
-                });
+                };
+                const liveDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'configuracion_sistema', 'global_live_state');
+                const writes = [setDoc(liveDocRef, payload)];
+                if (legacyAppId && legacyAppId !== appId) {
+                    const legacyLiveRef = doc(db, 'artifacts', legacyAppId, 'public', 'data', 'configuracion_sistema', 'global_live_state');
+                    writes.push(setDoc(legacyLiveRef, payload));
+                }
+                await Promise.allSettled(writes);
             } catch (e) {
                 console.warn("Aviso difundiendo pulso en servidor:", e);
             }
@@ -1237,7 +1243,7 @@
 
             try {
                 if ('BroadcastChannel' in window) {
-                    localBroadcastChannel = new BroadcastChannel('control_escolar_sync_' + appId);
+                    localBroadcastChannel = new BroadcastChannel('control_escolar_sync_global_v1');
                     localBroadcastChannel.onmessage = (ev) => {
                         if (ev.data && ev.data.type === 'STATE_SYNC' && ev.data.snap) {
                             applyIncomingStateSnapshot(ev.data.snap, "Sincronizado entre pestañas");
