@@ -1,27 +1,15 @@
 {
-  "mutationId": "1796848524344-9swehe",
-  "updatedAt": 1796848524344,
-  "revision": 1796837893976,
-  "deployedVersion": 1796837893976,
-  "versionDesplegada": 1796837893976,
-  "ultimaActualizacion": "2026-12-09T20:35:24.367Z",
+  "mutationId": "1796848527353-wxvvty",
+  "updatedAt": 1796848527353,
+  "revision": 1796837893977,
+  "deployedVersion": 1796837893977,
+  "versionDesplegada": 1796837893977,
+  "ultimaActualizacion": "2026-12-09T20:35:27.658Z",
   "actualizadoPor": "Administrador General",
   "motivo": "Registro eliminado (132 (132))",
   "reason": "Registro eliminado (132 (132))",
-  "totalRegistros": 2,
+  "totalRegistros": 1,
   "situaciones": [
-    {
-      "id": "sit-1796847743427-em7v",
-      "matricula": "132",
-      "alumno": "132",
-      "licenciatura": "Ingeniería en Sistemas Computacionales",
-      "grupo": "123",
-      "estado": "pendiente",
-      "incidencia": "132",
-      "accion": "132",
-      "comentario": "",
-      "updatedAt": 1796847743427
-    },
     {
       "id": "sit-1796847446146-yxqd",
       "matricula": "123",
@@ -60,7 +48,8 @@
     "sit-1796846719513-zyp1",
     "local-1796770222591",
     "sit-1796847633630-5ph1",
-    "live-1796848515593-a9ii"
+    "live-1796848515593-a9ii",
+    "sit-1796847743427-em7v"
   ],
   "deletedUserIds": []
 }
