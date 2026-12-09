@@ -1111,6 +1111,31 @@
                     }
                 }
 
+                // Verificación ultrarrápida de último commit público cuando no hay token (ahorra cuota y detecta cambios al instante)
+                if (!token && Date.now() > ghRateLimitedUntil) {
+                    const commitUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/commits?path=${encodeURIComponent(cleanPath)}&per_page=1`;
+                    const cHeaders = { 'Accept': 'application/vnd.github+json' };
+                    if (lastGithubEtag) cHeaders['If-None-Match'] = lastGithubEtag;
+                    const cResp = await fetchWithTimeout(commitUrl, { cache: 'no-store', headers: cHeaders }, 2000);
+                    if (cResp.status === 403 || cResp.status === 429) {
+                        ghRateLimitedUntil = Date.now() + 120000;
+                    } else if (cResp.ok) {
+                        const etag = cResp.headers.get('ETag');
+                        if (etag) lastGithubEtag = etag;
+                        const commits = await cResp.json();
+                        const latestSha = commits && commits[0] && commits[0].sha;
+                        if (latestSha && latestSha !== lastKnownCommitSha) {
+                            lastKnownCommitSha = latestSha;
+                            const exactRawUrl = `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${latestSha}/${cleanPath}`;
+                            const exactResp = await fetchWithTimeout(exactRawUrl, { cache: 'no-store' }, 2500);
+                            if (exactResp.ok) {
+                                const parsedExact = await exactResp.json();
+                                return applyIncomingStateSnapshot(parsedExact, `Global Live v${parsedExact.versionDesplegada || parsedExact.revision || deployedVersionNumber}`, Boolean(sessionUser));
+                            }
+                        }
+                    }
+                }
+
                 // Respaldo directo sin límite de API (raw.githubusercontent.com)
                 for (const branch of ['main', 'master']) {
                     const rawUrl = `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${branch}/${cleanPath}?nocache=${Date.now()}`;
@@ -2519,6 +2544,7 @@
                     console.warn("Aviso guardando config GitHub en servidor:", err);
                 }
             }
+            syncUrlHashWithGithubConfig();
 
             showToast("Conectando y desplegando versión actual en GitHub...", "info");
             const ok = await pushSnapshotToGithub("Configuración y despliegue inicial");
