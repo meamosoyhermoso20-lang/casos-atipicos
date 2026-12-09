@@ -1,27 +1,15 @@
 {
-  "mutationId": "1796848516541-7hllps",
-  "updatedAt": 1796848516541,
-  "revision": 1796837893975,
-  "deployedVersion": 1796837893975,
-  "versionDesplegada": 1796837893975,
-  "ultimaActualizacion": "2026-12-09T20:35:18.843Z",
+  "mutationId": "1796848524344-9swehe",
+  "updatedAt": 1796848524344,
+  "revision": 1796837893976,
+  "deployedVersion": 1796837893976,
+  "versionDesplegada": 1796837893976,
+  "ultimaActualizacion": "2026-12-09T20:35:24.367Z",
   "actualizadoPor": "Administrador General",
-  "motivo": "Edición en vivo (132)",
-  "reason": "Edición en vivo (132)",
-  "totalRegistros": 3,
+  "motivo": "Registro eliminado (132 (132))",
+  "reason": "Registro eliminado (132 (132))",
+  "totalRegistros": 2,
   "situaciones": [
-    {
-      "id": "live-1796848515593-a9ii",
-      "matricula": "132",
-      "alumno": "132",
-      "licenciatura": "Ingeniería en Sistemas Computacionales",
-      "grupo": "S/G",
-      "estado": "pendiente",
-      "incidencia": "",
-      "accion": "",
-      "comentario": "",
-      "updatedAt": 1796848516541
-    },
     {
       "id": "sit-1796847743427-em7v",
       "matricula": "132",
@@ -71,7 +59,8 @@
     "sit-1796839907937-kitl",
     "sit-1796846719513-zyp1",
     "local-1796770222591",
-    "sit-1796847633630-5ph1"
+    "sit-1796847633630-5ph1",
+    "live-1796848515593-a9ii"
   ],
   "deletedUserIds": []
 }
