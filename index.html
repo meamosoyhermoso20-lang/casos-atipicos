@@ -354,7 +354,7 @@
                 </button>
             </div>
 
-            <form id="record-form" onsubmit="saveRecord(event)" oninput="scheduleLiveDraftBroadcast()" class="p-6 space-y-4">
+            <form id="record-form" onsubmit="saveRecord(event)" class="p-6 space-y-4">
                 <input type="hidden" id="record-id">
 
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -1056,11 +1056,11 @@
             updateLoginGlobalSyncStatus(false);
             updateLicenciaturaFilter();
             updateGrupoFilter();
-            // Conservar la licenciatura que el usuario está seleccionando en el modal si está abierto
+            // Solo reconstruir el selector del modal si está cerrado para jamás interferir con la selección activa
             const modalOpen = !document.getElementById('record-modal')?.classList.contains('hidden');
-            const currentCareerVal = modalOpen ? (document.getElementById('field-licenciatura')?.value || '') : '';
-            const currentCustomCareerVal = modalOpen ? (document.getElementById('field-licenciatura-custom')?.value || '') : '';
-            updateRecordCareerSelect(currentCareerVal === '__custom__' ? currentCustomCareerVal : currentCareerVal);
+            if (!modalOpen) {
+                updateRecordCareerSelect('');
+            }
             updateDashboardStats();
             renderTable();
             renderUsersTable();
@@ -1128,7 +1128,6 @@
 
             try {
                 if (token || Date.now() > ghRateLimitedUntil) {
-                    // Forzar respuesta fresca sin caché CDN ni 304 usando If-Modified-Since antiguo y raw+json
                     const headers = {
                         'Accept': 'application/vnd.github.raw+json',
                         'If-Modified-Since': 'Thu, 01 Jan 1970 00:00:00 GMT'
@@ -1144,7 +1143,6 @@
                     }
                 }
 
-                // Verificación ultrarrápida de último commit público cuando no hay token (ahorra cuota y detecta cambios al instante)
                 if (!token && Date.now() > ghRateLimitedUntil) {
                     const commitUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/commits?path=${encodeURIComponent(cleanPath)}&per_page=1`;
                     const cHeaders = { 'Accept': 'application/vnd.github+json' };
@@ -1169,7 +1167,6 @@
                     }
                 }
 
-                // Respaldo directo sin límite de API (raw.githubusercontent.com)
                 for (const branch of ['main', 'master']) {
                     const rawUrl = `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${branch}/${cleanPath}?nocache=${Date.now()}`;
                     const rawResp = await fetchWithTimeout(rawUrl, { cache: 'no-store' }, 2500);
@@ -1178,11 +1175,8 @@
                         return applyIncomingStateSnapshot(parsed, `GitHub Live v${parsed.versionDesplegada || parsed.revision || deployedVersionNumber}`, Boolean(sessionUser));
                     }
                 }
-            } catch (e) {
-                // Silencioso para no interrumpir el ciclo en vivo
-            }
+            } catch (e) {}
 
-            // Respaldo relativo al mismo hosting (funciona en cualquier dispositivo externo sin configuración extra)
             try {
                 const relResp = await fetchWithTimeout(`./${cleanPath}?nocache=${Date.now()}`, { cache: 'no-store' }, 2000);
                 if (relResp.ok) {
@@ -1195,78 +1189,13 @@
         }
 
         window.scheduleLiveDraftBroadcast = function() {
-            if (liveDraftTimer) clearTimeout(liveDraftTimer);
-            liveDraftTimer = setTimeout(() => {
-                const existingId = (document.getElementById('record-id')?.value || '').trim();
-                const alumno = (document.getElementById('field-alumno')?.value || '').trim().toUpperCase();
-                const matricula = (document.getElementById('field-matricula')?.value || '').trim().toUpperCase();
-                const licSelect = document.getElementById('field-licenciatura')?.value || '';
-                const licCustom = (document.getElementById('field-licenciatura-custom')?.value || '').trim();
-                const licenciatura = licSelect === '__custom__' ? licCustom : licSelect;
-                const grupo = (document.getElementById('field-grupo')?.value || '').trim().toUpperCase();
-                const estado = document.getElementById('field-estado')?.value || 'pendiente';
-                const incidencia = (document.getElementById('field-incidencia')?.value || '').trim();
-                const accion = (document.getElementById('field-accion')?.value || '').trim();
-                const comentario = (document.getElementById('field-comentario')?.value || '').trim();
-
-                const draftObj = {
-                    recordId: existingId,
-                    matricula,
-                    alumno,
-                    licenciatura,
-                    grupo,
-                    estado,
-                    incidencia,
-                    accion,
-                    comentario,
-                    by: sessionUser?.fullname || 'Operador',
-                    updatedAt: Date.now()
-                };
-
-                if (existingId) {
-                    const idx = situacionesData.findIndex(r => String(r.id) === String(existingId));
-                    if (idx !== -1) {
-                        situacionesData[idx] = {
-                            ...situacionesData[idx],
-                            matricula: matricula || situacionesData[idx].matricula,
-                            alumno: alumno || situacionesData[idx].alumno,
-                            licenciatura: licenciatura || situacionesData[idx].licenciatura,
-                            grupo: grupo || situacionesData[idx].grupo,
-                            estado,
-                            incidencia,
-                            accion,
-                            comentario,
-                            updatedAt: Date.now()
-                        };
-                    }
-                    commitGlobalMutation(`Edición en vivo (${alumno || matricula || existingId})`, draftObj, false);
-                } else if (alumno || matricula || incidencia || accion || comentario) {
-                    const tempId = 'live-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6);
-                    const idInput = document.getElementById('record-id');
-                    if (idInput) idInput.value = tempId;
-                    const newLiveRec = {
-                        id: tempId,
-                        matricula: matricula || 'PENDIENTE',
-                        alumno: alumno || 'EN CAPTURA...',
-                        licenciatura: licenciatura || '',
-                        grupo: grupo || 'S/G',
-                        estado,
-                        incidencia,
-                        accion,
-                        comentario,
-                        updatedAt: Date.now()
-                    };
-                    situacionesData.unshift(newLiveRec);
-                    draftObj.recordId = tempId;
-                    commitGlobalMutation(`Nuevo dato en vivo (${newLiveRec.alumno})`, draftObj, false);
-                }
-            }, 10);
+            // Desactivado: ningún registro se crea ni se modifica hasta pulsar "Guardar Registro"
         };
 
         function startRealtimeGlobalSync() {
             if (realtimePollTimer) clearInterval(realtimePollTimer);
             const runSyncCycle = async () => {
-                if (isSyncingNow && (Date.now() - syncStartedAt < 1200)) return;
+                if (isSyncingNow && (Date.now() - syncStartedAt < 2000)) return;
                 isSyncingNow = true;
                 syncStartedAt = Date.now();
                 try {
@@ -1290,7 +1219,7 @@
                 }
             };
 
-            realtimePollTimer = setInterval(runSyncCycle, 120);
+            realtimePollTimer = setInterval(runSyncCycle, 200);
             window.addEventListener('focus', runSyncCycle);
             document.addEventListener('visibilitychange', () => {
                 if (!document.hidden) runSyncCycle();
@@ -1334,7 +1263,6 @@
                     console.warn("Aviso listener github_sync:", err);
                 });
 
-                // Respaldo en tiempo real directo sobre las colecciones compartidas
                 if (unsubscribeRecordsCol) unsubscribeRecordsCol();
                 const recordsColRef = collection(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas');
                 unsubscribeRecordsCol = onSnapshot(recordsColRef, (querySnap) => {
@@ -1548,7 +1476,6 @@
                     await window.forceGlobalServerSync(true);
                     matched = findMatchingUser();
 
-                    // Consulta directa a colección usuarios_sistema si Firestore está activo
                     if (!matched && isFirebaseReady && db && currentUserAuth) {
                         const usersSnap = await getDocs(collection(db, 'artifacts', appId, 'public', 'data', 'usuarios_sistema'));
                         usersSnap.forEach(docItem => {
@@ -1601,10 +1528,7 @@
                 adminBtn.classList.remove('inline-flex');
             }
 
-            // Permitir que todos los usuarios autenticados puedan registrar, editar y ver cambios en vivo
             newRecBtn.classList.remove('hidden');
-
-            // Sincronizar inmediatamente al entrar para que el usuario vea todos los cambios recientes
             void window.forceGlobalServerSync(true);
 
             updateLicenciaturaFilter();
@@ -1701,13 +1625,7 @@
         function updateRecordCareerSelect(selectedValue = '') {
             const select = document.getElementById('field-licenciatura');
             if (!select) return;
-            const customInput = document.getElementById('field-licenciatura-custom');
-            const prevSelectVal = select.value;
-            const prevCustomVal = customInput ? customInput.value : '';
-            const effectiveSelected = selectedValue !== ''
-                ? selectedValue
-                : (prevSelectVal === '__custom__' ? prevCustomVal : prevSelectVal);
-
+            const currentVal = selectedValue || select.value || '';
             const careers = getAllCareerNames();
             select.innerHTML = `<option value="">Seleccione una licenciatura...</option>`;
             careers.forEach(name => {
@@ -1721,26 +1639,16 @@
             customOpt.textContent = '+ Otra licenciatura (escribir manualmente)...';
             select.appendChild(customOpt);
 
-            if (prevSelectVal === '__custom__' && !selectedValue) {
-                select.value = '__custom__';
-                if (customInput) {
-                    customInput.classList.remove('hidden');
-                    customInput.required = true;
-                    customInput.value = prevCustomVal;
-                }
-            } else if (effectiveSelected) {
-                if (careers.includes(effectiveSelected)) {
-                    select.value = effectiveSelected;
-                    if (customInput && !selectedValue) {
-                        customInput.classList.add('hidden');
-                        customInput.required = false;
-                    }
+            if (currentVal) {
+                if (careers.includes(currentVal)) {
+                    select.value = currentVal;
                 } else {
                     select.value = '__custom__';
+                    const customInput = document.getElementById('field-licenciatura-custom');
                     if (customInput) {
                         customInput.classList.remove('hidden');
                         customInput.required = true;
-                        customInput.value = effectiveSelected;
+                        if (selectedValue) customInput.value = selectedValue;
                     }
                 }
             }
@@ -1785,9 +1693,6 @@
                     customInput.required = false;
                     customInput.value = '';
                 }
-            }
-            if (typeof window.scheduleLiveDraftBroadcast === 'function') {
-                window.scheduleLiveDraftBroadcast();
             }
         };
 
@@ -1894,6 +1799,7 @@
             }).join('');
             if (window.lucide) window.lucide.createIcons();
         }
+
         function commitGlobalMutation(reason = "Actualización", liveDraft = null, pushToGithubNow = true) {
             currentStateRevision += 1;
             deployedVersionNumber = Math.max(deployedVersionNumber + 1, currentStateRevision);
@@ -1923,14 +1829,13 @@
             };
             lastAppliedFingerprint = computeStateFingerprint(snap);
 
-            const modalOpen = !document.getElementById('record-modal')?.classList.contains('hidden');
-            const currentCareerVal = modalOpen ? (document.getElementById('field-licenciatura')?.value || '') : '';
-            const currentCustomCareerVal = modalOpen ? (document.getElementById('field-licenciatura-custom')?.value || '') : '';
-
             updateLoginGlobalSyncStatus(false);
             updateLicenciaturaFilter();
             updateGrupoFilter();
-            updateRecordCareerSelect(currentCareerVal === '__custom__' ? currentCustomCareerVal : currentCareerVal);
+            const modalOpen = !document.getElementById('record-modal')?.classList.contains('hidden');
+            if (!modalOpen) {
+                updateRecordCareerSelect('');
+            }
             updateDashboardStats();
             renderTable();
             renderUsersTable();
@@ -1949,11 +1854,11 @@
             if (idx === -1) return;
             situacionesData[idx] = { ...situacionesData[idx], estado: newStatus, updatedAt: Date.now() };
             const alumno = situacionesData[idx].alumno || id;
-            commitGlobalMutation(`Estado actualizado (${alumno})`);
+            commitGlobalMutation(`Estado actualizado (${alumno})`, null, true);
             if (isFirebaseReady && currentUserAuth && !String(id).startsWith('sample-')) {
                 setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas', String(id)), situacionesData[idx], { merge: true }).catch(() => {});
             }
-            showToast("Estado actualizado y sincronizado en vivo.", "success");
+            showToast("Estado actualizado y desplegado en GitHub.", "success");
         };
 
         window.openRecordModal = function(recordId = null) {
@@ -2044,12 +1949,12 @@
             }
 
             closeRecordModal();
-            commitGlobalMutation(existingId ? `Registro modificado (${alumno})` : `Nuevo registro (${alumno})`);
+            commitGlobalMutation(existingId ? `Registro modificado (${alumno})` : `Nuevo registro (${alumno})`, null, true);
 
             if (isFirebaseReady && currentUserAuth) {
                 setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas', recordId), payload).catch(() => {});
             }
-            showToast(existingId ? "Registro actualizado y desplegado en vivo." : "Situación registrada y desplegada en vivo.", "success");
+            showToast(existingId ? "Registro actualizado y desplegado en GitHub." : "Situación registrada y desplegada en GitHub.", "success");
         };
 
         window.confirmDeleteRecord = function(recordId) {
@@ -2061,11 +1966,11 @@
                 async () => {
                     deletedRecordIds.add(String(recordId));
                     situacionesData = situacionesData.filter(r => String(r.id) !== String(recordId));
-                    commitGlobalMutation(`Registro eliminado (${label})`);
+                    commitGlobalMutation(`Registro eliminado (${label})`, null, true);
                     if (isFirebaseReady && currentUserAuth) {
                         deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas', String(recordId))).catch(() => {});
                     }
-                    showToast("Registro eliminado y sincronizado globalmente.", "success");
+                    showToast("Registro eliminado y desplegado en GitHub.", "success");
                 }
             );
         };
@@ -2189,12 +2094,12 @@
             }
 
             resetUserForm();
-            commitGlobalMutation(editId ? `Usuario actualizado (${fullname})` : `Nuevo usuario (${fullname})`);
+            commitGlobalMutation(editId ? `Usuario actualizado (${fullname})` : `Nuevo usuario (${fullname})`, null, true);
 
             if (isFirebaseReady && currentUserAuth) {
                 setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'usuarios_sistema', userId), userObj).catch(() => {});
             }
-            showToast(editId ? "Usuario actualizado y sincronizado." : "Usuario creado y listo para iniciar sesión.", "success");
+            showToast(editId ? "Usuario actualizado y desplegado en GitHub." : "Usuario creado y desplegado en GitHub.", "success");
         };
 
         window.confirmDeleteUser = function(userId) {
@@ -2206,11 +2111,11 @@
                 async () => {
                     deletedUserIds.add(String(userId));
                     systemUsersData = systemUsersData.filter(u => String(u.id) !== String(userId));
-                    commitGlobalMutation(`Usuario eliminado (${label})`);
+                    commitGlobalMutation(`Usuario eliminado (${label})`, null, true);
                     if (isFirebaseReady && currentUserAuth) {
                         deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'usuarios_sistema', String(userId))).catch(() => {});
                     }
-                    showToast("Usuario eliminado y sincronizado.", "success");
+                    showToast("Usuario eliminado y desplegado en GitHub.", "success");
                 }
             );
         };
@@ -2256,8 +2161,8 @@
             }
             systemCareersData.push({ id: 'car-' + Date.now(), name });
             document.getElementById('career-admin-form').reset();
-            commitGlobalMutation(`Nueva licenciatura (${name})`);
-            showToast("Licenciatura agregada y sincronizada.", "success");
+            commitGlobalMutation(`Nueva licenciatura (${name})`, null, true);
+            showToast("Licenciatura agregada y desplegada en GitHub.", "success");
         };
 
         window.confirmDeleteCareer = function(id) {
@@ -2268,8 +2173,8 @@
                 `Se quitará "${name}" del catálogo de nuevas capturas.`,
                 async () => {
                     systemCareersData = systemCareersData.filter(c => String(typeof c === 'string' ? c : c.id) !== String(id));
-                    commitGlobalMutation(`Licenciatura eliminada (${name})`);
-                    showToast("Licenciatura eliminada del catálogo.", "success");
+                    commitGlobalMutation(`Licenciatura eliminada (${name})`, null, true);
+                    showToast("Licenciatura eliminada y desplegada en GitHub.", "success");
                 }
             );
         };
@@ -2334,51 +2239,55 @@
                         };
 
                         let pushedJsonOk = false;
-                        for (let attempt = 0; attempt < 2 && !pushedJsonOk; attempt++) {
-                            let currentSha = attempt === 0 ? lastGithubSha : null;
-                            if (!currentSha) {
-                                const checkResp = await fetchWithTimeout(apiUrl + '?_t=' + Date.now(), {
-                                    cache: 'no-store',
+                        const pushJsonTask = async () => {
+                            for (let attempt = 0; attempt < 2 && !pushedJsonOk; attempt++) {
+                                let currentSha = attempt === 0 ? lastGithubSha : null;
+                                if (!currentSha) {
+                                    const checkResp = await fetchWithTimeout(apiUrl + '?_t=' + Date.now(), {
+                                        cache: 'no-store',
+                                        headers: {
+                                            'Authorization': 'Bearer ' + token,
+                                            'Accept': 'application/vnd.github+json'
+                                        }
+                                    }, 2500);
+                                    if (checkResp.ok) {
+                                        const checkData = await checkResp.json();
+                                        currentSha = checkData.sha || null;
+                                    }
+                                }
+
+                                const encodedJson = btoa(unescape(encodeURIComponent(JSON.stringify(payloadObject, null, 2))));
+                                const putBody = {
+                                    message: `[v${targetVersion}] ${activeReason}`,
+                                    content: encodedJson
+                                };
+                                if (currentSha) putBody.sha = currentSha;
+
+                                const putResp = await fetchWithTimeout(apiUrl, {
+                                    method: 'PUT',
                                     headers: {
                                         'Authorization': 'Bearer ' + token,
-                                        'Accept': 'application/vnd.github+json'
-                                    }
-                                }, 3000);
-                                if (checkResp.ok) {
-                                    const checkData = await checkResp.json();
-                                    currentSha = checkData.sha || null;
+                                        'Accept': 'application/vnd.github+json',
+                                        'Content-Type': 'application/json'
+                                    },
+                                    body: JSON.stringify(putBody)
+                                }, 3500);
+
+                                if (putResp.ok) {
+                                    const putData = await putResp.json();
+                                    lastGithubSha = putData?.content?.sha || currentSha;
+                                    lastGithubEtag = null;
+                                    pushedJsonOk = true;
+                                } else {
+                                    lastGithubSha = null;
                                 }
                             }
+                        };
 
-                            const encodedJson = btoa(unescape(encodeURIComponent(JSON.stringify(payloadObject, null, 2))));
-                            const putBody = {
-                                message: `[v${targetVersion}] ${activeReason}`,
-                                content: encodedJson
-                            };
-                            if (currentSha) putBody.sha = currentSha;
-
-                            const putResp = await fetchWithTimeout(apiUrl, {
-                                method: 'PUT',
-                                headers: {
-                                    'Authorization': 'Bearer ' + token,
-                                    'Accept': 'application/vnd.github+json',
-                                    'Content-Type': 'application/json'
-                                },
-                                body: JSON.stringify(putBody)
-                            }, 4500);
-
-                            if (putResp.ok) {
-                                const putData = await putResp.json();
-                                lastGithubSha = putData?.content?.sha || currentSha;
-                                lastGithubEtag = null;
-                                pushedJsonOk = true;
-                            } else {
-                                lastGithubSha = null;
-                            }
-                        }
-
-                        // Desplegar también index.html actualizado con auto-reintento de SHA
-                        await autoDeployWebVersion(activeReason, true);
+                        await Promise.allSettled([
+                            pushJsonTask(),
+                            autoDeployWebVersion(activeReason, true)
+                        ]);
 
                         if (pushedJsonOk) {
                             deployedVersionNumber = targetVersion;
@@ -2410,7 +2319,6 @@
             return githubPushQueue;
         }
 
-        // Auto-despliegue continuo de la última versión de index.html en GitHub Pages con recuperación automática de SHA
         async function autoDeployWebVersion(reason = "Actualización automática", silent = false) {
             if (!githubConfig || !githubConfig.owner || !githubConfig.repo || !githubConfig.token) {
                 if (!silent) showToast("Configura tu repositorio de GitHub primero.", "error");
@@ -2454,7 +2362,7 @@
                                 'Authorization': 'Bearer ' + token,
                                 'Accept': 'application/vnd.github+json'
                             }
-                        }, 4500);
+                        }, 3000);
                         if (checkResp.ok) {
                             const checkData = await checkResp.json();
                             currentHtmlSha = checkData.sha || null;
@@ -2475,7 +2383,7 @@
                             'Content-Type': 'application/json'
                         },
                         body: JSON.stringify(bodyPayload)
-                    }, 7000);
+                    }, 4500);
 
                     if (putResp.ok) {
                         const putData = await putResp.json();
