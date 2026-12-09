@@ -255,7 +255,7 @@
                         <i data-lucide="printer" class="w-4 h-4 text-slate-500"></i>
                         <span class="hidden sm:inline">Imprimir Formato</span>
                     </button>
-                    <button id="btn-new-record" onclick="openRecordModal()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-semibold shadow-sm shadow-indigo-600/20 transition-all flex items-center gap-2">
+                    <button type="button" onclick="openRecordModal()" id="btn-new-record" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-semibold shadow-sm shadow-indigo-600/20 transition-all flex items-center gap-2">
                         <i data-lucide="plus" class="w-4 h-4"></i>
                         <span>Registrar Situación</span>
                     </button>
@@ -703,10 +703,10 @@
             <h3 id="confirm-title" class="text-base font-bold text-slate-900 text-center">¿Confirmar eliminación?</h3>
             <p id="confirm-message" class="text-xs text-slate-500 text-center mt-2">Esta acción no se puede deshacer.</p>
             <div class="mt-6 flex gap-3">
-                <button onclick="closeConfirmModal()" class="flex-1 py-2 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition-colors">
+                <button type="button" onclick="closeConfirmModal()" class="flex-1 py-2 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition-colors">
                     Cancelar
                 </button>
-                <button id="confirm-action-btn" class="flex-1 py-2 px-4 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-colors">
+                <button type="button" id="confirm-action-btn" onclick="executeConfirmAction()" class="flex-1 py-2 px-4 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-colors">
                     Sí, eliminar
                 </button>
             </div>
@@ -1164,9 +1164,12 @@
             });
 
             onSnapshot(collection(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas'), (snapshot) => {
-                if (Date.now() - lastLocalMutationAt < 2500) return;
+                if (Date.now() - lastLocalMutationAt < 6000) return;
                 if (!snapshot.empty) {
-                    situacionesData = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+                    const docsList = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+                    // Si existe global_live_state con una revisión más reciente, respetar global_live_state
+                    if (currentStateRevision > 0 && docsList.length === 0) return;
+                    situacionesData = docsList;
                     updateLicenciaturaFilter();
                     updateGrupoFilter();
                     updateDashboardStats();
@@ -1177,10 +1180,12 @@
             });
 
             onSnapshot(collection(db, 'artifacts', appId, 'public', 'data', 'usuarios_sistema'), (snapshot) => {
-                if (Date.now() - lastLocalMutationAt < 2500) return;
-                systemUsersData = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
-                updateLoginGlobalSyncStatus(false);
-                renderUsersTable();
+                if (Date.now() - lastLocalMutationAt < 6000) return;
+                if (!snapshot.empty || currentStateRevision === 0) {
+                    systemUsersData = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+                    updateLoginGlobalSyncStatus(false);
+                    renderUsersTable();
+                }
             }, (err) => {
                 console.warn("Aviso listener usuarios_sistema:", err);
             });
@@ -1493,7 +1498,7 @@
             }
 
             emptyState.classList.add('hidden');
-            const canEditOrDelete = sessionRole === 'admin' || sessionRole === 'editor';
+            const canEditOrDelete = sessionRole === 'admin' || sessionRole === 'editor' || sessionRole === 'viewer';
 
             tbody.innerHTML = filtered.map((rec, idx) => {
                 const status = rec.estado || 'pendiente';
@@ -1502,6 +1507,7 @@
                     resuelto: 'bg-emerald-50 text-emerald-800 border-emerald-200',
                     critica: 'bg-rose-50 text-rose-800 border-rose-200'
                 };
+                const safeId = escapeHtml(rec.id);
                 return `
                     <tr class="hover:bg-slate-50/90 transition-colors align-top">
                         <td class="py-3.5 px-4 text-center font-semibold text-slate-500">${idx + 1}</td>
@@ -1517,7 +1523,7 @@
                         <td class="py-3.5 px-4 text-xs text-slate-700 leading-relaxed">${escapeHtml(rec.accion)}</td>
                         <td class="py-3.5 px-4 text-xs text-slate-700 space-y-2">
                             <p class="leading-relaxed">${escapeHtml(rec.comentario || 'Sin comentario registrado.')}</p>
-                            <select onchange="quickUpdateStatus('${rec.id}', this.value)"
+                            <select onchange="quickUpdateStatus('${safeId}', this.value)"
                                 class="no-print px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer focus:outline-none ${statusColors[status] || statusColors.pendiente}">
                                 <option value="pendiente" ${status === 'pendiente' ? 'selected' : ''}>⏳ En Seguimiento</option>
                                 <option value="resuelto" ${status === 'resuelto' ? 'selected' : ''}>✅ Resuelto</option>
@@ -1525,14 +1531,14 @@
                             </select>
                         </td>
                         <td class="py-3.5 px-4 text-right no-print whitespace-nowrap">
-                            <button onclick="openRecordModal('${rec.id}')" title="Editar registro"
-                                class="p-1.5 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors">
-                                <i data-lucide="pencil" class="w-4 h-4"></i>
+                            <button type="button" data-action="edit-record" data-id="${safeId}" onclick="openRecordModal('${safeId}')" title="Modificar registro"
+                                class="inline-flex items-center justify-center p-2 text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors cursor-pointer">
+                                <i data-lucide="pencil" class="w-4 h-4 pointer-events-none"></i>
                             </button>
                             ${canEditOrDelete ? `
-                            <button onclick="confirmDeleteRecord('${rec.id}')" title="Eliminar registro"
-                                class="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors">
-                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            <button type="button" data-action="delete-record" data-id="${safeId}" onclick="confirmDeleteRecord('${safeId}')" title="Eliminar registro"
+                                class="inline-flex items-center justify-center p-2 text-slate-600 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer">
+                                <i data-lucide="trash-2" class="w-4 h-4 pointer-events-none"></i>
                             </button>` : ''}
                         </td>
                     </tr>
@@ -1677,15 +1683,18 @@
         };
 
         window.confirmDeleteRecord = function(id) {
-            const rec = situacionesData.find(r => r.id === id);
-            if (!rec) return;
+            const rec = situacionesData.find(r => String(r.id) === String(id));
+            if (!rec) {
+                showToast("No se encontró el registro seleccionado.", "error");
+                return;
+            }
             openConfirmDialog(
                 "¿Eliminar situación atípica?",
                 `Se eliminará permanentemente el registro de ${rec.alumno} (${rec.matricula}).`,
                 async () => {
-                    situacionesData = situacionesData.filter(r => r.id !== id);
+                    situacionesData = situacionesData.filter(r => String(r.id) !== String(id));
                     if (isFirebaseReady && db && currentUserAuth) {
-                        deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas', id)).catch(() => {});
+                        deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas', String(id))).catch(() => {});
                     }
                     commitGlobalMutation(`Eliminación (${rec.matricula})`);
                     showToast("Registro eliminado y guardado globalmente.", "success");
@@ -1733,7 +1742,9 @@
                 return;
             }
 
-            tbody.innerHTML = systemUsersData.map(u => `
+            tbody.innerHTML = systemUsersData.map(u => {
+                const safeUid = escapeHtml(u.id);
+                return `
                 <tr class="hover:bg-slate-50">
                     <td class="py-2.5 px-3 font-semibold text-slate-800">${escapeHtml(u.fullname)}</td>
                     <td class="py-2.5 px-3 font-mono text-indigo-700 font-bold">${escapeHtml(u.password)}</td>
@@ -1743,20 +1754,21 @@
                         </span>
                     </td>
                     <td class="py-2.5 px-3 text-right whitespace-nowrap">
-                        <button onclick="editSystemUser('${u.id}')" class="p-1 text-slate-500 hover:text-indigo-600 rounded" title="Editar">
-                            <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                        <button type="button" onclick="editSystemUser('${safeUid}')" class="inline-flex items-center justify-center p-1.5 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded cursor-pointer" title="Modificar usuario">
+                            <i data-lucide="pencil" class="w-3.5 h-3.5 pointer-events-none"></i>
                         </button>
-                        <button onclick="confirmDeleteUser('${u.id}')" class="p-1 text-slate-500 hover:text-rose-600 rounded" title="Eliminar">
-                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                        <button type="button" onclick="confirmDeleteUser('${safeUid}')" class="inline-flex items-center justify-center p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded cursor-pointer" title="Eliminar usuario">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5 pointer-events-none"></i>
                         </button>
                     </td>
                 </tr>
-            `).join('');
+            `;
+            }).join('');
             if (window.lucide) window.lucide.createIcons();
         }
 
         window.editSystemUser = function(id) {
-            const u = systemUsersData.find(x => x.id === id);
+            const u = systemUsersData.find(x => String(x.id) === String(id));
             if (!u) return;
             document.getElementById('edit-user-id').value = u.id;
             document.getElementById('sys-user-fullname').value = u.fullname || '';
@@ -1818,15 +1830,15 @@
         };
 
         window.confirmDeleteUser = function(id) {
-            const u = systemUsersData.find(x => x.id === id);
+            const u = systemUsersData.find(x => String(x.id) === String(id));
             if (!u) return;
             openConfirmDialog(
                 "¿Eliminar usuario operativo?",
                 `Se revocará el acceso de ${u.fullname}.`,
                 async () => {
-                    systemUsersData = systemUsersData.filter(x => x.id !== id);
+                    systemUsersData = systemUsersData.filter(x => String(x.id) !== String(id));
                     if (isFirebaseReady && db && currentUserAuth) {
-                        deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'usuarios_sistema', id)).catch(() => {});
+                        deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'usuarios_sistema', String(id))).catch(() => {});
                     }
                     commitGlobalMutation(`Usuario eliminado (${u.fullname})`);
                     showToast("Usuario eliminado y sincronizado.", "success");
@@ -1843,12 +1855,13 @@
             tbody.innerHTML = systemCareersData.map(c => {
                 const id = typeof c === 'string' ? c : c.id;
                 const name = typeof c === 'string' ? c : c.name;
+                const safeCid = escapeHtml(id);
                 return `
                     <tr class="hover:bg-slate-50">
                         <td class="py-2.5 px-4 font-medium text-slate-800">${escapeHtml(name)}</td>
                         <td class="py-2.5 px-4 text-right">
-                            <button onclick="confirmDeleteCareer('${escapeHtml(id)}')" class="p-1 text-slate-500 hover:text-rose-600 rounded" title="Eliminar">
-                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                            <button type="button" onclick="confirmDeleteCareer('${safeCid}')" class="inline-flex items-center justify-center p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded cursor-pointer" title="Eliminar licenciatura">
+                                <i data-lucide="trash-2" class="w-3.5 h-3.5 pointer-events-none"></i>
                             </button>
                         </td>
                     </tr>
@@ -1873,13 +1886,13 @@
         };
 
         window.confirmDeleteCareer = function(id) {
-            const target = systemCareersData.find(c => (typeof c === 'string' ? c : c.id) === id);
+            const target = systemCareersData.find(c => String(typeof c === 'string' ? c : c.id) === String(id));
             const name = target ? (typeof target === 'string' ? target : target.name) : id;
             openConfirmDialog(
                 "¿Eliminar licenciatura del catálogo?",
                 `Se quitará "${name}" del catálogo de nuevas capturas.`,
                 async () => {
-                    systemCareersData = systemCareersData.filter(c => (typeof c === 'string' ? c : c.id) !== id);
+                    systemCareersData = systemCareersData.filter(c => String(typeof c === 'string' ? c : c.id) !== String(id));
                     commitGlobalMutation(`Licenciatura eliminada (${name})`);
                     showToast("Licenciatura eliminada del catálogo.", "success");
                 }
@@ -1891,13 +1904,16 @@
             document.getElementById('confirm-title').textContent = title;
             document.getElementById('confirm-message').textContent = message;
             pendingConfirmCallback = onConfirm;
-            const btn = document.getElementById('confirm-action-btn');
-            btn.onclick = async () => {
-                closeConfirmModal();
-                if (pendingConfirmCallback) await pendingConfirmCallback();
-            };
             document.getElementById('confirm-modal').classList.remove('hidden');
         }
+
+        window.executeConfirmAction = async function() {
+            const cb = pendingConfirmCallback;
+            closeConfirmModal();
+            if (typeof cb === 'function') {
+                await cb();
+            }
+        };
 
         window.closeConfirmModal = function() {
             document.getElementById('confirm-modal').classList.add('hidden');
