@@ -1,27 +1,15 @@
 {
-  "mutationId": "1796849667741-vbzea4",
-  "updatedAt": 1796849667741,
-  "revision": 1796837893994,
-  "deployedVersion": 1796837893994,
-  "versionDesplegada": 1796837893994,
-  "ultimaActualizacion": "2026-12-09T20:54:28.530Z",
+  "mutationId": "1796849681246-5e1bn1",
+  "updatedAt": 1796849681246,
+  "revision": 1796837893995,
+  "deployedVersion": 1796837893995,
+  "versionDesplegada": 1796837893995,
+  "ultimaActualizacion": "2026-12-09T20:54:41.266Z",
   "actualizadoPor": "Administrador General",
-  "motivo": "Edición en vivo (132)",
-  "reason": "Edición en vivo (132)",
-  "totalRegistros": 2,
+  "motivo": "Registro eliminado (132 (132))",
+  "reason": "Registro eliminado (132 (132))",
+  "totalRegistros": 1,
   "situaciones": [
-    {
-      "id": "live-1796849657294-qry7",
-      "matricula": "132",
-      "alumno": "132",
-      "licenciatura": "Licenciatura en Ingeniería Industrial",
-      "grupo": "S/G",
-      "estado": "pendiente",
-      "incidencia": "",
-      "accion": "",
-      "comentario": "",
-      "updatedAt": 1796849667741
-    },
     {
       "id": "live-1796848560261-pyp6",
       "matricula": "12",
@@ -62,7 +50,8 @@
     "sit-1796847633630-5ph1",
     "live-1796848515593-a9ii",
     "sit-1796847743427-em7v",
-    "sit-1796847446146-yxqd"
+    "sit-1796847446146-yxqd",
+    "live-1796849657294-qry7"
   ],
   "deletedUserIds": []
 }
