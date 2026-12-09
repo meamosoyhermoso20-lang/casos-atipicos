@@ -152,11 +152,11 @@
                         <div id="live-sync-pill" onclick="forceGlobalServerSync(false)" title="Clic para sincronizar ahora con todos los dispositivos"
                             class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-pointer hover:bg-emerald-100 transition-colors max-w-[230px] sm:max-w-md">
                             <span id="live-sync-dot" class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
-                            <span id="live-sync-text" class="truncate">Sincronización global activa</span>
+                            <span id="live-sync-text" class="truncate">Sincronización en tiempo real activa</span>
                         </div>
 
-                        <!-- Botón Enlace en Vivo para todos los usuarios -->
-                        <button type="button" onclick="copyGlobalShareLink()" title="Copiar enlace sincronizado en tiempo real para otros usuarios"
+                        <!-- Botón Enlace en Vivo para todos los usuarios y administradores -->
+                        <button type="button" onclick="copyGlobalShareLink()" title="Copiar enlace sincronizado en tiempo real para todos los usuarios y administradores"
                             class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 text-xs font-semibold transition-all">
                             <i data-lucide="share-2" class="w-3.5 h-3.5"></i>
                             <span class="hidden lg:inline">Enlace en Vivo</span>
@@ -893,7 +893,7 @@
                 return false;
             }
 
-            // Resolver por sello temporal más reciente o versión superior (nunca quedarse trabado en una versión vieja)
+            // Resolver por sello temporal más reciente o versión superior para todos los usuarios y administradores
             const isNewerTimestamp = incomingUpdatedAt > 0 && incomingUpdatedAt > lastAppliedUpdatedAt;
             const isHigherVersion = incomingVer > deployedVersionNumber || incomingRev > currentStateRevision;
             const isInitialLoad = !isInitialHydrationDone && (Array.isArray(snap.situaciones) || Array.isArray(snap.usuariosOperativos));
@@ -902,7 +902,7 @@
                 if (currentStateRevision > 0 && incomingRev > 0 && incomingRev < currentStateRevision) {
                     return false;
                 }
-                if (Date.now() - lastLocalMutationAt < 3000 && !incomingMutationId) {
+                if (Date.now() - lastLocalMutationAt < 1500 && !incomingMutationId) {
                     return false;
                 }
             }
@@ -913,7 +913,7 @@
             }
             isInitialHydrationDone = true;
 
-            // Heredar configuración de servidor/GitHub automáticamente si el dispositivo aún no la tenía
+            // Heredar configuración de servidor/GitHub automáticamente para todos los usuarios y administradores
             if (snap.ghConfig && snap.ghConfig.owner && snap.ghConfig.repo) {
                 const mergedCfg = { ...(githubConfig || {}), ...snap.ghConfig };
                 if (!githubConfig || !githubConfig.owner || (!githubConfig.token && snap.ghConfig.token)) {
@@ -963,14 +963,13 @@
                 if (loginDetail) {
                     loginDetail.textContent = `Versión v${deployedVersionNumber} lista: ${reasonText}`;
                 }
-                // Aplicar automáticamente en vivo sin exigir recarga manual
                 const appBanner = document.getElementById('app-version-update-banner');
                 const loginBanner = document.getElementById('login-version-update-banner');
                 if (appBanner) appBanner.classList.add('hidden');
                 if (loginBanner) loginBanner.classList.add('hidden');
             }
 
-            // Aplicar vista previa en tiempo real si otro usuario está modificando un registro activo
+            // Aplicar vista previa en tiempo real si otro usuario o administrador está editando un registro
             if (snap.liveDraft && snap.liveDraft.updatedAt && snap.liveDraft.updatedAt > lastAppliedDraftTs && snap.liveDraft.by !== (sessionUser?.fullname || '')) {
                 lastAppliedDraftTs = snap.liveDraft.updatedAt;
                 const d = snap.liveDraft;
@@ -1004,11 +1003,6 @@
                     sessionRole = updatedMe.role || 'editor';
                     const nameEl = document.getElementById('current-user-name');
                     if (nameEl) nameEl.textContent = sessionUser.fullname || 'Usuario';
-                    const newRecBtn = document.getElementById('btn-new-record');
-                    if (newRecBtn) {
-                        if (sessionRole === 'viewer') newRecBtn.classList.add('hidden');
-                        else newRecBtn.classList.remove('hidden');
-                    }
                 }
             }
 
