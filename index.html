@@ -712,6 +712,20 @@
                             </button>
                         </div>
                     </div>
+
+                    <!-- Bitácora en Vivo de Despliegues y Sincronizaciones (Visible para Administrador) -->
+                    <div class="pt-3 border-t border-slate-100 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[11px] font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+                                <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
+                                <span>Bitácora de Despliegues en Vivo (Todas las Páginas)</span>
+                            </span>
+                            <span id="admin-deploy-speed-badge" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-semibold">Turbo Sync Activo</span>
+                        </div>
+                        <div id="admin-deploy-feed" class="max-h-36 overflow-y-auto bg-slate-900 text-slate-100 rounded-xl p-2.5 space-y-1.5 font-mono text-[10px]">
+                            <div class="text-slate-400">Esperando actividad de sincronización en tiempo real...</div>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -787,6 +801,7 @@
         let lastAppliedDraftTs = 0;
         let lastGithubApiEtag = null;
         let lastGithubRawEtag = null;
+        let deployAuditLog = [];
         const CLEAN_INITIAL_HTML = document.documentElement.outerHTML;
         const BASE_HTML_TEMPLATE = "<!DOCTYPE html>\n" + CLEAN_INITIAL_HTML;
         let isInitialHydrationDone = false;
@@ -821,6 +836,78 @@
                 comentario: "En espera de entrega en ventanilla antes del cierre de parcial."
             }
         ];
+
+        function updateServerLiveBadge(connected, text) {
+            const pillText = document.getElementById('live-sync-text');
+            const pillDot = document.getElementById('live-sync-dot');
+            const dbDot = document.getElementById('db-status-dot');
+            const dbText = document.getElementById('db-status-text');
+            const activityText = document.getElementById('realtime-activity-text');
+            const activityTime = document.getElementById('realtime-last-time');
+            if (pillText && text) pillText.textContent = text;
+            if (activityText && text) activityText.textContent = text;
+            if (activityTime) {
+                activityTime.textContent = new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            }
+            if (pillDot) {
+                pillDot.className = connected
+                    ? "w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"
+                    : "w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0";
+            }
+            if (dbDot) {
+                dbDot.className = connected
+                    ? "w-2 h-2 rounded-full bg-emerald-500"
+                    : "w-2 h-2 rounded-full bg-amber-400 animate-pulse";
+            }
+            if (dbText) {
+                dbText.textContent = connected ? "Servidor conectado" : "Modo sincronización local";
+            }
+        }
+
+        function recordDeployAuditEntry(version, reason, author, channel, latencyMs = null) {
+            const timeStr = new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            const speedStr = latencyMs !== null ? ` • ${latencyMs}ms` : '';
+            const entry = {
+                id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                time: timeStr,
+                version: version || deployedVersionNumber,
+                reason: reason || 'Sincronización',
+                author: author || 'Sistema',
+                channel: channel || 'Live',
+                speed: speedStr
+            };
+            if (deployAuditLog.length > 0 && deployAuditLog[0].reason === entry.reason && deployAuditLog[0].version === entry.version && deployAuditLog[0].channel === entry.channel) {
+                return;
+            }
+            deployAuditLog.unshift(entry);
+            if (deployAuditLog.length > 25) deployAuditLog.length = 25;
+
+            const speedBadge = document.getElementById('admin-deploy-speed-badge');
+            if (speedBadge && latencyMs !== null) {
+                speedBadge.textContent = `Último despliegue: ${latencyMs}ms`;
+            }
+            renderAdminDeployFeed();
+        }
+
+        function renderAdminDeployFeed() {
+            const feed = document.getElementById('admin-deploy-feed');
+            if (!feed) return;
+            if (deployAuditLog.length === 0) {
+                feed.innerHTML = `<div class="text-slate-400">Sin despliegues registrados en esta sesión aún.</div>`;
+                return;
+            }
+            feed.innerHTML = deployAuditLog.map(item => `
+                <div class="flex items-start justify-between gap-2 border-b border-slate-800/80 pb-1 last:border-b-0">
+                    <div class="min-w-0">
+                        <span class="text-emerald-400 font-bold">[v${escapeHtml(item.version)}]</span>
+                        <span class="text-indigo-300">[${escapeHtml(item.channel)}]</span>
+                        <span class="text-slate-100">${escapeHtml(item.reason)}</span>
+                        <span class="text-slate-400">(${escapeHtml(item.author)})</span>
+                    </div>
+                    <span class="text-amber-300 shrink-0">${escapeHtml(item.time)}${escapeHtml(item.speed)}</span>
+                </div>
+            `).join('');
+        }
 
         function loadSavedGithubConfigLocal() {
             githubConfig = {
@@ -1114,39 +1201,13 @@
             renderCareersTable();
             const authorBadge = snap.updatedBy ? ` • Por: ${snap.updatedBy}` : '';
             updateServerLiveBadge(true, `GitHub Deploy v${deployedVersionNumber} • ${snap.reason || sourceLabel}${authorBadge}`);
+            recordDeployAuditEntry(deployedVersionNumber, snap.reason || sourceLabel, snap.updatedBy || 'Remoto', sourceLabel);
 
             if (notifyRemoteUser && snap.reason) {
                 const author = snap.updatedBy ? ` por ${snap.updatedBy}` : '';
                 showToast(`Despliegue sincronizado al día${author}: ${snap.reason}`, "success");
             }
             return true;
-        }
-
-        function updateServerLiveBadge(connected, text) {
-            const pillText = document.getElementById('live-sync-text');
-            const pillDot = document.getElementById('live-sync-dot');
-            const dbDot = document.getElementById('db-status-dot');
-            const dbText = document.getElementById('db-status-text');
-            const activityText = document.getElementById('realtime-activity-text');
-            const activityTime = document.getElementById('realtime-last-time');
-            if (pillText && text) pillText.textContent = text;
-            if (activityText && text) activityText.textContent = text;
-            if (activityTime) {
-                activityTime.textContent = new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-            }
-            if (pillDot) {
-                pillDot.className = connected
-                    ? "w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"
-                    : "w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0";
-            }
-            if (dbDot) {
-                dbDot.className = connected
-                    ? "w-2 h-2 rounded-full bg-emerald-500"
-                    : "w-2 h-2 rounded-full bg-amber-400 animate-pulse";
-            }
-            if (dbText) {
-                dbText.textContent = connected ? "Servidor conectado" : "Modo sincronización local";
-            }
         }
 
         function updateLoginGlobalSyncStatus(syncing = false) {
@@ -1193,7 +1254,7 @@
                         headers['If-None-Match'] = lastGithubApiEtag;
                     }
 
-                    const resp = await fetchWithTimeout(apiUrl + (token ? `?_t=${Date.now()}` : ''), { cache: 'no-store', headers }, 1800);
+                    const resp = await fetchWithTimeout(apiUrl + (token ? `?_t=${Date.now()}` : ''), { cache: 'no-store', headers }, 1200);
                     if (resp.status === 304) {
                         return false;
                     }
@@ -1207,12 +1268,12 @@
                     }
                 }
 
-                // 2. Consulta paralela a raw.githubusercontent.com con ETag para actualización instantánea sin límite de API
+                // 2. Consulta paralela a raw.githubusercontent.com para actualización instantánea sin límite de API
                 const rawCandidates = ['main', 'master'].map(branch =>
                     `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${branch}/${cleanPath}?_t=${Date.now()}`
                 );
                 const rawResults = await Promise.allSettled(
-                    rawCandidates.map(url => fetchWithTimeout(url, { cache: 'no-store' }, 1800))
+                    rawCandidates.map(url => fetchWithTimeout(url, { cache: 'no-store' }, 1200))
                 );
                 for (const res of rawResults) {
                     if (res.status === 'fulfilled' && res.value && res.value.ok) {
@@ -1226,7 +1287,7 @@
 
             // 3. Respaldo local/hosting relativo
             try {
-                const relResp = await fetchWithTimeout(`./${cleanPath}?_t=${Date.now()}`, { cache: 'no-store' }, 1500);
+                const relResp = await fetchWithTimeout(`./${cleanPath}?_t=${Date.now()}`, { cache: 'no-store' }, 1000);
                 if (relResp.ok) {
                     const parsedRel = await relResp.json();
                     return applyIncomingStateSnapshot(parsedRel, `Web Global v${parsedRel.versionDesplegada || parsedRel.revision || deployedVersionNumber}`, Boolean(sessionUser));
@@ -1246,7 +1307,7 @@
                 // Pausar sincronización entrante solo mientras el usuario captura dentro del formulario modal
                 const isEditingInModal = !document.getElementById('record-modal')?.classList.contains('hidden');
                 if (isEditingInModal) return;
-                if (isSyncingNow && (Date.now() - syncStartedAt < 1400)) return;
+                if (isSyncingNow && (Date.now() - syncStartedAt < 900)) return;
                 isSyncingNow = true;
                 syncStartedAt = Date.now();
                 try {
@@ -1270,7 +1331,7 @@
                 }
             };
 
-            realtimePollTimer = setInterval(runSyncCycle, 120);
+            realtimePollTimer = setInterval(runSyncCycle, 80);
             window.addEventListener('focus', runSyncCycle);
             window.addEventListener('online', runSyncCycle);
             document.addEventListener('visibilitychange', () => {
@@ -1909,6 +1970,7 @@
             renderUsersTable();
             renderCareersTable();
             updateServerLiveBadge(true, `Desplegado v${deployedVersionNumber} • ${reason} (${authorName})`);
+            recordDeployAuditEntry(deployedVersionNumber, reason, authorName, 'Broadcast Instantáneo', 0);
 
             persistStateSnapshotLocally(true);
             void broadcastServerMutationPulse(reason, mutationId, liveDraft);
@@ -2062,6 +2124,7 @@
             renderUsersTable();
             renderCareersTable();
             updateGithubConfigUI();
+            renderAdminDeployFeed();
             if (window.lucide) window.lucide.createIcons();
         };
 
@@ -2308,13 +2371,12 @@
                     while (pendingPushReason) {
                         const activeReason = pendingPushReason;
                         pendingPushReason = null;
+                        const deployStartMs = performance.now();
 
                         const { owner, repo, path = 'data/situaciones_atipicas.json', token } = githubConfig;
                         const cleanPath = path.replace(/^\/+/, '');
-                        const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${cleanPath}`;
                         const targetVersion = Math.max(currentStateRevision, deployedVersionNumber);
 
-                        // Asegurar que todos los usuarios operativos lleven el token actualizado para sincronización bidireccional en GitHub
                         const syncedUsers = systemUsersData.map(u => ({
                             ...u,
                             ghToken: u.ghToken || token || ''
@@ -2340,9 +2402,13 @@
                             ghConfig: { owner, repo, path: cleanPath, token }
                         };
 
-                        let pushedJsonOk = false;
-                        const pushJsonTask = async () => {
-                            for (let attempt = 0; attempt < 2 && !pushedJsonOk; attempt++) {
+                        // Despliegue atómico ultrarrápido de 1 solo commit para JSON + index.html mediante Git Trees API
+                        let atomicDeployedOk = await atomicDeployBothFilesToGithub(owner, repo, cleanPath, token, payloadObject, targetVersion, activeReason, authorLabel);
+
+                        // Respaldo mediante Contents API en paralelo si se requiere
+                        if (!atomicDeployedOk) {
+                            const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${cleanPath}`;
+                            for (let attempt = 0; attempt < 2 && !atomicDeployedOk; attempt++) {
                                 let currentSha = attempt === 0 ? lastGithubSha : null;
                                 if (!currentSha) {
                                     const checkResp = await fetchWithTimeout(apiUrl + '?_t=' + Date.now(), {
@@ -2351,7 +2417,7 @@
                                             'Authorization': 'Bearer ' + token,
                                             'Accept': 'application/vnd.github+json'
                                         }
-                                    }, 1600);
+                                    }, 1400);
                                     if (checkResp.ok) {
                                         const checkData = await checkResp.json();
                                         currentSha = checkData.sha || null;
@@ -2373,31 +2439,29 @@
                                         'Content-Type': 'application/json'
                                     },
                                     body: JSON.stringify(putBody)
-                                }, 2400);
+                                }, 2000);
 
                                 if (putResp.ok) {
                                     const putData = await putResp.json();
                                     lastGithubSha = putData?.content?.sha || currentSha;
                                     lastGithubEtag = null;
                                     lastGithubApiEtag = null;
-                                    pushedJsonOk = true;
+                                    atomicDeployedOk = true;
                                 } else {
                                     lastGithubSha = null;
                                 }
                             }
-                        };
+                            await autoDeployWebVersion(activeReason, true);
+                        }
 
-                        await Promise.allSettled([
-                            pushJsonTask(),
-                            autoDeployWebVersion(activeReason, true)
-                        ]);
-
-                        if (pushedJsonOk) {
+                        if (atomicDeployedOk) {
+                            const elapsedMs = Math.round(performance.now() - deployStartMs);
                             deployedVersionNumber = targetVersion;
                             githubConfig.lastSyncAt = Date.now();
-                            githubConfig.lastCommitMsg = 'v' + targetVersion + ' - ' + activeReason + authorLabel;
+                            githubConfig.lastCommitMsg = 'v' + targetVersion + ' - ' + activeReason + authorLabel + ` (${elapsedMs}ms)`;
                             updateGithubConfigUI();
-                            updateServerLiveBadge(true, `GitHub Deploy v${targetVersion} • Al día en tiempo real${authorLabel}`);
+                            updateServerLiveBadge(true, `GitHub Deploy v${targetVersion} • Al día (${elapsedMs}ms)${authorLabel}`);
+                            recordDeployAuditEntry(targetVersion, activeReason, sessionUser?.fullname || 'Sistema', 'GitHub Deploy', elapsedMs);
 
                             if (isFirebaseReady && currentUserAuth) {
                                 const configDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'configuracion_sistema', 'github_sync');
@@ -2426,15 +2490,7 @@
             return githubPushQueue;
         }
 
-        async function autoDeployWebVersion(reason = "Actualización automática", silent = false) {
-            if (!githubConfig || !githubConfig.owner || !githubConfig.repo || !githubConfig.token) {
-                if (!silent) showToast("Configura tu repositorio de GitHub primero.", "error");
-                return false;
-            }
-            const { owner, repo, path = 'data/situaciones_atipicas.json', token } = githubConfig;
-            const targetVersion = Math.max(currentStateRevision, deployedVersionNumber);
-            const htmlApiUrl = 'https://api.github.com/repos/' + encodeURIComponent(owner) + '/' + encodeURIComponent(repo) + '/contents/index.html';
-
+        function buildEmbeddedHtmlString(owner, repo, path, token, targetVersion) {
             const publicConfigObj = { owner, repo, path, token };
             const snapshotObj = {
                 mutationId: lastAppliedMutationId,
@@ -2457,6 +2513,88 @@
                 /const EMBEDDED_INITIAL_SNAPSHOT = [\s\S]*?;\n/,
                 'const EMBEDDED_INITIAL_SNAPSHOT = ' + JSON.stringify(snapshotObj) + ';\n'
             );
+            return rawHtml;
+        }
+
+        async function atomicDeployBothFilesToGithub(owner, repo, cleanPath, token, payloadObject, targetVersion, reason, authorLabel) {
+            const repoBase = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
+            const headers = {
+                'Authorization': 'Bearer ' + token,
+                'Accept': 'application/vnd.github+json',
+                'Content-Type': 'application/json'
+            };
+
+            for (const branch of ['main', 'master']) {
+                try {
+                    const refResp = await fetchWithTimeout(`${repoBase}/git/ref/heads/${branch}?_t=${Date.now()}`, { cache: 'no-store', headers }, 1800);
+                    if (!refResp.ok) continue;
+                    const refData = await refResp.json();
+                    const latestCommitSha = refData?.object?.sha;
+                    if (!latestCommitSha) continue;
+
+                    const commitResp = await fetchWithTimeout(`${repoBase}/git/commits/${latestCommitSha}?_t=${Date.now()}`, { cache: 'no-store', headers }, 1800);
+                    if (!commitResp.ok) continue;
+                    const commitData = await commitResp.json();
+                    const baseTreeSha = commitData?.tree?.sha;
+                    if (!baseTreeSha) continue;
+
+                    const jsonStr = JSON.stringify(payloadObject, null, 2);
+                    const htmlStr = buildEmbeddedHtmlString(owner, repo, cleanPath, token, targetVersion);
+
+                    const treeResp = await fetchWithTimeout(`${repoBase}/git/trees`, {
+                        method: 'POST',
+                        headers,
+                        body: JSON.stringify({
+                            base_tree: baseTreeSha,
+                            tree: [
+                                { path: cleanPath, mode: '100644', type: 'blob', content: jsonStr },
+                                { path: 'index.html', mode: '100644', type: 'blob', content: htmlStr }
+                            ]
+                        })
+                    }, 3500);
+                    if (!treeResp.ok) continue;
+                    const treeData = await treeResp.json();
+                    if (!treeData?.sha) continue;
+
+                    const newCommitResp = await fetchWithTimeout(`${repoBase}/git/commits`, {
+                        method: 'POST',
+                        headers,
+                        body: JSON.stringify({
+                            message: `[Turbo-Deploy v${targetVersion}] ${reason}${authorLabel}`,
+                            tree: treeData.sha,
+                            parents: [latestCommitSha]
+                        })
+                    }, 2500);
+                    if (!newCommitResp.ok) continue;
+                    const newCommitData = await newCommitResp.json();
+                    if (!newCommitData?.sha) continue;
+
+                    const updateRefResp = await fetchWithTimeout(`${repoBase}/git/refs/heads/${branch}`, {
+                        method: 'PATCH',
+                        headers,
+                        body: JSON.stringify({ sha: newCommitData.sha, force: true })
+                    }, 2000);
+                    if (updateRefResp.ok) {
+                        lastKnownCommitSha = newCommitData.sha;
+                        lastGithubSha = null;
+                        lastDeployedHtmlSha = null;
+                        lastGithubApiEtag = null;
+                        return true;
+                    }
+                } catch (e) {}
+            }
+            return false;
+        }
+
+        async function autoDeployWebVersion(reason = "Actualización automática", silent = false) {
+            if (!githubConfig || !githubConfig.owner || !githubConfig.repo || !githubConfig.token) {
+                if (!silent) showToast("Configura tu repositorio de GitHub primero.", "error");
+                return false;
+            }
+            const { owner, repo, path = 'data/situaciones_atipicas.json', token } = githubConfig;
+            const targetVersion = Math.max(currentStateRevision, deployedVersionNumber);
+            const htmlApiUrl = 'https://api.github.com/repos/' + encodeURIComponent(owner) + '/' + encodeURIComponent(repo) + '/contents/index.html';
+            const rawHtml = buildEmbeddedHtmlString(owner, repo, path, token, targetVersion);
             const encodedHtml = btoa(unescape(encodeURIComponent(rawHtml)));
 
             for (let attempt = 0; attempt < 2; attempt++) {
@@ -2469,7 +2607,7 @@
                                 'Authorization': 'Bearer ' + token,
                                 'Accept': 'application/vnd.github+json'
                             }
-                        }, 3000);
+                        }, 2500);
                         if (checkResp.ok) {
                             const checkData = await checkResp.json();
                             currentHtmlSha = checkData.sha || null;
@@ -2490,7 +2628,7 @@
                             'Content-Type': 'application/json'
                         },
                         body: JSON.stringify(bodyPayload)
-                    }, 4500);
+                    }, 4000);
 
                     if (putResp.ok) {
                         const putData = await putResp.json();
