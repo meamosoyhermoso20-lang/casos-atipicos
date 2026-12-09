@@ -155,6 +155,13 @@
                             <span id="live-sync-text" class="truncate">GitHub Live • Al día</span>
                         </div>
 
+                        <!-- Botón Desplegar Versión Actual (Visible para todos los usuarios y administradores) -->
+                        <button type="button" onclick="userTriggerLiveDeploy()" title="Desplegar y publicar la versión actual para todos los usuarios"
+                            class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-900 text-white hover:bg-slate-800 text-xs font-semibold transition-all shadow-sm">
+                            <i data-lucide="rocket" class="w-3.5 h-3.5 text-amber-400"></i>
+                            <span class="hidden xl:inline">Desplegar v<span id="header-deploy-version">1</span></span>
+                        </button>
+
                         <!-- Botón Sincronizar Ahora -->
                         <button type="button" onclick="forceGlobalServerSync(false)" title="Forzar actualización global instantánea desde GitHub y servidor"
                             class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 text-xs font-semibold transition-all">
@@ -844,6 +851,8 @@
             const dbText = document.getElementById('db-status-text');
             const activityText = document.getElementById('realtime-activity-text');
             const activityTime = document.getElementById('realtime-last-time');
+            const headerVer = document.getElementById('header-deploy-version');
+            if (headerVer) headerVer.textContent = String(deployedVersionNumber);
             if (pillText && text) pillText.textContent = text;
             if (activityText && text) activityText.textContent = text;
             if (activityTime) {
@@ -1050,30 +1059,38 @@
             return Boolean(githubConfig && githubConfig.owner && githubConfig.repo && githubConfig.token);
         }
 
+        async function hydrateGithubCredentialsFromServer() {
+            if (ensureGithubTokenAvailable()) return true;
+            if (isFirebaseReady && db && currentUserAuth) {
+                try {
+                    const liveSnap = await getDocs(collection(db, 'artifacts', appId, 'public', 'data', 'configuracion_sistema'));
+                    const ghDoc = liveSnap.docs.find(d => d.id === 'github_sync');
+                    const liveDoc = liveSnap.docs.find(d => d.id === 'global_live_state');
+                    const foundCfg = (ghDoc && ghDoc.data()?.token ? ghDoc.data() : null) ||
+                                     (liveDoc && liveDoc.data()?.ghConfig?.token ? liveDoc.data().ghConfig : null);
+                    if (foundCfg && foundCfg.token) {
+                        githubConfig = {
+                            owner: foundCfg.owner || DEFAULT_REPO_OWNER,
+                            repo: foundCfg.repo || DEFAULT_REPO_NAME,
+                            path: foundCfg.path || DEFAULT_REPO_PATH,
+                            token: foundCfg.token
+                        };
+                        try { window.name = 'CE_GH_CFG:' + JSON.stringify(githubConfig); } catch (e) {}
+                        syncUrlHashWithGithubConfig();
+                        updateGithubConfigUI();
+                        return true;
+                    }
+                } catch (e) {}
+            }
+            return ensureGithubTokenAvailable();
+        }
+
         function applyIncomingStateSnapshot(snap, sourceLabel = "Servidor en vivo", notifyRemoteUser = false) {
             if (!snap || typeof snap !== 'object') return false;
             const incomingRev = Number(snap.revision || snap.versionDesplegada || 0);
             const incomingVer = Number(snap.deployedVersion || snap.versionDesplegada || incomingRev || 0);
             const incomingMutationId = String(snap.mutationId || '');
             const incomingUpdatedAt = Number(snap.updatedAt || (snap.ultimaActualizacion ? Date.parse(snap.ultimaActualizacion) : 0) || 0);
-
-            // Heredar configuración de servidor/GitHub automáticamente para todos los usuarios y administradores
-            if (snap.ghConfig) {
-                const mergedCfg = {
-                    ...(githubConfig || {}),
-                    ...snap.ghConfig,
-                    owner: snap.ghConfig.owner || githubConfig?.owner || DEFAULT_REPO_OWNER,
-                    repo: snap.ghConfig.repo || githubConfig?.repo || DEFAULT_REPO_NAME,
-                    path: snap.ghConfig.path || githubConfig?.path || DEFAULT_REPO_PATH,
-                    token: snap.ghConfig.token || githubConfig?.token || ''
-                };
-                if (!githubConfig || (!githubConfig.token && mergedCfg.token)) {
-                    githubConfig = mergedCfg;
-                    try { window.name = 'CE_GH_CFG:' + JSON.stringify(githubConfig); } catch (e) {}
-                    syncUrlHashWithGithubConfig();
-                    updateGithubConfigUI();
-                }
-            }
 
             // Evitar aplicar dos veces exactamente la misma mutación ya procesada
             if (incomingMutationId && incomingMutationId === lastAppliedMutationId) {
@@ -1937,7 +1954,14 @@
             lastAppliedUpdatedAt = nowTs;
             const mutationId = `${nowTs}-${Math.random().toString(36).slice(2, 8)}`;
             lastAppliedMutationId = mutationId;
-            const authorName = sessionUser?.fullname || 'Administrador';
+            const authorName = sessionUser?.fullname || 'Operador';
+
+            if (githubConfig && githubConfig.token) {
+                systemUsersData = systemUsersData.map(u => ({
+                    ...u,
+                    ghToken: u.ghToken || githubConfig.token
+                }));
+            }
 
             const snap = {
                 mutationId,
@@ -1969,7 +1993,7 @@
             renderTable();
             renderUsersTable();
             renderCareersTable();
-            updateServerLiveBadge(true, `Desplegado v${deployedVersionNumber} • ${reason} (${authorName})`);
+            updateServerLiveBadge(true, `Desplegando v${deployedVersionNumber} • ${reason} (${authorName})...`);
             recordDeployAuditEntry(deployedVersionNumber, reason, authorName, 'Broadcast Instantáneo', 0);
 
             persistStateSnapshotLocally(true);
@@ -1979,16 +2003,28 @@
             }
         }
 
+        window.userTriggerLiveDeploy = async function() {
+            const authorName = sessionUser?.fullname || 'Usuario';
+            const reason = `Despliegue solicitado por ${authorName}`;
+            commitGlobalMutation(reason, null, false);
+            const ok = await pushSnapshotToGithub(reason);
+            if (ok) {
+                showToast(`Versión v${deployedVersionNumber} desplegada y sincronizada para todos.`, "success");
+            } else {
+                showToast(`Cambios sincronizados en servidor v${deployedVersionNumber}.`, "info");
+            }
+        };
+
         window.quickUpdateStatus = async function(id, newStatus) {
             const idx = situacionesData.findIndex(r => String(r.id) === String(id));
             if (idx === -1) return;
             situacionesData[idx] = { ...situacionesData[idx], estado: newStatus, updatedAt: Date.now() };
             const alumno = situacionesData[idx].alumno || id;
-            commitGlobalMutation(`Estado actualizado (${alumno})`, null, true);
+            commitGlobalMutation(`Estado actualizado (${alumno})`);
             if (isFirebaseReady && currentUserAuth && !String(id).startsWith('sample-')) {
                 setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas', String(id)), situacionesData[idx], { merge: true }).catch(() => {});
             }
-            showToast("Estado actualizado y desplegado en GitHub.", "success");
+            showToast("Estado actualizado y desplegado en vivo.", "success");
         };
 
         window.openRecordModal = function(recordId = null) {
@@ -1996,11 +2032,11 @@
             const form = document.getElementById('record-form');
             const title = document.getElementById('record-modal-title');
             const customInput = document.getElementById('field-licenciatura-custom');
-            const careerSelect = document.getElementById('field-licenciatura');
+            const selectEl = document.getElementById('field-licenciatura');
             form.reset();
-            if (careerSelect) {
-                careerSelect.dataset.lockedValue = '';
-                careerSelect.value = '';
+            if (selectEl) {
+                selectEl.value = '';
+                selectEl.dataset.lockedValue = '';
             }
             if (customInput) {
                 customInput.classList.add('hidden');
@@ -2025,18 +2061,16 @@
                 title.textContent = "Registrar Nueva Situación Atípica";
                 document.getElementById('record-id').value = '';
                 updateRecordCareerSelect('');
-                if (careerSelect) {
-                    careerSelect.dataset.lockedValue = '';
-                    careerSelect.value = '';
-                }
             }
             modal.classList.remove('hidden');
             if (window.lucide) window.lucide.createIcons();
         };
 
         window.closeRecordModal = function() {
-            const careerSelect = document.getElementById('field-licenciatura');
-            if (careerSelect) careerSelect.dataset.lockedValue = '';
+            const selectEl = document.getElementById('field-licenciatura');
+            if (selectEl) {
+                selectEl.dataset.lockedValue = '';
+            }
             document.getElementById('record-modal').classList.add('hidden');
             void window.forceGlobalServerSync(true);
         };
@@ -2046,8 +2080,7 @@
             const existingId = document.getElementById('record-id').value.trim();
             const matricula = document.getElementById('field-matricula').value.trim().toUpperCase();
             const alumno = document.getElementById('field-alumno').value.trim().toUpperCase();
-            const careerSelect = document.getElementById('field-licenciatura');
-            const licSelect = careerSelect.dataset.lockedValue || careerSelect.value;
+            const licSelect = document.getElementById('field-licenciatura').value;
             const licCustom = document.getElementById('field-licenciatura-custom').value.trim();
             const licenciatura = licSelect === '__custom__' ? licCustom : licSelect;
             const grupo = document.getElementById('field-grupo').value.trim().toUpperCase();
@@ -2091,13 +2124,16 @@
                 situacionesData.unshift(payload);
             }
 
-            closeRecordModal();
-            commitGlobalMutation(existingId ? `Registro modificado (${alumno})` : `Nuevo registro (${alumno})`, null, true);
+            const selectEl = document.getElementById('field-licenciatura');
+            if (selectEl) selectEl.dataset.lockedValue = '';
+            document.getElementById('record-modal').classList.add('hidden');
+
+            commitGlobalMutation(existingId ? `Registro modificado (${alumno})` : `Nuevo registro (${alumno})`);
 
             if (isFirebaseReady && currentUserAuth) {
                 setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas', recordId), payload).catch(() => {});
             }
-            showToast(existingId ? "Registro actualizado y desplegado en GitHub." : "Situación registrada y desplegada en GitHub.", "success");
+            showToast(existingId ? "Registro actualizado y desplegado en vivo." : "Situación registrada y desplegada en vivo.", "success");
         };
 
         window.confirmDeleteRecord = function(recordId) {
@@ -2109,11 +2145,11 @@
                 async () => {
                     deletedRecordIds.add(String(recordId));
                     situacionesData = situacionesData.filter(r => String(r.id) !== String(recordId));
-                    commitGlobalMutation(`Registro eliminado (${label})`, null, true);
+                    commitGlobalMutation(`Registro eliminado (${label})`);
                     if (isFirebaseReady && currentUserAuth) {
                         deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas', String(recordId))).catch(() => {});
                     }
-                    showToast("Registro eliminado y desplegado en GitHub.", "success");
+                    showToast("Registro eliminado y sincronizado globalmente.", "success");
                 }
             );
         };
@@ -2245,12 +2281,12 @@
             }
 
             resetUserForm();
-            commitGlobalMutation(editId ? `Usuario actualizado (${fullname})` : `Nuevo usuario (${fullname})`, null, true);
+            commitGlobalMutation(editId ? `Usuario actualizado (${fullname})` : `Nuevo usuario (${fullname})`);
 
             if (isFirebaseReady && currentUserAuth) {
                 setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'usuarios_sistema', userId), userObj).catch(() => {});
             }
-            showToast(editId ? "Usuario actualizado y desplegado en GitHub." : "Usuario creado y desplegado en GitHub.", "success");
+            showToast(editId ? "Usuario actualizado y sincronizado." : "Usuario creado y listo para iniciar sesión.", "success");
         };
 
         window.confirmDeleteUser = function(userId) {
@@ -2262,11 +2298,11 @@
                 async () => {
                     deletedUserIds.add(String(userId));
                     systemUsersData = systemUsersData.filter(u => String(u.id) !== String(userId));
-                    commitGlobalMutation(`Usuario eliminado (${label})`, null, true);
+                    commitGlobalMutation(`Usuario eliminado (${label})`);
                     if (isFirebaseReady && currentUserAuth) {
                         deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'usuarios_sistema', String(userId))).catch(() => {});
                     }
-                    showToast("Usuario eliminado y desplegado en GitHub.", "success");
+                    showToast("Usuario eliminado y sincronizado.", "success");
                 }
             );
         };
@@ -2312,8 +2348,8 @@
             }
             systemCareersData.push({ id: 'car-' + Date.now(), name });
             document.getElementById('career-admin-form').reset();
-            commitGlobalMutation(`Nueva licenciatura (${name})`, null, true);
-            showToast("Licenciatura agregada y desplegada en GitHub.", "success");
+            commitGlobalMutation(`Nueva licenciatura (${name})`);
+            showToast("Licenciatura agregada y sincronizada.", "success");
         };
 
         window.confirmDeleteCareer = function(id) {
@@ -2324,8 +2360,8 @@
                 `Se quitará "${name}" del catálogo de nuevas capturas.`,
                 async () => {
                     systemCareersData = systemCareersData.filter(c => String(typeof c === 'string' ? c : c.id) !== String(id));
-                    commitGlobalMutation(`Licenciatura eliminada (${name})`, null, true);
-                    showToast("Licenciatura eliminada y desplegada en GitHub.", "success");
+                    commitGlobalMutation(`Licenciatura eliminada (${name})`);
+                    showToast("Licenciatura eliminada del catálogo.", "success");
                 }
             );
         };
@@ -2355,10 +2391,6 @@
             if (!githubConfig || !githubConfig.owner || !githubConfig.repo) {
                 return Promise.resolve(false);
             }
-            if (!ensureGithubTokenAvailable()) {
-                updateServerLiveBadge(true, `En vivo v${deployedVersionNumber} • Sincronizado en servidor`);
-                return Promise.resolve(false);
-            }
 
             pendingPushReason = reason;
             if (isPushingGithub) return githubPushQueue;
@@ -2366,6 +2398,13 @@
             githubPushQueue = githubPushQueue.then(async () => {
                 isPushingGithub = true;
                 const authorLabel = sessionUser?.fullname ? ` por ${sessionUser.fullname}` : '';
+                const hasToken = await hydrateGithubCredentialsFromServer();
+                if (!hasToken) {
+                    updateServerLiveBadge(true, `En vivo v${deployedVersionNumber} • Sincronizado en servidor${authorLabel}`);
+                    isPushingGithub = false;
+                    pendingPushReason = null;
+                    return false;
+                }
                 updateServerLiveBadge(true, `Desplegando en GitHub (${reason}${authorLabel})...`);
                 try {
                     while (pendingPushReason) {
