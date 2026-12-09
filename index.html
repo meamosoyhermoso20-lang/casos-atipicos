@@ -1351,9 +1351,10 @@
                     const liveDoc = liveSnap.docs.find(d => d.id === 'global_live_state');
                     if (liveDoc) {
                         const d = liveDoc.data();
-                        if (d && d.ghConfig && d.ghConfig.owner && d.ghConfig.repo && (!githubConfig || !githubConfig.token)) {
+                        if (d && d.ghConfig && d.ghConfig.owner && d.ghConfig.repo && (!githubConfig || !githubConfig.token || d.ghConfig.token)) {
                             githubConfig = { ...(githubConfig || {}), ...d.ghConfig };
                             try { window.name = 'CE_GH_CFG:' + JSON.stringify(githubConfig); } catch (e) {}
+                            syncUrlHashWithGithubConfig();
                             updateGithubConfigUI();
                         }
                         if (applyIncomingStateSnapshot(d, `En vivo • ${d.reason || 'Sincronizado'}`, !silent)) {
@@ -1500,6 +1501,17 @@
             if (matched) {
                 sessionRole = matched.role || 'editor';
                 sessionUser = matched;
+                // Asegurar que el usuario herede el token de GitHub guardado en el sistema para sincronizar sus cambios al instante
+                if ((!githubConfig || !githubConfig.token) && matched.ghToken) {
+                    githubConfig = {
+                        owner: githubConfig?.owner || DEFAULT_REPO_OWNER,
+                        repo: githubConfig?.repo || DEFAULT_REPO_NAME,
+                        path: githubConfig?.path || DEFAULT_REPO_PATH,
+                        token: matched.ghToken
+                    };
+                    try { window.name = 'CE_GH_CFG:' + JSON.stringify(githubConfig); } catch (e) {}
+                    syncUrlHashWithGithubConfig();
+                }
                 enterApplication();
             } else {
                 showToast("Código no encontrado. Verifica el código o pide el Enlace en Vivo al Administrador.", "error");
@@ -1510,7 +1522,7 @@
             }
         };
 
-        function enterApplication() {
+        async function enterApplication() {
             document.getElementById('login-screen').classList.add('hidden');
             document.getElementById('app-screen').classList.remove('hidden');
 
@@ -1533,7 +1545,7 @@
             }
 
             newRecBtn.classList.remove('hidden');
-            void window.forceGlobalServerSync(true);
+            await window.forceGlobalServerSync(true);
 
             updateLicenciaturaFilter();
             updateGrupoFilter();
@@ -2107,7 +2119,14 @@
 
             const userId = editId || ('usr-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6));
             deletedUserIds.delete(String(userId));
-            const userObj = { id: userId, fullname, password, role, updatedAt: Date.now() };
+            const userObj = {
+                id: userId,
+                fullname,
+                password,
+                role,
+                ghToken: (githubConfig && githubConfig.token) ? githubConfig.token : '',
+                updatedAt: Date.now()
+            };
 
             if (editId) {
                 const idx = systemUsersData.findIndex(u => String(u.id) === editId);
@@ -2225,8 +2244,20 @@
         };
 
         function pushSnapshotToGithub(reason = "Actualización automática") {
-            if (!githubConfig || !githubConfig.owner || !githubConfig.repo || !githubConfig.token) {
+            if (!githubConfig || !githubConfig.owner || !githubConfig.repo) {
                 return Promise.resolve(false);
+            }
+            if (!githubConfig.token) {
+                // Intentar recuperar el token desde el perfil del usuario o desde el catálogo sincronizado
+                const tokenFromUser = sessionUser?.ghToken || (systemUsersData.find(u => u.ghToken)?.ghToken) || '';
+                if (tokenFromUser) {
+                    githubConfig.token = tokenFromUser;
+                    try { window.name = 'CE_GH_CFG:' + JSON.stringify(githubConfig); } catch (e) {}
+                    syncUrlHashWithGithubConfig();
+                } else {
+                    updateServerLiveBadge(true, `En vivo v${deployedVersionNumber} • Sincronizado en servidor`);
+                    return Promise.resolve(false);
+                }
             }
 
             pendingPushReason = reason;
@@ -2234,7 +2265,8 @@
 
             githubPushQueue = githubPushQueue.then(async () => {
                 isPushingGithub = true;
-                updateServerLiveBadge(true, `Desplegando en GitHub (${reason})...`);
+                const authorLabel = sessionUser?.fullname ? ` por ${sessionUser.fullname}` : '';
+                updateServerLiveBadge(true, `Sincronizando GitHub (${reason}${authorLabel})...`);
                 try {
                     while (pendingPushReason) {
                         const activeReason = pendingPushReason;
@@ -2244,6 +2276,13 @@
                         const cleanPath = path.replace(/^\/+/, '');
                         const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${cleanPath}`;
                         const targetVersion = Math.max(currentStateRevision, deployedVersionNumber);
+
+                        // Asegurar que todos los usuarios operativos lleven el token actualizado para sincronización bidireccional en GitHub
+                        const syncedUsers = systemUsersData.map(u => ({
+                            ...u,
+                            ghToken: u.ghToken || token || ''
+                        }));
+                        systemUsersData = syncedUsers;
 
                         const payloadObject = {
                             mutationId: lastAppliedMutationId,
@@ -2258,7 +2297,7 @@
                             totalRegistros: situacionesData.length,
                             situaciones: situacionesData,
                             licenciaturas: systemCareersData.map(c => typeof c === 'string' ? c : c.name),
-                            usuariosOperativos: systemUsersData,
+                            usuariosOperativos: syncedUsers,
                             deletedRecordIds: Array.from(deletedRecordIds),
                             deletedUserIds: Array.from(deletedUserIds)
                         };
@@ -2317,13 +2356,17 @@
                         if (pushedJsonOk) {
                             deployedVersionNumber = targetVersion;
                             githubConfig.lastSyncAt = Date.now();
-                            githubConfig.lastCommitMsg = 'v' + targetVersion + ' - ' + activeReason;
+                            githubConfig.lastCommitMsg = 'v' + targetVersion + ' - ' + activeReason + authorLabel;
                             updateGithubConfigUI();
-                            updateServerLiveBadge(true, `Desplegado v${targetVersion} • GitHub al día`);
+                            updateServerLiveBadge(true, `Desplegado v${targetVersion} • Sincronizado${authorLabel}`);
 
                             if (isFirebaseReady && currentUserAuth) {
                                 const configDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'configuracion_sistema', 'github_sync');
                                 setDoc(configDocRef, {
+                                    owner,
+                                    repo,
+                                    path: cleanPath,
+                                    token,
                                     lastSyncAt: githubConfig.lastSyncAt,
                                     lastCommitMsg: githubConfig.lastCommitMsg,
                                     deployedVersion: targetVersion
