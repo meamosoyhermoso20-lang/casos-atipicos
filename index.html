@@ -752,6 +752,7 @@
         let lastLocalMutationAt = 0; // Protege los cambios recién guardados contra caché atrasada de CDN
         let currentStateRevision = 0; // Número de versión secuencial de los datos
         let lastAppliedMutationId = ''; // Identificador único de la última mutación aplicada
+        let lastAppliedUpdatedAt = 0; // Marca temporal exacta de la última mutación aplicada
         let githubPushQueue = Promise.resolve(); // Cola atómica para evitar colisiones de SHA en guardados rápidos
         let pendingPushReason = null;
         let isPushingGithub = false;
@@ -864,18 +865,22 @@
             if (!snap || typeof snap !== 'object') return false;
             const incomingRev = Number(snap.revision || snap.versionDesplegada || 0);
             const incomingMutationId = String(snap.mutationId || '');
+            const incomingUpdatedAt = Number(snap.updatedAt || 0);
 
             // Evitar aplicar de nuevo una mutación que este mismo cliente ya aplicó
             if (incomingMutationId && incomingMutationId === lastAppliedMutationId) {
                 return false;
             }
 
-            // Nunca permitir que una versión anterior regrese registros o usuarios ya eliminados/modificados
-            if (currentStateRevision > 0 && incomingRev > 0 && incomingRev < currentStateRevision) {
-                return false;
-            }
-            if (Date.now() - lastLocalMutationAt < 15000 && incomingRev <= currentStateRevision) {
-                return false;
+            // Permitir actualizaciones concurrentes más recientes (updatedAt mayor) y bloquear solo versiones viejas
+            const isNewerTimestamp = incomingUpdatedAt > 0 && incomingUpdatedAt > lastAppliedUpdatedAt;
+            if (!isNewerTimestamp) {
+                if (currentStateRevision > 0 && incomingRev > 0 && incomingRev < currentStateRevision) {
+                    return false;
+                }
+                if (Date.now() - lastLocalMutationAt < 10000 && incomingRev <= currentStateRevision) {
+                    return false;
+                }
             }
 
             const nextFingerprint = computeStateFingerprint(snap);
@@ -904,6 +909,9 @@
 
             if (incomingRev > currentStateRevision) {
                 currentStateRevision = incomingRev;
+            }
+            if (incomingUpdatedAt > lastAppliedUpdatedAt) {
+                lastAppliedUpdatedAt = incomingUpdatedAt;
             }
             if (incomingMutationId) {
                 lastAppliedMutationId = incomingMutationId;
@@ -1578,12 +1586,15 @@
         function commitGlobalMutation(reason = "Actualización") {
             currentStateRevision += 1;
             deployedVersionNumber = Math.max(deployedVersionNumber + 1, currentStateRevision);
-            lastLocalMutationAt = Date.now();
-            const mutationId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+            const nowTs = Date.now();
+            lastLocalMutationAt = nowTs;
+            lastAppliedUpdatedAt = nowTs;
+            const mutationId = `${nowTs}-${Math.random().toString(36).slice(2, 8)}`;
             lastAppliedMutationId = mutationId;
 
             const snap = {
                 mutationId,
+                updatedAt: nowTs,
                 revision: currentStateRevision,
                 deployedVersion: deployedVersionNumber,
                 reason,
