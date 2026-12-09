@@ -1,10 +1,10 @@
 {
-  "mutationId": "1796848565683-coo9kw",
-  "updatedAt": 1796848565683,
-  "revision": 1796837893980,
-  "deployedVersion": 1796837893980,
-  "versionDesplegada": 1796837893980,
-  "ultimaActualizacion": "2026-12-09T20:36:06.134Z",
+  "mutationId": "1796848570398-z3eg8x",
+  "updatedAt": 1796848570398,
+  "revision": 1796837893981,
+  "deployedVersion": 1796837893981,
+  "versionDesplegada": 1796837893981,
+  "ultimaActualizacion": "2026-12-09T20:36:10.411Z",
   "actualizadoPor": "Administrador General",
   "motivo": "Edición en vivo (SDFGHJKLÑ)",
   "reason": "Edición en vivo (SDFGHJKLÑ)",
@@ -14,13 +14,13 @@
       "id": "live-1796848560261-pyp6",
       "matricula": "12",
       "alumno": "SDFGHJKLÑ",
-      "licenciatura": "Licenciatura en Administración",
+      "licenciatura": "Licenciatura en Contaduría Pública",
       "grupo": "S/G",
       "estado": "pendiente",
       "incidencia": "",
       "accion": "",
       "comentario": "",
-      "updatedAt": 1796848565682
+      "updatedAt": 1796848570398
     },
     {
       "id": "sit-1796847446146-yxqd",
