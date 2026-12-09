@@ -727,8 +727,8 @@
         let db = null;
         let auth = null;
         let currentUserAuth = null;
-        const appId = 'control-escolar-atipicas-global-v1';
-        const legacyAppId = typeof __app_id !== 'undefined' ? __app_id : 'control-escolar-atipicas';
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const globalAliasAppId = 'control-escolar-atipicas-global-v1';
         // Estado de la aplicación
         let sessionRole = null; // 'admin' | 'editor' | 'viewer'
         let sessionUser = null;
@@ -960,7 +960,7 @@
             renderCareersTable();
             updateServerLiveBadge(true, sourceLabel);
 
-            if (notifyRemoteUser && sessionUser && snap.reason) {
+            if (notifyRemoteUser && snap.reason) {
                 const author = snap.updatedBy ? ` (${snap.updatedBy})` : '';
                 showToast(`Actualización en vivo: ${snap.reason}${author}`, "info");
             }
@@ -1076,12 +1076,7 @@
                     deletedUserIds: Array.from(deletedUserIds)
                 };
                 const liveDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'configuracion_sistema', 'global_live_state');
-                const writes = [setDoc(liveDocRef, payload)];
-                if (legacyAppId && legacyAppId !== appId) {
-                    const legacyLiveRef = doc(db, 'artifacts', legacyAppId, 'public', 'data', 'configuracion_sistema', 'global_live_state');
-                    writes.push(setDoc(legacyLiveRef, payload));
-                }
-                await Promise.allSettled(writes);
+                await setDoc(liveDocRef, payload);
             } catch (e) {
                 console.warn("Aviso difundiendo pulso en servidor:", e);
             }
@@ -1179,7 +1174,7 @@
         };
 
         function setupRealtimeListeners() {
-            if (!isFirebaseReady || !db) return;
+            if (!isFirebaseReady || !db || !currentUserAuth) return;
 
             const liveDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'configuracion_sistema', 'global_live_state');
             onSnapshot(liveDocRef, (snap) => {
