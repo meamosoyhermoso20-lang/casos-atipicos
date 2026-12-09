@@ -1,10 +1,10 @@
 {
-  "mutationId": "1796849660265-cwfqip",
-  "updatedAt": 1796849660265,
-  "revision": 1796837893989,
-  "deployedVersion": 1796837893989,
-  "versionDesplegada": 1796837893989,
-  "ultimaActualizacion": "2026-12-09T20:54:20.458Z",
+  "mutationId": "1796849661521-vaekbg",
+  "updatedAt": 1796849661521,
+  "revision": 1796837893992,
+  "deployedVersion": 1796837893992,
+  "versionDesplegada": 1796837893992,
+  "ultimaActualizacion": "2026-12-09T20:54:23.165Z",
   "actualizadoPor": "Administrador General",
   "motivo": "Edición en vivo (132)",
   "reason": "Edición en vivo (132)",
@@ -20,7 +20,7 @@
       "incidencia": "",
       "accion": "",
       "comentario": "",
-      "updatedAt": 1796849660265
+      "updatedAt": 1796849661520
     },
     {
       "id": "live-1796848560261-pyp6",
