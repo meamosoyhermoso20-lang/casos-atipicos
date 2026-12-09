@@ -1,14 +1,14 @@
 {
-  "mutationId": "1796851054092-lvgjgl",
-  "updatedAt": 1796851054092,
-  "revision": 1796837894008,
-  "deployedVersion": 1796837894008,
-  "versionDesplegada": 1796837894008,
-  "ultimaActualizacion": "2026-12-09T21:17:34.112Z",
+  "mutationId": "1796852092181-dpcz3a",
+  "updatedAt": 1796852092181,
+  "revision": 1796837894009,
+  "deployedVersion": 1796837894009,
+  "versionDesplegada": 1796837894009,
+  "ultimaActualizacion": "2026-12-09T21:34:52.205Z",
   "actualizadoPor": "Administrador General",
-  "motivo": "Registro modificado (132)",
-  "reason": "Registro modificado (132)",
-  "totalRegistros": 3,
+  "motivo": "Registro eliminado (SDFGHJKLÑ (12))",
+  "reason": "Registro eliminado (SDFGHJKLÑ (12))",
+  "totalRegistros": 2,
   "situaciones": [
     {
       "id": "sit-1796850365597-2c4p",
@@ -33,18 +33,6 @@
       "accion": "132",
       "comentario": "",
       "updatedAt": 1796850350284
-    },
-    {
-      "id": "live-1796848560261-pyp6",
-      "matricula": "12",
-      "alumno": "SDFGHJKLÑ",
-      "licenciatura": "Licenciatura en Administración",
-      "grupo": "S/G",
-      "estado": "critica",
-      "incidencia": "",
-      "accion": "",
-      "comentario": "",
-      "updatedAt": 1796848573927
     }
   ],
   "licenciaturas": [
@@ -76,7 +64,8 @@
     "sit-1796847743427-em7v",
     "sit-1796847446146-yxqd",
     "live-1796849657294-qry7",
-    "live-1796849685201-w7ss"
+    "live-1796849685201-w7ss",
+    "live-1796848560261-pyp6"
   ],
   "deletedUserIds": []
 }
