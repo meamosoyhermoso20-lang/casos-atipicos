@@ -1,26 +1,26 @@
 {
-  "mutationId": "1796848560261-uirjib",
-  "updatedAt": 1796848560261,
-  "revision": 1796837893978,
-  "deployedVersion": 1796837893978,
-  "versionDesplegada": 1796837893978,
-  "ultimaActualizacion": "2026-12-09T20:36:00.280Z",
+  "mutationId": "1796848562453-4ygyeq",
+  "updatedAt": 1796848562453,
+  "revision": 1796837893979,
+  "deployedVersion": 1796837893979,
+  "versionDesplegada": 1796837893979,
+  "ultimaActualizacion": "2026-12-09T20:36:03.298Z",
   "actualizadoPor": "Administrador General",
-  "motivo": "Nuevo dato en vivo (EN CAPTURA...)",
-  "reason": "Nuevo dato en vivo (EN CAPTURA...)",
+  "motivo": "Edición en vivo (SDFGHJKLÑ)",
+  "reason": "Edición en vivo (SDFGHJKLÑ)",
   "totalRegistros": 2,
   "situaciones": [
     {
       "id": "live-1796848560261-pyp6",
       "matricula": "12",
-      "alumno": "EN CAPTURA...",
+      "alumno": "SDFGHJKLÑ",
       "licenciatura": "Ingeniería en Sistemas Computacionales",
       "grupo": "S/G",
       "estado": "pendiente",
       "incidencia": "",
       "accion": "",
       "comentario": "",
-      "updatedAt": 1796848560261
+      "updatedAt": 1796848562453
     },
     {
       "id": "sit-1796847446146-yxqd",
