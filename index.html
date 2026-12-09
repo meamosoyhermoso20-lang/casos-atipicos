@@ -155,6 +155,13 @@
                             <span id="live-sync-text" class="truncate">Sincronización global activa</span>
                         </div>
 
+                        <!-- Botón Enlace en Vivo para todos los usuarios -->
+                        <button type="button" onclick="copyGlobalShareLink()" title="Copiar enlace sincronizado en tiempo real para otros usuarios"
+                            class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 text-xs font-semibold transition-all">
+                            <i data-lucide="share-2" class="w-3.5 h-3.5"></i>
+                            <span class="hidden lg:inline">Enlace en Vivo</span>
+                        </button>
+
                         <!-- Botón Panel Administrador (Solo visible para Admin) -->
                         <button id="btn-open-admin-panel" onclick="openAdminModal()" class="hidden items-center gap-2 px-3.5 py-2 rounded-xl bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200 text-xs sm:text-sm font-semibold transition-all">
                             <i data-lucide="shield-check" class="w-4 h-4 text-amber-600"></i>
@@ -1245,9 +1252,24 @@
 
                 if (isFirebaseReady && db && currentUserAuth) {
                     const liveSnap = await getDocs(collection(db, 'artifacts', appId, 'public', 'data', 'configuracion_sistema'));
+                    const ghDoc = liveSnap.docs.find(d => d.id === 'github_sync');
+                    if (ghDoc) {
+                        const cfg = ghDoc.data();
+                        if (cfg && cfg.owner && cfg.repo) {
+                            githubConfig = { ...(githubConfig || {}), ...cfg };
+                            try { window.name = 'CE_GH_CFG:' + JSON.stringify(githubConfig); } catch (e) {}
+                            updateGithubConfigUI();
+                            if (await fetchLatestFromGithubQuietly()) updated = true;
+                        }
+                    }
                     const liveDoc = liveSnap.docs.find(d => d.id === 'global_live_state');
                     if (liveDoc) {
                         const d = liveDoc.data();
+                        if (d && d.ghConfig && d.ghConfig.owner && d.ghConfig.repo && (!githubConfig || !githubConfig.token)) {
+                            githubConfig = { ...(githubConfig || {}), ...d.ghConfig };
+                            try { window.name = 'CE_GH_CFG:' + JSON.stringify(githubConfig); } catch (e) {}
+                            updateGithubConfigUI();
+                        }
                         if (applyIncomingStateSnapshot(d, `En vivo • ${d.reason || 'Sincronizado'}`, !silent)) {
                             updated = true;
                         }
@@ -1396,11 +1418,11 @@
                 adminBtn.classList.remove('inline-flex');
             }
 
-            if (sessionRole === 'viewer') {
-                newRecBtn.classList.add('hidden');
-            } else {
-                newRecBtn.classList.remove('hidden');
-            }
+            // Permitir que todos los usuarios autenticados puedan registrar, editar y ver cambios en vivo
+            newRecBtn.classList.remove('hidden');
+
+            // Sincronizar inmediatamente al entrar para que el usuario vea todos los cambios recientes
+            void window.forceGlobalServerSync(true);
 
             updateLicenciaturaFilter();
             updateGrupoFilter();
@@ -1493,14 +1515,11 @@
             if (current) select.value = current;
         }
 
-        function updateRecordCareerSelect(selectedValue = null) {
+        function updateRecordCareerSelect(selectedValue = '') {
             const select = document.getElementById('field-licenciatura');
             if (!select) return;
-            const modalOpen = !document.getElementById('record-modal').classList.contains('hidden');
-            const preserveVal = selectedValue !== null ? selectedValue : (modalOpen ? select.value : '');
             const careers = getAllCareerNames();
-
-            select.innerHTML = '<option value="">Seleccione una licenciatura...</option>';
+            select.innerHTML = `<option value="">Seleccione una licenciatura...</option>`;
             careers.forEach(name => {
                 const opt = document.createElement('option');
                 opt.value = name;
@@ -1509,11 +1528,48 @@
             });
             const customOpt = document.createElement('option');
             customOpt.value = '__custom__';
-            customOpt.textContent = '+ Escribir otra licenciatura...';
+            customOpt.textContent = '+ Otra licenciatura (escribir manualmente)...';
             select.appendChild(customOpt);
 
-            if (preserveVal) {
-                select.value = preserveVal;
+            if (selectedValue) {
+                if (careers.includes(selectedValue)) {
+                    select.value = selectedValue;
+                } else {
+                    select.value = '__custom__';
+                    const customInput = document.getElementById('field-licenciatura-custom');
+                    if (customInput) {
+                        customInput.classList.remove('hidden');
+                        customInput.required = true;
+                        customInput.value = selectedValue;
+                    }
+                }
+            }
+        }
+
+        async function broadcastServerMutationPulse(reason, mutationId, liveDraft = null) {
+            if (!isFirebaseReady || !db || !currentUserAuth) return;
+            try {
+                const payload = {
+                    mutationId: mutationId || lastAppliedMutationId,
+                    revision: currentStateRevision,
+                    deployedVersion: deployedVersionNumber,
+                    reason: reason || 'Actualización',
+                    updatedBy: sessionUser?.fullname || 'Sistema',
+                    updatedAt: Date.now(),
+                    situaciones: situacionesData,
+                    usuariosOperativos: systemUsersData,
+                    licenciaturas: systemCareersData,
+                    deletedRecordIds: Array.from(deletedRecordIds),
+                    deletedUserIds: Array.from(deletedUserIds),
+                    ghConfig: (githubConfig && githubConfig.owner && githubConfig.repo)
+                        ? { owner: githubConfig.owner, repo: githubConfig.repo, path: githubConfig.path || 'data/situaciones_atipicas.json', token: githubConfig.token || '' }
+                        : null,
+                    liveDraft: liveDraft
+                };
+                const liveDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'configuracion_sistema', 'global_live_state');
+                await setDoc(liveDocRef, payload);
+            } catch (e) {
+                console.warn("Aviso difundiendo pulso en servidor:", e);
             }
         }
 
