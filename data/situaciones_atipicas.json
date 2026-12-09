@@ -1,26 +1,26 @@
 {
-  "mutationId": "1796849990195-pg5mo9",
-  "updatedAt": 1796849990195,
-  "revision": 1796837894004,
-  "deployedVersion": 1796837894004,
-  "versionDesplegada": 1796837894004,
-  "ultimaActualizacion": "2026-12-09T20:59:50.949Z",
+  "mutationId": "1796850350288-wg3wb8",
+  "updatedAt": 1796850350288,
+  "revision": 1796837894005,
+  "deployedVersion": 1796837894005,
+  "versionDesplegada": 1796837894005,
+  "ultimaActualizacion": "2026-12-09T21:05:50.311Z",
   "actualizadoPor": "Administrador General",
-  "motivo": "Edición en vivo (132)",
-  "reason": "Edición en vivo (132)",
+  "motivo": "Registro modificado (132)",
+  "reason": "Registro modificado (132)",
   "totalRegistros": 2,
   "situaciones": [
     {
       "id": "live-1796849984878-5e3q",
       "matricula": "132",
       "alumno": "132",
-      "licenciatura": "Licenciatura en Administración",
+      "licenciatura": "Licenciatura en Pedagogía",
       "grupo": "S/G",
       "estado": "pendiente",
-      "incidencia": "",
-      "accion": "",
+      "incidencia": "132",
+      "accion": "132",
       "comentario": "",
-      "updatedAt": 1796849990195
+      "updatedAt": 1796850350284
     },
     {
       "id": "live-1796848560261-pyp6",
