@@ -354,7 +354,7 @@
                     </div>
                     <div class="sm:col-span-2">
                         <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Nombre Completo del Alumno *</label>
-                        <input type="text" id="field-alumno" required placeholder="APELLIDO PATERNO MATERNO NOMBRE(S)"
+                        <input type="text" id="field-alumno" oninput="broadcastLiveFormFields()" required placeholder="APELLIDO PATERNO MATERNO NOMBRE(S)"
                             class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm uppercase focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white">
                     </div>
                 </div>
@@ -362,16 +362,16 @@
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div class="sm:col-span-2">
                         <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Licenciatura *</label>
-                        <select id="field-licenciatura" onchange="handleRecordCareerSelectChange(this)" required
+                        <select id="field-licenciatura" onchange="handleRecordCareerSelectChange(this); broadcastLiveFormFields();" required
                             class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white">
                             <option value="">Seleccione una licenciatura...</option>
                         </select>
-                        <input type="text" id="field-licenciatura-custom" placeholder="Escriba el nombre de la licenciatura..."
+                        <input type="text" id="field-licenciatura-custom" oninput="broadcastLiveFormFields()" placeholder="Escriba el nombre de la licenciatura..."
                             class="hidden mt-2 w-full px-3.5 py-2 bg-white border border-indigo-300 rounded-xl text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500">
                     </div>
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Grupo *</label>
-                        <input type="text" id="field-grupo" required placeholder="Ej. 301-A"
+                        <input type="text" id="field-grupo" oninput="broadcastLiveFormFields()" required placeholder="Ej. 301-A"
                             class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm uppercase focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white">
                     </div>
                 </div>
@@ -379,7 +379,7 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Estado de la Situación *</label>
-                        <select id="field-estado" required
+                        <select id="field-estado" onchange="broadcastLiveFormFields()" required
                             class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white">
                             <option value="pendiente">⏳ Pendiente (En seguimiento)</option>
                             <option value="resuelto">✅ Resuelto (Concluido)</option>
@@ -390,19 +390,19 @@
 
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Incidencia Detectada *</label>
-                    <textarea id="field-incidencia" required rows="2" placeholder="Describa brevemente la situación atípica del alumno..."
+                    <textarea id="field-incidencia" oninput="broadcastLiveFormFields()" required rows="2" placeholder="Describa brevemente la situación atípica del alumno..."
                         class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white"></textarea>
                 </div>
 
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Acción Realizada *</label>
-                    <textarea id="field-accion" required rows="2" placeholder="Indique el trámite, oficio o gestión realizada por Control Escolar..."
+                    <textarea id="field-accion" oninput="broadcastLiveFormFields()" required rows="2" placeholder="Indique el trámite, oficio o gestión realizada por Control Escolar..."
                         class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white"></textarea>
                 </div>
 
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Comentario de Solución de la Situación Atípica</label>
-                    <textarea id="field-comentario" rows="2" placeholder="Resolución final, observaciones o seguimiento pendiente..."
+                    <textarea id="field-comentario" oninput="broadcastLiveFormFields()" rows="2" placeholder="Resolución final, observaciones o seguimiento pendiente..."
                         class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white"></textarea>
                 </div>
 
@@ -771,6 +771,9 @@
         let deployAuditLog = [];
         let recentlyUpdatedRecordIds = new Set();
         let liveEventSource = null;
+        let liveDraftBroadcastTimer = null;
+        let lastAppliedLiveDraftTs = 0;
+        let activeRemoteLiveDrafts = new Map();
         const CLEAN_INITIAL_HTML = document.documentElement.outerHTML;
         const BASE_HTML_TEMPLATE = "<!DOCTYPE html>\n" + CLEAN_INITIAL_HTML;
         let isInitialHydrationDone = false;
@@ -895,6 +898,11 @@
                         const signal = JSON.parse(wrapper.message);
                         if (!signal || signal.sender === CLIENT_SESSION_ID) return;
 
+                        if (signal.type === 'LIVE_FIELD_DRAFT' && signal.draft) {
+                            applyRemoteLiveFieldDraft(signal.draft);
+                            return;
+                        }
+
                         // Aplicar inmediatamente el movimiento remoto sin cerrar sesión ni recargar
                         if (signal.snapshot) {
                             applyIncomingStateSnapshot(signal.snapshot, `En vivo • ${signal.reason || 'Movimiento remoto'}`, Boolean(sessionUser));
@@ -913,6 +921,92 @@
                 console.warn("Aviso iniciando canal SSE en vivo:", e);
             }
         }
+
+        function applyRemoteLiveFieldDraft(draft) {
+            if (!draft || !draft.updatedAt || draft.updatedAt <= lastAppliedLiveDraftTs) return;
+            lastAppliedLiveDraftTs = draft.updatedAt;
+            const targetId = String(draft.recordId || '');
+            if (!targetId) return;
+
+            activeRemoteLiveDrafts.set(targetId, draft);
+            setTimeout(() => {
+                const cur = activeRemoteLiveDrafts.get(targetId);
+                if (cur && cur.updatedAt === draft.updatedAt) {
+                    activeRemoteLiveDrafts.delete(targetId);
+                    renderTable();
+                }
+            }, 6000);
+
+            const idx = situacionesData.findIndex(r => String(r.id) === targetId);
+            if (idx !== -1) {
+                situacionesData[idx] = {
+                    ...situacionesData[idx],
+                    matricula: draft.matricula !== undefined ? draft.matricula : situacionesData[idx].matricula,
+                    alumno: draft.alumno !== undefined ? draft.alumno : situacionesData[idx].alumno,
+                    licenciatura: draft.licenciatura !== undefined ? draft.licenciatura : situacionesData[idx].licenciatura,
+                    grupo: draft.grupo !== undefined ? draft.grupo : situacionesData[idx].grupo,
+                    estado: draft.estado !== undefined ? draft.estado : situacionesData[idx].estado,
+                    incidencia: draft.incidencia !== undefined ? draft.incidencia : situacionesData[idx].incidencia,
+                    accion: draft.accion !== undefined ? draft.accion : situacionesData[idx].accion,
+                    comentario: draft.comentario !== undefined ? draft.comentario : situacionesData[idx].comentario
+                };
+                recentlyUpdatedRecordIds.add(targetId);
+                setTimeout(() => recentlyUpdatedRecordIds.delete(targetId), 2000);
+                updateDashboardStats();
+                renderTable();
+            }
+
+            // Si otro usuario también tiene abierto exactamente el mismo registro, actualizar sus campos sin recargar
+            const modalEl = document.getElementById('record-modal');
+            const openId = document.getElementById('record-id')?.value;
+            if (modalEl && !modalEl.classList.contains('hidden') && String(openId) === targetId) {
+                const activeEl = document.activeElement;
+                const setIfNotFocused = (elId, val) => {
+                    const el = document.getElementById(elId);
+                    if (el && el !== activeEl && val !== undefined) el.value = val;
+                };
+                setIfNotFocused('field-matricula', draft.matricula);
+                setIfNotFocused('field-alumno', draft.alumno);
+                setIfNotFocused('field-grupo', draft.grupo);
+                setIfNotFocused('field-estado', draft.estado);
+                setIfNotFocused('field-incidencia', draft.incidencia);
+                setIfNotFocused('field-accion', draft.accion);
+                setIfNotFocused('field-comentario', draft.comentario);
+            }
+
+            updateServerLiveBadge(true, `Editando en vivo por ${draft.by || 'Usuario'} • Sin recargar`);
+        }
+
+        window.broadcastLiveFormFields = function() {
+            const recordId = document.getElementById('record-id')?.value?.trim();
+            if (!recordId) return;
+            if (liveDraftBroadcastTimer) clearTimeout(liveDraftBroadcastTimer);
+            liveDraftBroadcastTimer = setTimeout(() => {
+                const licSelect = document.getElementById('field-licenciatura')?.value || '';
+                const licCustom = document.getElementById('field-licenciatura-custom')?.value?.trim() || '';
+                const draft = {
+                    recordId,
+                    by: sessionUser?.fullname || 'Usuario',
+                    updatedAt: Date.now(),
+                    matricula: (document.getElementById('field-matricula')?.value || '').toUpperCase(),
+                    alumno: (document.getElementById('field-alumno')?.value || '').toUpperCase(),
+                    licenciatura: licSelect === '__custom__' ? licCustom : licSelect,
+                    grupo: (document.getElementById('field-grupo')?.value || '').toUpperCase(),
+                    estado: document.getElementById('field-estado')?.value || 'pendiente',
+                    incidencia: document.getElementById('field-incidencia')?.value || '',
+                    accion: document.getElementById('field-accion')?.value || '',
+                    comentario: document.getElementById('field-comentario')?.value || ''
+                };
+                if (localBroadcastChannel) {
+                    try { localBroadcastChannel.postMessage({ type: 'LIVE_FIELD_DRAFT', draft }); } catch (e) {}
+                }
+                fetchWithTimeout(`https://ntfy.sh/${encodeURIComponent(PUBLIC_LIVE_BUS_TOPIC)}`, {
+                    method: 'POST',
+                    headers: { 'Title': 'ControlEscolarFieldDraft', 'Priority': 'high' },
+                    body: JSON.stringify({ sender: CLIENT_SESSION_ID, type: 'LIVE_FIELD_DRAFT', draft })
+                }, 1500).catch(() => {});
+            }, 220);
+        };
 
         async function publishRealtimeBusSignal(reason, snapObj) {
             try {
@@ -1604,6 +1698,10 @@
                 if ('BroadcastChannel' in window) {
                     localBroadcastChannel = new BroadcastChannel('control_escolar_sync_global_v3');
                     localBroadcastChannel.onmessage = (ev) => {
+                        if (ev.data && ev.data.type === 'LIVE_FIELD_DRAFT' && ev.data.draft) {
+                            applyRemoteLiveFieldDraft(ev.data.draft);
+                            return;
+                        }
                         if (ev.data && ev.data.type === 'STATE_SYNC' && ev.data.snap) {
                             applyIncomingStateSnapshot(ev.data.snap, "Sincronizado entre pestañas", Boolean(sessionUser));
                         }
@@ -2065,12 +2163,16 @@
                 };
                 const safeId = escapeHtml(rec.id);
                 const highlightClass = recentlyUpdatedRecordIds.has(String(rec.id)) ? 'row-live-updated' : '';
+                const liveEditorDraft = activeRemoteLiveDrafts.get(String(rec.id));
+                const liveEditorBadge = liveEditorDraft
+                    ? `<span class="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-100 text-indigo-800 border border-indigo-200"><span class="w-1.5 h-1.5 rounded-full bg-indigo-600 animate-ping"></span>Editando: ${escapeHtml(liveEditorDraft.by || 'Usuario')}</span>`
+                    : '';
                 return `
                     <tr class="hover:bg-slate-50/90 transition-colors align-top ${highlightClass}">
                         <td class="py-3.5 px-4 text-center font-semibold text-slate-500">${idx + 1}</td>
                         <td class="py-3.5 px-4 font-mono font-bold text-indigo-700 text-xs">${escapeHtml(rec.matricula)}</td>
                         <td class="py-3.5 px-4 text-xs font-medium text-slate-700">${escapeHtml(rec.licenciatura)}</td>
-                        <td class="py-3.5 px-4 font-semibold text-slate-900 text-xs">${escapeHtml(rec.alumno)}</td>
+                        <td class="py-3.5 px-4 font-semibold text-slate-900 text-xs"><div>${escapeHtml(rec.alumno)}</div>${liveEditorBadge}</td>
                         <td class="py-3.5 px-4 text-center">
                             <span class="inline-flex px-2.5 py-0.5 rounded-lg bg-slate-100 text-slate-700 font-mono text-xs font-semibold">
                                 ${escapeHtml(rec.grupo)}
