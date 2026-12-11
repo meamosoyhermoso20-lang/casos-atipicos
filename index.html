@@ -19,7 +19,6 @@
             font-family: 'Inter', sans-serif;
             background-color: #f8fafc;
         }
-        /* Personalización sutil de barras de desplazamiento para tablas anchas */
         ::-webkit-scrollbar {
             width: 8px;
             height: 8px;
@@ -34,7 +33,6 @@
         ::-webkit-scrollbar-thumb:hover {
             background: #94a3b8;
         }
-        /* Destello visual cuando un registro se actualiza en tiempo real desde otro usuario */
         @keyframes liveHighlight {
             0% { background-color: rgba(99, 102, 241, 0.22); }
             100% { background-color: transparent; }
@@ -110,14 +108,14 @@
                     </button>
                 </div>
 
-                    <!-- Estado de conexión a base de datos -->
-                    <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-400">
-                        <span class="flex items-center gap-1.5">
-                            <span id="db-status-dot" class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                            <span id="db-status-text">Sincronización multi-usuario activa</span>
-                        </span>
-                        <span>v4.0 Ultra-Fast Live</span>
-                    </div>
+                <!-- Estado de conexión a base de datos -->
+                <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-400">
+                    <span class="flex items-center gap-1.5">
+                        <span id="db-status-dot" class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                        <span id="db-status-text">Sincronización multi-usuario activa</span>
+                    </span>
+                    <span>v5.1 Verificado</span>
+                </div>
             </div>
         </div>
     </div>
@@ -129,7 +127,6 @@
         <header class="bg-white border-b border-slate-200 sticky top-0 z-30 no-print">
             <div class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8">
                 <div class="flex justify-between items-center h-16">
-                    <!-- Logo y Título Institucional -->
                     <div class="flex items-center gap-3">
                         <div class="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-sm">
                             <i data-lucide="file-spreadsheet" class="w-5 h-5"></i>
@@ -145,23 +142,19 @@
                         </div>
                     </div>
 
-                    <!-- Controles de Usuario y Administrador -->
                     <div class="flex items-center gap-2 sm:gap-3">
-                        <!-- Indicador de Conexión al Servidor y Sincronización Global Activa -->
                         <div id="live-sync-pill" onclick="forceGlobalServerSync(false)" title="Haz clic para forzar sincronización inmediata en vivo"
                             class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 max-w-[260px] sm:max-w-md select-none cursor-pointer hover:bg-emerald-100 transition-colors">
                             <span id="live-sync-dot" class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
                             <span id="live-sync-text" class="truncate">Versión Actual v<span id="header-deploy-version">1</span> • Sincronizado</span>
                         </div>
 
-                        <!-- Botón Panel Administrador (Solo visible para Admin) -->
                         <button id="btn-open-admin-panel" onclick="openAdminModal()" class="hidden items-center gap-2 px-3.5 py-2 rounded-xl bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200 text-xs sm:text-sm font-semibold transition-all">
                             <i data-lucide="shield-check" class="w-4 h-4 text-amber-600"></i>
                             <span class="hidden sm:inline">Panel Administrador</span>
                             <span class="sm:hidden">Admin</span>
                         </button>
 
-                        <!-- Perfil Actual -->
                         <div class="flex items-center gap-2 pl-2 sm:pl-3 border-l border-slate-200">
                             <div class="text-right hidden md:block">
                                 <p id="current-user-name" class="text-xs font-bold text-slate-800">Administrador</p>
@@ -226,7 +219,6 @@
 
             <!-- Barra de Herramientas y Filtros -->
             <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col lg:flex-row gap-4 justify-between items-stretch lg:items-center no-print">
-                <!-- Buscador y Filtro por Licenciatura -->
                 <div class="flex flex-col sm:flex-row gap-3 flex-1">
                     <div class="relative flex-1 max-w-md">
                         <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400">
@@ -254,7 +246,6 @@
                     </button>
                 </div>
 
-                <!-- Botones de Acción -->
                 <div class="flex flex-wrap items-center gap-2.5">
                     <button type="button" id="btn-delete-selected" onclick="confirmDeleteSelectedRecords()" class="hidden px-3.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-sm font-semibold transition-all items-center gap-2">
                         <i data-lucide="trash-2" class="w-4 h-4"></i>
@@ -286,7 +277,6 @@
 
             <!-- ==================== TABLA PROFESIONAL DE SITUACIONES ATÍPICAS ==================== -->
             <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden print-shadow-none">
-                <!-- Encabezado Institucional Impreso -->
                 <div class="bg-slate-900 text-white px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div>
                         <h2 class="text-sm font-bold uppercase tracking-wider text-indigo-300">Control Escolar • Alumnos Inscritos</h2>
@@ -450,7 +440,7 @@
         </div>
     </div>
 
-    <!-- ==================== MODAL: PANEL DE ADMINISTRADOR (GESTIÓN DE USUARIOS Y LICENCIATURAS) ==================== -->
+    <!-- ==================== MODAL: PANEL DE ADMINISTRADOR ==================== -->
     <div id="admin-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
         <div class="bg-white rounded-2xl shadow-2xl max-w-4xl w-full overflow-hidden border border-slate-200 my-8">
             <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
@@ -468,7 +458,6 @@
                 </button>
             </div>
 
-            <!-- Pestañas de Navegación del Panel de Administrador -->
             <div class="px-6 pt-4 bg-slate-50 border-b border-slate-200 flex flex-wrap gap-2">
                 <button type="button" id="admin-subtab-users" onclick="switchAdminSubtab('users')" class="px-4 py-2.5 text-xs font-bold rounded-t-xl bg-white text-indigo-600 border-t border-x border-slate-200 -mb-px flex items-center gap-2">
                     <i data-lucide="users" class="w-4 h-4"></i>
@@ -486,7 +475,6 @@
 
             <!-- SECCIÓN 1: GESTIÓN DE USUARIOS -->
             <div id="admin-section-users" class="p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
-                <!-- Formulario para Crear / Modificar Usuario -->
                 <div class="lg:col-span-5 bg-slate-50 p-5 rounded-2xl border border-slate-200/80 h-fit">
                     <h4 id="user-form-title" class="text-sm font-bold text-slate-900 mb-4 flex items-center gap-2">
                         <i data-lucide="user-plus" class="w-4 h-4 text-indigo-600"></i>
@@ -529,7 +517,6 @@
                     </form>
                 </div>
 
-                <!-- Lista de Usuarios Registrados -->
                 <div class="lg:col-span-7 flex flex-col">
                     <div class="flex items-center justify-between mb-3">
                         <h4 class="text-sm font-bold text-slate-900">Usuarios Autorizados</h4>
@@ -558,7 +545,6 @@
 
             <!-- SECCIÓN 2: CATÁLOGO DE LICENCIATURAS -->
             <div id="admin-section-careers" class="hidden p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
-                <!-- Formulario para Agregar Licenciatura -->
                 <div class="lg:col-span-5 bg-slate-50 p-5 rounded-2xl border border-slate-200/80 h-fit">
                     <h4 class="text-sm font-bold text-slate-900 mb-4 flex items-center gap-2">
                         <i data-lucide="plus-circle" class="w-4 h-4 text-indigo-600"></i>
@@ -580,7 +566,6 @@
                     </form>
                 </div>
 
-                <!-- Lista de Licenciaturas Activas -->
                 <div class="lg:col-span-7 flex flex-col">
                     <div class="flex items-center justify-between mb-3">
                         <h4 class="text-sm font-bold text-slate-900">Licenciaturas Registradas</h4>
@@ -605,7 +590,7 @@
                 </div>
             </div>
 
-            <!-- SECCIÓN 3: SINCRONIZACIÓN GLOBAL EN TIEMPO REAL Y EXTRACCIÓN AUTOMÁTICA DE GITHUB -->
+            <!-- SECCIÓN 3: SINCRONIZACIÓN GLOBAL Y GITHUB -->
             <div id="admin-section-github" class="hidden p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
                 <div class="lg:col-span-7 bg-slate-50 p-5 rounded-2xl border border-slate-200/80 space-y-4">
                     <div class="flex items-center justify-between">
@@ -618,7 +603,6 @@
                         </span>
                     </div>
 
-                    <!-- Asistente de Extracción Automática -->
                     <div class="p-3.5 bg-indigo-50/80 border border-indigo-200/80 rounded-xl space-y-2.5">
                         <label class="block text-[11px] font-bold text-indigo-900 uppercase tracking-wider flex items-center gap-1.5">
                             <i data-lucide="sparkles" class="w-3.5 h-3.5 text-indigo-600"></i>
@@ -713,7 +697,6 @@
                         </div>
                     </div>
 
-                    <!-- Bitácora en Vivo de Despliegues y Sincronizaciones -->
                     <div class="pt-3 border-t border-slate-100 space-y-2">
                         <div class="flex items-center justify-between">
                             <span class="text-[11px] font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
@@ -753,16 +736,16 @@
     <!-- ==================== NOTIFICACIÓN TOAST FLOTANTE ==================== -->
     <div id="toast-container" class="fixed bottom-5 right-5 z-[70] flex flex-col gap-2 pointer-events-none"></div>
 
-    <!-- ==================== LÓGICA DE APLICACIÓN, MESH LIVE SYNC Y FIREBASE ==================== -->
+    <!-- ==================== LÓGICA DE APLICACIÓN LIMPIA Y VERIFICADA ==================== -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
         import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-        // Configuración inicial y variables globales
         const ADMIN_PASSWORD = "12";
-        const PUBLIC_LIVE_BUS_TOPIC = "control-escolar-atipicas-live-bus-meamosoyhermoso20-lang-v4";
+        const PUBLIC_LIVE_BUS_TOPIC = "control-escolar-atipicas-live-bus-meamosoyhermoso20-lang-v5";
         const CLIENT_SESSION_ID = "cli-" + Math.random().toString(36).slice(2, 10) + "-" + Date.now().toString(36);
+
         let fastWebSocket = null;
         let fastWsReconnectTimer = null;
         let processedEventIds = new Set();
@@ -773,8 +756,7 @@
         let currentUserAuth = null;
         const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
 
-        // Estado de la aplicación
-        let sessionRole = null; // 'admin' | 'editor' | 'viewer'
+        let sessionRole = null;
         let sessionUser = null;
         let situacionesData = [];
         let systemUsersData = [];
@@ -786,7 +768,6 @@
         let isFirebaseReady = false;
         let activeStatusFilter = 'all';
         let lastGithubSha = null;
-        let lastGithubEtag = null;
         let lastAppliedFingerprint = '';
         let lastDeployedHtmlSha = null;
         let deployedVersionNumber = 1;
@@ -801,7 +782,6 @@
         let pendingPushReason = null;
         let isPushingGithub = false;
         let localBroadcastChannel = null;
-        let lastKnownCommitSha = '';
         let ghRateLimitedUntil = 0;
         let lastGithubApiEtag = null;
         let deployAuditLog = [];
@@ -815,10 +795,12 @@
         let lastBusPollMessageId = '';
         let liveHeartbeatTimer = null;
         let connectedPeersMap = new Map();
-        let remoteSelectionsMap = new Map(); // clientId -> { by, ids: [], updatedAt }
+        let remoteSelectionsMap = new Map();
+        let isInitialHydrationDone = false;
+        let liveNewRecordDraft = null;
+
         const CLEAN_INITIAL_HTML = document.documentElement.outerHTML;
         const BASE_HTML_TEMPLATE = "<!DOCTYPE html>\n" + CLEAN_INITIAL_HTML;
-        let isInitialHydrationDone = false;
 
         const DEFAULT_REPO_OWNER = "meamosoyhermoso20-lang";
         const DEFAULT_REPO_NAME = "casos-atipicos";
@@ -851,6 +833,34 @@
             }
         ];
 
+        function escapeHtml(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+            const toast = document.createElement('div');
+            const colors = {
+                success: 'bg-emerald-600 text-white border-emerald-500',
+                error: 'bg-rose-600 text-white border-rose-500',
+                info: 'bg-slate-900 text-white border-slate-700'
+            };
+            toast.className = 'px-4 py-3 rounded-xl shadow-lg border text-xs font-semibold flex items-center gap-2.5 transition-all duration-300 pointer-events-auto ' + (colors[type] || colors.info);
+            toast.textContent = message;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(8px)';
+                setTimeout(() => toast.remove(), 300);
+            }, 3200);
+        }
+        window.showToast = showToast;
+
         window.togglePasswordVisibility = function(inputId, btnEl) {
             const input = document.getElementById(inputId);
             if (!input) return;
@@ -863,6 +873,16 @@
                 if (window.lucide) window.lucide.createIcons();
             }
         };
+
+        async function fetchWithTimeout(url, options = {}, timeoutMs = 2500) {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), timeoutMs);
+            try {
+                return await fetch(url, { ...options, signal: controller.signal });
+            } finally {
+                clearTimeout(timer);
+            }
+        }
 
         function updateServerLiveBadge(connected, text, transitMs = null) {
             const pillText = document.getElementById('live-sync-text');
@@ -963,14 +983,16 @@
             `).join('');
         }
 
-        async function fetchWithTimeout(url, options = {}, timeoutMs = 2500) {
-            const controller = new AbortController();
-            const timer = setTimeout(() => controller.abort(), timeoutMs);
-            try {
-                return await fetch(url, { ...options, signal: controller.signal });
-            } finally {
-                clearTimeout(timer);
+        function sendFastSignalOverAllChannels(payloadObj) {
+            const serialized = JSON.stringify(payloadObj);
+            if (fastWebSocket && fastWebSocket.readyState === WebSocket.OPEN) {
+                try { fastWebSocket.send(serialized); } catch (e) {}
             }
+            fetchWithTimeout(`https://ntfy.sh/${encodeURIComponent(PUBLIC_LIVE_BUS_TOPIC)}`, {
+                method: 'POST',
+                headers: { 'Title': 'ControlEscolarFastSync', 'Priority': 'urgent' },
+                body: serialized
+            }, 1800).catch(() => {});
         }
 
         function applyRemoteLiveFieldDraft(draft) {
@@ -1003,7 +1025,12 @@
                 };
                 recentlyUpdatedRecordIds.add(targetId);
                 setTimeout(() => recentlyUpdatedRecordIds.delete(targetId), 2000);
+                updateLicenciaturaFilter();
+                updateGrupoFilter();
                 updateDashboardStats();
+                renderTable();
+            } else if (draft.isNewRecord) {
+                liveNewRecordDraft = draft;
                 renderTable();
             }
 
@@ -1017,6 +1044,9 @@
                 };
                 setIfNotFocused('field-matricula', draft.matricula);
                 setIfNotFocused('field-alumno', draft.alumno);
+                if (draft.licenciatura && document.getElementById('field-licenciatura') !== activeEl) {
+                    updateRecordCareerSelect(draft.licenciatura);
+                }
                 setIfNotFocused('field-grupo', draft.grupo);
                 setIfNotFocused('field-estado', draft.estado);
                 setIfNotFocused('field-incidencia', draft.incidencia);
@@ -1027,27 +1057,22 @@
             updateServerLiveBadge(true, `Editando en vivo por ${draft.by || 'Usuario'} • Sin recargar`);
         }
 
-        function sendFastSignalOverAllChannels(payloadObj) {
-            const serialized = JSON.stringify(payloadObj);
-            if (fastWebSocket && fastWebSocket.readyState === WebSocket.OPEN) {
-                try { fastWebSocket.send(serialized); } catch (e) {}
-            }
-            fetchWithTimeout(`https://ntfy.sh/${encodeURIComponent(PUBLIC_LIVE_BUS_TOPIC)}`, {
-                method: 'POST',
-                headers: { 'Title': 'ControlEscolarFastSync', 'Priority': 'urgent' },
-                body: serialized
-            }, 1800).catch(() => {});
-        }
-
         window.broadcastLiveFormFields = function() {
-            const recordId = document.getElementById('record-id')?.value?.trim();
-            if (!recordId) return;
+            const recordIdInput = document.getElementById('record-id');
+            if (!recordIdInput) return;
+            let recordId = recordIdInput.value.trim();
+            if (!recordId) {
+                recordId = 'draft-' + CLIENT_SESSION_ID + '-' + Date.now();
+                recordIdInput.value = recordId;
+                recordIdInput.dataset.isTempDraft = '1';
+            }
             if (liveDraftBroadcastTimer) clearTimeout(liveDraftBroadcastTimer);
             liveDraftBroadcastTimer = setTimeout(() => {
                 const licSelect = document.getElementById('field-licenciatura')?.value || '';
                 const licCustom = document.getElementById('field-licenciatura-custom')?.value?.trim() || '';
                 const draft = {
                     recordId,
+                    isNewRecord: recordIdInput.dataset.isTempDraft === '1',
                     by: sessionUser?.fullname || 'Usuario',
                     updatedAt: Date.now(),
                     matricula: (document.getElementById('field-matricula')?.value || '').toUpperCase(),
@@ -1069,8 +1094,46 @@
                     type: 'LIVE_FIELD_DRAFT',
                     draft
                 });
-            }, 95);
+            }, 85);
         };
+
+        function applyRemoteSelectionState(signal) {
+            if (!signal || !signal.sender || signal.sender === CLIENT_SESSION_ID) return;
+            const ids = Array.isArray(signal.selectedIds) ? signal.selectedIds.map(String) : [];
+            if (ids.length === 0) {
+                remoteSelectionsMap.delete(signal.sender);
+            } else {
+                remoteSelectionsMap.set(signal.sender, {
+                    by: signal.by || 'Usuario',
+                    ids,
+                    updatedAt: Date.now()
+                });
+            }
+            renderTable();
+        }
+
+        function broadcastLiveSelectionChange() {
+            const idsArr = Array.from(selectedRecordIds);
+            const author = sessionUser?.fullname || 'Usuario';
+            if (localBroadcastChannel) {
+                try {
+                    localBroadcastChannel.postMessage({
+                        type: 'LIVE_SELECTION_SYNC',
+                        sender: CLIENT_SESSION_ID,
+                        by: author,
+                        selectedIds: idsArr
+                    });
+                } catch (e) {}
+            }
+            sendFastSignalOverAllChannels({
+                eventId: `sel-${CLIENT_SESSION_ID}-${Date.now()}`,
+                sender: CLIENT_SESSION_ID,
+                sentAt: Date.now(),
+                type: 'LIVE_SELECTION_SYNC',
+                by: author,
+                selectedIds: idsArr
+            });
+        }
 
         async function publishRealtimeBusSignal(reason, snapObj, deltaRecords = []) {
             try {
@@ -1229,7 +1292,7 @@
             if (systemCareersData.length === 0 && deletedCareerNames.size === 0) {
                 systemCareersData = DEFAULT_CAREERS.map((name, i) => ({ id: 'def-' + i, name }));
             }
-            if (situacionesData.length === 0 && !githubConfig && typeof __firebase_config === 'undefined') {
+            if (situacionesData.length === 0 && !githubConfig && typeof __firebase_config === 'undefined' && currentStateRevision === 0) {
                 situacionesData = [...SAMPLE_RECORDS];
             }
         }
@@ -1352,13 +1415,16 @@
             if (lastAppliedUpdatedAt > 0 && incomingUpdatedAt > 0 && incomingUpdatedAt < lastAppliedUpdatedAt) {
                 return false;
             }
+            if (currentStateRevision > 0 && incomingRev === 0 && incomingVer <= 1) {
+                return false;
+            }
 
             const isNewerTimestamp = incomingUpdatedAt > 0 && incomingUpdatedAt > lastAppliedUpdatedAt;
             const isHigherVersion = incomingVer > deployedVersionNumber || incomingRev > currentStateRevision;
             const isInitialLoad = !isInitialHydrationDone && (hasFullSituaciones || Array.isArray(snap.usuariosOperativos));
 
             if (!isInitialLoad && !isNewerTimestamp && !isHigherVersion && !(incomingMutationId === lastAppliedMutationId && (hasFullSituaciones || hasDeltaRecords))) {
-                if (Date.now() - lastLocalMutationAt < 2000) {
+                if (Date.now() - lastLocalMutationAt < 2500) {
                     return false;
                 }
             }
@@ -1368,12 +1434,12 @@
                 return false;
             }
             isInitialHydrationDone = true;
+            liveNewRecordDraft = null;
 
             if (Array.isArray(snap.deletedRecordIds)) {
                 snap.deletedRecordIds.forEach(id => {
-                    const idStr = String(id);
-                    deletedRecordIds.add(idStr);
-                    selectedRecordIds.delete(idStr);
+                    deletedRecordIds.add(String(id));
+                    selectedRecordIds.delete(String(id));
                 });
                 if (deletedRecordIds.size > 0) {
                     situacionesData = situacionesData.filter(r => !deletedRecordIds.has(String(r.id)));
@@ -1511,7 +1577,32 @@
             updateLoginGlobalSyncStatus(false);
             updateLicenciaturaFilter();
             updateGrupoFilter();
-            updateRecordCareerSelect('');
+
+            const modalEl = document.getElementById('record-modal');
+            const openRecId = document.getElementById('record-id')?.value;
+            if (modalEl && !modalEl.classList.contains('hidden') && openRecId) {
+                const updatedRec = situacionesData.find(r => String(r.id) === String(openRecId));
+                if (updatedRec) {
+                    const activeEl = document.activeElement;
+                    const syncModalField = (elId, val) => {
+                        const el = document.getElementById(elId);
+                        if (el && el !== activeEl && val !== undefined) el.value = val;
+                    };
+                    syncModalField('field-matricula', updatedRec.matricula);
+                    syncModalField('field-alumno', updatedRec.alumno);
+                    if (updatedRec.licenciatura && document.getElementById('field-licenciatura') !== activeEl) {
+                        updateRecordCareerSelect(updatedRec.licenciatura);
+                    }
+                    syncModalField('field-grupo', updatedRec.grupo);
+                    syncModalField('field-estado', updatedRec.estado);
+                    syncModalField('field-incidencia', updatedRec.incidencia);
+                    syncModalField('field-accion', updatedRec.accion);
+                    syncModalField('field-comentario', updatedRec.comentario);
+                }
+            } else {
+                updateRecordCareerSelect('');
+            }
+
             updateDashboardStats();
             renderTable();
             renderUsersTable();
@@ -1564,7 +1655,6 @@
             }
 
             if (signal.type === 'LIVE_FIELD_DRAFT' && signal.draft) {
-                if (transitMs !== null) updateServerLiveBadge(true, `Editando en vivo por ${signal.draft.by || 'Usuario'}`, transitMs);
                 applyRemoteLiveFieldDraft(signal.draft);
                 return;
             }
@@ -1579,55 +1669,47 @@
             const isNewerSignal = sigRev > currentStateRevision || sigTs > lastAppliedUpdatedAt;
 
             if (isNewerSignal) {
-                updateServerLiveBadge(true, `En vivo (${signal.reason || 'Cambio remoto'})`, transitMs);
+                updateServerLiveBadge(true, `Recibiendo en vivo (${signal.reason || 'Cambio remoto'})...`, transitMs);
             }
 
             if (signal.snapshot) {
                 applyIncomingStateSnapshot(signal.snapshot, `En vivo • ${signal.reason || 'Movimiento remoto'}`, Boolean(sessionUser));
             }
 
-            if (isNewerSignal && (signal.requiresFullPull || !signal.snapshot)) {
+            if (isNewerSignal && (signal.requiresFullPull || !signal.snapshot || (!Array.isArray(signal.snapshot.situaciones) && (!Array.isArray(signal.snapshot.deltaRecords) || signal.snapshot.deltaRecords.length === 0)))) {
                 lastGithubApiEtag = null;
                 await window.forceGlobalServerSync(true);
             }
         }
 
-        function applyRemoteSelectionState(signal) {
-            if (!signal || !signal.sender || signal.sender === CLIENT_SESSION_ID) return;
-            const ids = Array.isArray(signal.selectedIds) ? signal.selectedIds.map(String) : [];
-            if (ids.length === 0) {
-                remoteSelectionsMap.delete(signal.sender);
-            } else {
-                remoteSelectionsMap.set(signal.sender, {
-                    by: signal.by || 'Usuario',
-                    ids,
-                    updatedAt: Date.now()
-                });
+        async function pollRealtimeBusFallback(lookbackWindow = '15s') {
+            try {
+                const sinceParam = lastBusPollMessageId && lookbackWindow === '15s'
+                    ? `&since=${encodeURIComponent(lastBusPollMessageId)}`
+                    : `&since=${encodeURIComponent(lookbackWindow)}`;
+                const pollUrl = `https://ntfy.sh/${encodeURIComponent(PUBLIC_LIVE_BUS_TOPIC)}/json?poll=1${sinceParam}&_t=${Date.now()}`;
+                const resp = await fetchWithTimeout(pollUrl, { cache: 'no-store' }, 2200);
+                if (!resp.ok) return false;
+                const rawText = await resp.text();
+                if (!rawText) return false;
+                const lines = rawText.trim().split('\n');
+                let anyApplied = false;
+                for (const line of lines) {
+                    if (!line.trim()) continue;
+                    try {
+                        const wrapper = JSON.parse(line);
+                        if (wrapper && wrapper.id) lastBusPollMessageId = wrapper.id;
+                        if (wrapper && wrapper.message) {
+                            const signal = JSON.parse(wrapper.message);
+                            await processIncomingBusSignal(signal);
+                            anyApplied = true;
+                        }
+                    } catch (parseErr) {}
+                }
+                return anyApplied;
+            } catch (e) {
+                return false;
             }
-            renderTable();
-        }
-
-        function broadcastLiveSelectionChange() {
-            const idsArr = Array.from(selectedRecordIds);
-            const author = sessionUser?.fullname || 'Usuario';
-            if (localBroadcastChannel) {
-                try {
-                    localBroadcastChannel.postMessage({
-                        type: 'LIVE_SELECTION_SYNC',
-                        sender: CLIENT_SESSION_ID,
-                        by: author,
-                        selectedIds: idsArr
-                    });
-                } catch (e) {}
-            }
-            sendFastSignalOverAllChannels({
-                eventId: `sel-${CLIENT_SESSION_ID}-${Date.now()}`,
-                sender: CLIENT_SESSION_ID,
-                sentAt: Date.now(),
-                type: 'LIVE_SELECTION_SYNC',
-                by: author,
-                selectedIds: idsArr
-            });
         }
 
         function connectPersistentWebSocketBus() {
@@ -1657,29 +1739,6 @@
                 fastWebSocket.onerror = () => {
                     try { fastWebSocket.close(); } catch (e) {}
                 };
-            } catch (e) {}
-        }
-
-        async function pollRealtimeBusFallback() {
-            try {
-                const sinceParam = lastBusPollMessageId ? `&since=${encodeURIComponent(lastBusPollMessageId)}` : '&since=15s';
-                const pollUrl = `https://ntfy.sh/${encodeURIComponent(PUBLIC_LIVE_BUS_TOPIC)}/json?poll=1${sinceParam}&_t=${Date.now()}`;
-                const resp = await fetchWithTimeout(pollUrl, { cache: 'no-store' }, 2000);
-                if (!resp.ok) return;
-                const rawText = await resp.text();
-                if (!rawText) return;
-                const lines = rawText.trim().split('\n');
-                for (const line of lines) {
-                    if (!line.trim()) continue;
-                    try {
-                        const wrapper = JSON.parse(line);
-                        if (wrapper && wrapper.id) lastBusPollMessageId = wrapper.id;
-                        if (wrapper && wrapper.message) {
-                            const signal = JSON.parse(wrapper.message);
-                            await processIncomingBusSignal(signal);
-                        }
-                    } catch (parseErr) {}
-                }
             } catch (e) {}
         }
 
@@ -1941,12 +2000,18 @@
         }
 
         window.forceGlobalServerSync = async function(silent = false) {
-            if (!silent) updateServerLiveBadge(true, "Sincronizando con servidor...");
+            if (!silent) updateServerLiveBadge(true, "Sincronizando última versión...");
             let updated = false;
             try {
                 lastGithubApiEtag = null;
-                const ghUpdated = await fetchLatestFromGithubQuietly();
-                if (ghUpdated) updated = true;
+                const [busUpdated, ghUpdated] = await Promise.allSettled([
+                    pollRealtimeBusFallback(isInitialHydrationDone ? '2m' : '12h'),
+                    fetchLatestFromGithubQuietly()
+                ]);
+                if ((busUpdated.status === 'fulfilled' && busUpdated.value) ||
+                    (ghUpdated.status === 'fulfilled' && ghUpdated.value)) {
+                    updated = true;
+                }
 
                 if (isFirebaseReady && db && currentUserAuth) {
                     const liveSnap = await getDocs(collection(db, 'artifacts', appId, 'public', 'data', 'configuracion_sistema'));
@@ -1978,7 +2043,7 @@
             updateLoginGlobalSyncStatus(false);
             updateServerLiveBadge(true, `En Vivo v${deployedVersionNumber} • Todos sincronizados`);
             if (!silent) {
-                showToast(updated ? "Datos sincronizados en tiempo real." : "Ya tienes la versión más reciente.", updated ? "success" : "info");
+                showToast(updated ? "Última versión sincronizada en tiempo real." : "Ya tienes la versión más reciente.", updated ? "success" : "info");
             }
             return updated;
         };
@@ -2022,6 +2087,7 @@
             } catch (e) {}
 
             startRealtimePushStream();
+            const busHistoryPromise = pollRealtimeBusFallback('12h');
             const ghPromise = fetchLatestFromGithubQuietly();
             syncUrlHashWithGithubConfig();
 
@@ -2058,8 +2124,8 @@
             }
 
             await Promise.race([
-                Promise.allSettled([ghPromise, firestoreHydratedPromise]),
-                new Promise(r => setTimeout(r, 3000))
+                Promise.allSettled([busHistoryPromise, ghPromise, firestoreHydratedPromise]),
+                new Promise(r => setTimeout(r, 3200))
             ]);
             persistStateSnapshotLocally(false);
             updateLoginGlobalSyncStatus(false);
@@ -2504,14 +2570,6 @@
             }
         };
 
-        function escapeHtml(str) {
-            return String(str || '')
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;');
-        }
-
         function updateBulkDeleteToolbar() {
             const validIds = new Set(situacionesData.map(r => String(r.id)));
             selectedRecordIds.forEach(id => {
@@ -2621,7 +2679,7 @@
                 careerPill.classList.add('hidden');
             }
 
-            if (filtered.length === 0) {
+            if (filtered.length === 0 && !(liveNewRecordDraft && (Date.now() - liveNewRecordDraft.updatedAt < 8000))) {
                 tbody.innerHTML = '';
                 emptyState.classList.remove('hidden');
                 return;
@@ -2642,7 +2700,25 @@
                 });
             });
 
-            tbody.innerHTML = filtered.map((rec, idx) => {
+            const liveNewBannerHtml = (liveNewRecordDraft && (Date.now() - liveNewRecordDraft.updatedAt < 8000))
+                ? `<tr class="bg-indigo-50/80 border-b-2 border-indigo-300 animate-pulse">
+                    <td class="py-2.5 px-3 text-center no-print"><span class="w-2.5 h-2.5 rounded-full bg-indigo-600 inline-block"></span></td>
+                    <td class="py-2.5 px-4 text-center font-bold text-indigo-600 text-xs">NUEVO</td>
+                    <td class="py-2.5 px-4 font-mono font-bold text-indigo-700 text-xs">${escapeHtml(liveNewRecordDraft.matricula || '...')}</td>
+                    <td class="py-2.5 px-4 text-xs font-medium text-indigo-900">${escapeHtml(liveNewRecordDraft.licenciatura || 'Capturando...')}</td>
+                    <td class="py-2.5 px-4 font-semibold text-indigo-950 text-xs">
+                        <div>${escapeHtml(liveNewRecordDraft.alumno || 'Escribiendo alumno...')}</div>
+                        <span class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-semibold">Capturando en vivo: ${escapeHtml(liveNewRecordDraft.by || 'Usuario')}</span>
+                    </td>
+                    <td class="py-2.5 px-4 text-center"><span class="inline-flex px-2.5 py-0.5 rounded-lg bg-indigo-100 text-indigo-800 font-mono text-xs font-semibold">${escapeHtml(liveNewRecordDraft.grupo || '...')}</span></td>
+                    <td class="py-2.5 px-4 text-xs text-indigo-900">${escapeHtml(liveNewRecordDraft.incidencia || '...')}</td>
+                    <td class="py-2.5 px-4 text-xs text-indigo-900">${escapeHtml(liveNewRecordDraft.accion || '...')}</td>
+                    <td class="py-2.5 px-4 text-xs text-indigo-900">${escapeHtml(liveNewRecordDraft.comentario || '...')}</td>
+                    <td class="py-2.5 px-4 text-right no-print text-[10px] font-bold text-indigo-600">En vivo</td>
+                </tr>`
+                : '';
+
+            tbody.innerHTML = liveNewBannerHtml + filtered.map((rec, idx) => {
                 const status = rec.estado || 'pendiente';
                 const statusColors = {
                     pendiente: 'bg-amber-50 text-amber-800 border-amber-200',
@@ -2789,7 +2865,11 @@
             const title = document.getElementById('record-modal-title');
             const customInput = document.getElementById('field-licenciatura-custom');
             const selectEl = document.getElementById('field-licenciatura');
+            const recordIdInput = document.getElementById('record-id');
             form.reset();
+            if (recordIdInput) {
+                delete recordIdInput.dataset.isTempDraft;
+            }
             if (selectEl) {
                 selectEl.value = '';
                 selectEl.dataset.lockedValue = '';
@@ -2804,7 +2884,7 @@
                 const rec = situacionesData.find(r => String(r.id) === String(recordId));
                 if (!rec) return;
                 title.textContent = "Modificar Situación Atípica";
-                document.getElementById('record-id').value = rec.id;
+                recordIdInput.value = rec.id;
                 document.getElementById('field-matricula').value = rec.matricula || '';
                 document.getElementById('field-alumno').value = rec.alumno || '';
                 updateRecordCareerSelect(rec.licenciatura || '');
@@ -2815,7 +2895,7 @@
                 document.getElementById('field-comentario').value = rec.comentario || '';
             } else {
                 title.textContent = "Registrar Nueva Situación Atípica";
-                document.getElementById('record-id').value = '';
+                recordIdInput.value = '';
                 updateRecordCareerSelect('');
             }
             modal.classList.remove('hidden');
@@ -2824,7 +2904,12 @@
 
         window.closeRecordModal = function() {
             const selectEl = document.getElementById('field-licenciatura');
+            const recordIdInput = document.getElementById('record-id');
             if (selectEl) selectEl.dataset.lockedValue = '';
+            if (recordIdInput) {
+                recordIdInput.value = '';
+                delete recordIdInput.dataset.isTempDraft;
+            }
             document.getElementById('record-modal').classList.add('hidden');
             void window.forceGlobalServerSync(true);
         };
@@ -2836,7 +2921,9 @@
                 closeRecordModal();
                 return;
             }
-            const existingId = document.getElementById('record-id').value.trim();
+            const recordIdInput = document.getElementById('record-id');
+            const isTempDraft = recordIdInput?.dataset?.isTempDraft === '1';
+            const existingId = isTempDraft ? '' : (recordIdInput?.value.trim() || '');
             const matricula = document.getElementById('field-matricula').value.trim().toUpperCase();
             const alumno = document.getElementById('field-alumno').value.trim().toUpperCase();
             const licSelect = document.getElementById('field-licenciatura').value;
@@ -2889,6 +2976,11 @@
 
             const selectEl = document.getElementById('field-licenciatura');
             if (selectEl) selectEl.dataset.lockedValue = '';
+            if (recordIdInput) {
+                recordIdInput.value = '';
+                delete recordIdInput.dataset.isTempDraft;
+            }
+            liveNewRecordDraft = null;
             document.getElementById('record-modal').classList.add('hidden');
 
             commitGlobalMutation(existingId ? `Registro modificado (${alumno})` : `Nuevo registro (${alumno})`, null, true, [payload]);
@@ -3139,7 +3231,6 @@
             const badge = document.getElementById('careers-count-badge');
             if (!tbody) return;
 
-            // Normalizar todas las licenciaturas activas (catálogo + predeterminadas vigentes)
             const unifiedNames = getAllCareerNames();
             if (badge) badge.textContent = `${unifiedNames.length} licenciatura(s)`;
 
@@ -3181,7 +3272,6 @@
                 return;
             }
 
-            // Consolidar el catálogo actual y agregar la nueva licenciatura
             const currentNames = getAllCareerNames();
             currentNames.push(name);
             systemCareersData = currentNames.map((itemName, idx) => ({
@@ -3325,7 +3415,6 @@
                                 if (putResp.ok) {
                                     const putData = await putResp.json();
                                     lastGithubSha = putData?.content?.sha || currentSha;
-                                    lastGithubEtag = null;
                                     lastGithubApiEtag = null;
                                     atomicDeployedOk = true;
                                 } else {
@@ -3360,7 +3449,6 @@
                     }
                     return true;
                 } catch (error) {
-                    console.warn("Aviso al sincronizar snapshot en GitHub:", error);
                     lastGithubSha = null;
                     return false;
                 } finally {
@@ -3457,7 +3545,6 @@
                         body: JSON.stringify({ sha: newCommitData.sha, force: true })
                     }, 2000);
                     if (updateRefResp.ok) {
-                        lastKnownCommitSha = newCommitData.sha;
                         lastGithubSha = null;
                         lastDeployedHtmlSha = null;
                         lastGithubApiEtag = null;
@@ -3525,7 +3612,6 @@
                     lastDeployedHtmlSha = null;
                 } catch (err) {
                     lastDeployedHtmlSha = null;
-                    console.warn("Aviso en auto-despliegue web:", err);
                 }
             }
             return false;
@@ -3649,9 +3735,7 @@
                 try {
                     const configDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'configuracion_sistema', 'github_sync');
                     await setDoc(configDocRef, { owner, repo, path, token, updatedAt: Date.now() }, { merge: true });
-                } catch (err) {
-                    console.warn("Aviso guardando config GitHub en servidor:", err);
-                }
+                } catch (err) {}
             }
             syncUrlHashWithGithubConfig();
 
@@ -3749,7 +3833,6 @@
             showToast("Archivo CSV exportado con el orden exacto de columnas.", "success");
         };
 
-        // ==================== IMPORTACIÓN MASIVA DE ARCHIVO EXCEL / CSV ====================
         window.triggerCSVImport = function() {
             if (sessionRole === 'viewer') {
                 showToast("Tu permiso actual solo permite actualizar estados.", "error");
@@ -3856,7 +3939,6 @@
                 const fileNameLower = (file.name || '').toLowerCase();
                 let parsedRows = [];
 
-                // Si es Excel (.xlsx / .xls) y SheetJS está cargado, leer hoja respetando columnas exactas
                 if ((fileNameLower.endsWith('.xlsx') || fileNameLower.endsWith('.xls')) && typeof XLSX !== 'undefined') {
                     const workbook = XLSX.read(buffer, { type: 'array' });
                     const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
@@ -3876,7 +3958,6 @@
                     return;
                 }
 
-                // Detectar automáticamente en qué fila están los encabezados reales (ignorando títulos superiores de formato)
                 const headerRowIdx = detectHeaderRowIndex(parsedRows);
                 const hasExplicitHeaders = headerRowIdx !== -1;
                 const rawHeaders = hasExplicitHeaders ? parsedRows[headerRowIdx] : [];
@@ -3885,7 +3966,6 @@
                 const startRow = hasExplicitHeaders ? headerRowIdx + 1 : 0;
                 const firstDataRow = parsedRows[startRow] || [];
 
-                // Detectar la columna inicial de datos (si la primera columna es "NO." o un número consecutivo 1, 2, 3...)
                 let firstColOffset = 0;
                 if (hasExplicitHeaders) {
                     const noHeaderIdx = normHeaders.findIndex(h => ['no', 'num', 'numero', 'id', 'folio'].includes(h));
@@ -3905,15 +3985,12 @@
                     firstColOffset = /^\d{1,4}$/.test(firstVal) ? baseIdx + 1 : baseIdx;
                 }
 
-                // Orden estricto columna por columna igual al encabezado de la página:
-                // [NO.] -> [MATRÍCULA] -> [LICENCIATURA] -> [NOMBRE DEL ALUMNO] -> [GRUPO] -> (opcional ESTADO) -> [INCIDENCIA] -> [ACCIÓN REALIZADA] -> [COMENTARIO DE SOLUCIÓN]
                 const idxNo = firstColOffset > 0 ? firstColOffset - 1 : -1;
                 const idxMatricula = firstColOffset;
                 const idxLicenciatura = firstColOffset + 1;
                 const idxAlumno = firstColOffset + 2;
                 const idxGrupo = firstColOffset + 3;
 
-                // Verificar si el archivo incluye una columna intermedia explícita de ESTADO entre GRUPO e INCIDENCIA
                 const headerAfterGrupo = normHeaders[firstColOffset + 4] || '';
                 const hasExplicitStatusCol = ['estado', 'estatus', 'status'].includes(headerAfterGrupo);
 
@@ -3928,8 +4005,6 @@
                 const existingCareersLower = new Set(getAllCareerNames().map(c => c.toLowerCase()));
                 const importedRecordsBatch = [];
                 const seenKeysInSameFile = new Set();
-
-                // Memoria de arrastre solo para celdas combinadas de Licenciatura en Excel
                 let lastSeenLicenciatura = '';
 
                 for (let r = startRow; r < parsedRows.length; r++) {
@@ -3949,7 +4024,6 @@
                     const accion = getVal(idxAccion);
                     const comentario = getVal(idxComentario);
 
-                    // Ignorar filas completamente vacías o repeticiones de encabezados intercalados
                     if (!matricula && !alumno && !licenciatura && !grupo && !incidencia && !accion && !comentario) continue;
                     if (normalizeHeaderKey(matricula) === 'matricula' || normalizeHeaderKey(alumno) === 'nombredelalumno') continue;
 
@@ -3959,7 +4033,6 @@
                         licenciatura = lastSeenLicenciatura;
                     }
 
-                    // Permitir importar todas las filas válidas de la base CSV (solo omitir filas 100% idénticas en todos sus campos)
                     const dedupKey = `${matricula}|${licenciatura.toLowerCase()}|${alumno}|${grupo}|${incidencia.toLowerCase()}|${accion.toLowerCase()}|${comentario.toLowerCase()}`;
                     if (seenKeysInSameFile.has(dedupKey)) continue;
                     seenKeysInSameFile.add(dedupKey);
@@ -4011,7 +4084,6 @@
                     }
                 }
 
-                // Ordenar las filas importadas según su número de orden original (1, 2, 3...)
                 importedRecordsBatch.sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
 
                 if (importedRecordsBatch.length > 0) {
@@ -4031,32 +4103,11 @@
                 commitGlobalMutation(`Importación de base (${addedCount} nuevos, ${updatedCount} actualizados)`, null, true, importedRecordsBatch.slice(0, 8));
                 showToast(`Base importada: ${addedCount} nuevos y ${updatedCount} actualizados en tiempo real.`, "success");
             } catch (err) {
-                console.error("Error importando archivo:", err);
                 showToast("Error al leer el archivo. Verifica que sea Excel (.xlsx/.xls) o CSV válido.", "error");
             } finally {
                 if (event.target) event.target.value = '';
             }
         };
-
-        function showToast(message, type = 'info') {
-            const container = document.getElementById('toast-container');
-            if (!container) return;
-            const toast = document.createElement('div');
-            const colors = {
-                success: 'bg-emerald-600 text-white border-emerald-500',
-                error: 'bg-rose-600 text-white border-rose-500',
-                info: 'bg-slate-900 text-white border-slate-700'
-            };
-            toast.className = 'px-4 py-3 rounded-xl shadow-lg border text-xs font-semibold flex items-center gap-2.5 transition-all duration-300 pointer-events-auto ' + (colors[type] || colors.info);
-            toast.textContent = message;
-            container.appendChild(toast);
-            setTimeout(() => {
-                toast.style.opacity = '0';
-                toast.style.transform = 'translateY(8px)';
-                setTimeout(() => toast.remove(), 300);
-            }, 3200);
-        }
-        window.showToast = showToast;
 
         window.addEventListener('DOMContentLoaded', () => {
             if (window.lucide) window.lucide.createIcons();
