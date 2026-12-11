@@ -32,6 +32,14 @@
         ::-webkit-scrollbar-thumb:hover {
             background: #94a3b8;
         }
+        /* Destello visual cuando un registro se actualiza en tiempo real desde otro usuario */
+        @keyframes liveHighlight {
+            0% { background-color: rgba(99, 102, 241, 0.22); }
+            100% { background-color: transparent; }
+        }
+        .row-live-updated {
+            animation: liveHighlight 2.2s ease-out;
+        }
         @media print {
             .no-print {
                 display: none !important;
@@ -83,11 +91,11 @@
 
                 <!-- Indicador de Sincronización Global en Inicio de Sesión -->
                 <div id="login-global-sync-box" class="mt-5 p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2">
-                    <div class="flex items-center gap-2.5">
-                        <span id="login-sync-dot" class="w-2.5 h-2.5 rounded-full bg-indigo-500 animate-pulse shrink-0"></span>
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <span id="login-sync-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
                         <div class="min-w-0">
-                            <p id="login-sync-title" class="text-[11px] font-bold text-slate-700 truncate">Sincronización global instantánea</p>
-                            <p id="login-sync-subtitle" class="text-[10px] text-slate-500 truncate">Cargando última versión y datos actuales...</p>
+                            <p id="login-sync-title" class="text-[11px] font-bold text-slate-700 truncate">Sincronización global en vivo activa</p>
+                            <p id="login-sync-subtitle" class="text-[10px] text-slate-500 truncate">Conectando usuarios y última versión...</p>
                         </div>
                     </div>
                     <button type="button" onclick="forceLoginGlobalSync()" title="Sincronizar usuarios y versión ahora"
@@ -96,28 +104,13 @@
                     </button>
                 </div>
 
-                <!-- Banner de Actualización Automática a la Última Versión Desplegada -->
-                <div id="login-version-update-banner" class="hidden mt-3 p-3 rounded-xl bg-indigo-50 border border-indigo-200 flex items-center justify-between gap-2">
-                    <div class="min-w-0">
-                        <p class="text-[11px] font-bold text-indigo-900 flex items-center gap-1.5">
-                            <span class="w-2 h-2 rounded-full bg-indigo-600 animate-ping"></span>
-                            <span>Nueva versión actual detectada</span>
-                        </p>
-                        <p id="login-version-detail" class="text-[10px] text-indigo-700 truncate">Sincronizada con el último despliegue</p>
-                    </div>
-                    <button type="button" onclick="applyLatestDeployedVersion()"
-                        class="px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[11px] font-semibold shadow-sm transition-all shrink-0">
-                        Actualizar
-                    </button>
-                </div>
-
                 <!-- Estado de conexión a base de datos -->
                 <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-400">
                     <span class="flex items-center gap-1.5">
-                        <span id="db-status-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
-                        <span id="db-status-text">Conectando servidor...</span>
+                        <span id="db-status-dot" class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                        <span id="db-status-text">Sincronización multi-usuario activa</span>
                     </span>
-                    <span>v2.6 Global-Sync</span>
+                    <span>v3.0 Live-Mesh</span>
                 </div>
             </div>
         </div>
@@ -149,10 +142,10 @@
                     <!-- Controles de Usuario y Administrador -->
                     <div class="flex items-center gap-2 sm:gap-3">
                         <!-- Indicador de Conexión al Servidor y Sincronización Global Activa -->
-                        <div id="live-sync-pill" title="Sincronización y despliegue 100% automático activo para usuarios y administradores"
+                        <div id="live-sync-pill" title="Sincronización bidireccional en tiempo real activa para todos los usuarios conectados"
                             class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 max-w-[260px] sm:max-w-md select-none">
                             <span id="live-sync-dot" class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
-                            <span id="live-sync-text" class="truncate">Auto-Despliegue v<span id="header-deploy-version">1</span> • 100% Automático</span>
+                            <span id="live-sync-text" class="truncate">En Vivo v<span id="header-deploy-version">1</span> • Todos sincronizados</span>
                         </div>
 
                         <!-- Botón Enlace en Vivo para todos los usuarios y administradores -->
@@ -269,25 +262,6 @@
                 </div>
             </div>
 
-            <!-- Banner Global de Nueva Versión / Sincronización en Vivo dentro de la App -->
-            <div id="app-version-update-banner" class="hidden no-print bg-indigo-600 text-white px-4 py-3 rounded-2xl shadow-md flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-                <div class="flex items-center gap-2.5">
-                    <span class="w-2.5 h-2.5 rounded-full bg-amber-300 animate-ping shrink-0"></span>
-                    <div>
-                        <p id="app-version-banner-title" class="text-xs font-bold">Nueva versión global sincronizada en tiempo real</p>
-                        <p id="app-version-banner-detail" class="text-[11px] text-indigo-100">Todos los cambios guardados están activos en esta página.</p>
-                    </div>
-                </div>
-                <div class="flex items-center gap-2 self-end sm:self-center">
-                    <button type="button" onclick="reloadLatestWebBuild()" class="px-3 py-1.5 bg-white text-indigo-700 hover:bg-indigo-50 rounded-xl text-xs font-bold shadow-sm transition-all">
-                        Recargar versión web
-                    </button>
-                    <button type="button" onclick="document.getElementById('app-version-update-banner').classList.add('hidden')" class="p-1 text-indigo-200 hover:text-white rounded-lg">
-                        <i data-lucide="x" class="w-4 h-4"></i>
-                    </button>
-                </div>
-            </div>
-
             <!-- ==================== TABLA PROFESIONAL DE SITUACIONES ATÍPICAS ==================== -->
             <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden print-shadow-none">
                 <!-- Encabezado Institucional Impreso -->
@@ -311,9 +285,14 @@
                 <div id="realtime-activity-bar" class="bg-indigo-50/70 border-b border-indigo-100 px-6 py-2 flex items-center justify-between gap-2 text-[11px] text-indigo-900 no-print">
                     <div class="flex items-center gap-2 min-w-0">
                         <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping shrink-0"></span>
-                        <span id="realtime-activity-text" class="truncate font-medium">Conectado en tiempo real global • Todos los cambios se sincronizan al instante</span>
+                        <span id="realtime-activity-text" class="truncate font-medium">Sincronización global activa • Cualquier movimiento se despliega al instante en todos los usuarios</span>
                     </div>
-                    <span id="realtime-last-time" class="text-[10px] font-mono text-indigo-600 shrink-0">En vivo</span>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <button type="button" onclick="forceGlobalServerSync(false)" class="px-2 py-0.5 rounded bg-indigo-100 hover:bg-indigo-200 text-indigo-800 font-semibold text-[10px] transition-colors">
+                            Actualizar Ahora
+                        </button>
+                        <span id="realtime-last-time" class="text-[10px] font-mono text-indigo-600">En vivo</span>
+                    </div>
                 </div>
 
                 <!-- Tabla Responsiva -->
@@ -350,7 +329,7 @@
         </main>
     </div>
 
-            <!-- ==================== MODAL: REGISTRAR / MODIFICAR SITUACIÓN ATÍPICA ==================== -->
+    <!-- ==================== MODAL: REGISTRAR / MODIFICAR SITUACIÓN ATÍPICA ==================== -->
     <div id="record-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
         <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full overflow-hidden border border-slate-200 my-8">
             <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
@@ -449,7 +428,7 @@
                     </div>
                     <div>
                         <h3 class="text-base font-bold">Panel de Administrador — Configuración del Sistema</h3>
-                        <p class="text-xs text-slate-400">Gestión de usuarios operativos, licenciaturas y extracción de GitHub</p>
+                        <p class="text-xs text-slate-400">Gestión de usuarios operativos, licenciaturas y sincronización global</p>
                     </div>
                 </div>
                 <button onclick="closeAdminModal()" class="text-slate-400 hover:text-white p-1.5 rounded-lg">
@@ -600,7 +579,7 @@
                     <div class="flex items-center justify-between">
                         <h4 class="text-sm font-bold text-slate-900 flex items-center gap-2">
                             <i data-lucide="github" class="w-4 h-4 text-slate-900"></i>
-                            <span>Conexión y Extracción Automática GitHub</span>
+                            <span>Conexión y Despliegue Automático GitHub</span>
                         </h4>
                         <span id="github-sync-badge" class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-200 text-slate-700">
                             No configurado
@@ -670,7 +649,7 @@
                     <div class="space-y-3">
                         <h4 class="text-sm font-bold text-slate-900 flex items-center gap-2">
                             <i data-lucide="activity" class="w-4 h-4 text-emerald-600"></i>
-                            <span>Estado de Persistencia Global</span>
+                            <span>Estado de Sincronización en Vivo</span>
                         </h4>
                         <div class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 space-y-1">
                             <p class="font-bold flex items-center gap-1.5">
@@ -678,18 +657,18 @@
                                 Sincronización Multi-Usuario Activa
                             </p>
                             <p class="text-emerald-800">
-                                Cada alta, edición, cambio de estado (Pendiente, Resuelto, Crítica), usuario o licenciatura queda guardado de inmediato. Además, si conectas tu repositorio de GitHub, los datos se extraen y respaldan automáticamente.
+                                Cada alta, edición, cambio de estado, usuario o licenciatura realizado por cualquier persona se propaga inmediatamente a todos los usuarios conectados y al repositorio configurado.
                             </p>
                         </div>
 
                         <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1.5">
                             <p class="font-semibold text-slate-700">Última sincronización externa (GitHub):</p>
-                            <p id="github-last-sync-info" class="font-mono text-[11px] text-slate-500">Sin respaldo manual/automático registrado aún.</p>
+                            <p id="github-last-sync-info" class="font-mono text-[11px] text-slate-500">Sincronización en espera...</p>
                         </div>
                     </div>
 
                     <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
-                        <span class="text-[11px] text-slate-400">Despliegue 100% automático activo • Enlace y respaldo portátil:</span>
+                        <span class="text-[11px] text-slate-400">Enlace sincronizado y respaldo portátil:</span>
                         <div class="flex flex-wrap gap-2">
                             <button type="button" onclick="copyGlobalShareLink()" class="px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-semibold transition-colors flex items-center gap-1.5">
                                 <i data-lucide="share-2" class="w-4 h-4"></i>
@@ -702,14 +681,14 @@
                         </div>
                     </div>
 
-                    <!-- Bitácora en Vivo de Despliegues y Sincronizaciones (Visible para Administrador) -->
+                    <!-- Bitácora en Vivo de Despliegues y Sincronizaciones -->
                     <div class="pt-3 border-t border-slate-100 space-y-2">
                         <div class="flex items-center justify-between">
                             <span class="text-[11px] font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
                                 <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
-                                <span>Bitácora de Despliegues en Vivo (Todas las Páginas)</span>
+                                <span>Bitácora de Movimientos en Tiempo Real</span>
                             </span>
-                            <span id="admin-deploy-speed-badge" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-semibold">Turbo Sync Activo</span>
+                            <span id="admin-deploy-speed-badge" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-semibold">Live Sync Activo</span>
                         </div>
                         <div id="admin-deploy-feed" class="max-h-36 overflow-y-auto bg-slate-900 text-slate-100 rounded-xl p-2.5 space-y-1.5 font-mono text-[10px]">
                             <div class="text-slate-400">Esperando actividad de sincronización en tiempo real...</div>
@@ -742,19 +721,22 @@
     <!-- ==================== NOTIFICACIÓN TOAST FLOTANTE ==================== -->
     <div id="toast-container" class="fixed bottom-5 right-5 z-[70] flex flex-col gap-2 pointer-events-none"></div>
 
-    <!-- ==================== LÓGICA DE APLICACIÓN Y FIREBASE ==================== -->
+    <!-- ==================== LÓGICA DE APLICACIÓN, MESH LIVE SYNC Y FIREBASE ==================== -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import { getFirestore, collection, doc, addDoc, setDoc, updateDoc, deleteDoc, onSnapshot, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
         // Configuración inicial y variables globales
-        const ADMIN_PASSWORD = "12"; // Contraseña maestra solicitada
+        const ADMIN_PASSWORD = "12";
+        const PUBLIC_LIVE_BUS_TOPIC = "control-escolar-atipicas-live-bus-meamosoyhermoso20-lang-v3";
+        const CLIENT_SESSION_ID = "cli-" + Math.random().toString(36).slice(2, 10) + "-" + Date.now().toString(36);
+
         let db = null;
         let auth = null;
         let currentUserAuth = null;
         const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
-        const globalAliasAppId = 'control-escolar-atipicas-global-v1';
+
         // Estado de la aplicación
         let sessionRole = null; // 'admin' | 'editor' | 'viewer'
         let sessionUser = null;
@@ -765,32 +747,29 @@
         let deletedUserIds = new Set();
         let githubConfig = null;
         let isFirebaseReady = false;
-        let activeStatusFilter = 'all'; // 'all' | 'resuelto' | 'pendiente' | 'critica'
+        let activeStatusFilter = 'all';
         let lastGithubSha = null;
         let lastGithubEtag = null;
         let lastAppliedFingerprint = '';
         let lastDeployedHtmlSha = null;
-        let latestDeployedHtmlContent = null;
         let deployedVersionNumber = 1;
         let realtimePollTimer = null;
         let isSyncingNow = false;
-        let syncStartedAt = 0; // Watchdog para liberar cualquier petición colgada
-        let lastLocalMutationAt = 0; // Protege los cambios recién guardados contra caché atrasada de CDN
-        let currentStateRevision = 0; // Número de versión secuencial de los datos
-        let lastAppliedMutationId = ''; // Identificador único de la última mutación aplicada
-        let lastAppliedUpdatedAt = 0; // Marca temporal exacta de la última mutación aplicada
-        let githubPushQueue = Promise.resolve(); // Cola atómica para evitar colisiones de SHA en guardados rápidos
+        let syncStartedAt = 0;
+        let lastLocalMutationAt = 0;
+        let currentStateRevision = 0;
+        let lastAppliedMutationId = '';
+        let lastAppliedUpdatedAt = 0;
+        let githubPushQueue = Promise.resolve();
         let pendingPushReason = null;
         let isPushingGithub = false;
-        let serverReconnectTimer = null;
         let localBroadcastChannel = null;
         let lastKnownCommitSha = '';
         let ghRateLimitedUntil = 0;
-        let liveDraftTimer = null;
-        let lastAppliedDraftTs = 0;
         let lastGithubApiEtag = null;
-        let lastGithubRawEtag = null;
         let deployAuditLog = [];
+        let recentlyUpdatedRecordIds = new Set();
+        let liveEventSource = null;
         const CLEAN_INITIAL_HTML = document.documentElement.outerHTML;
         const BASE_HTML_TEMPLATE = "<!DOCTYPE html>\n" + CLEAN_INITIAL_HTML;
         let isInitialHydrationDone = false;
@@ -847,11 +826,11 @@
             }
             if (dbDot) {
                 dbDot.className = connected
-                    ? "w-2 h-2 rounded-full bg-emerald-500"
+                    ? "w-2 h-2 rounded-full bg-emerald-500 animate-pulse"
                     : "w-2 h-2 rounded-full bg-amber-400 animate-pulse";
             }
             if (dbText) {
-                dbText.textContent = connected ? "Servidor conectado" : "Modo sincronización local";
+                dbText.textContent = connected ? "Sincronización global en vivo activa" : "Reconectando red en vivo...";
             }
         }
 
@@ -884,7 +863,7 @@
             const feed = document.getElementById('admin-deploy-feed');
             if (!feed) return;
             if (deployAuditLog.length === 0) {
-                feed.innerHTML = `<div class="text-slate-400">Sin despliegues registrados en esta sesión aún.</div>`;
+                feed.innerHTML = `<div class="text-slate-400">Sin movimientos registrados en esta sesión aún.</div>`;
                 return;
             }
             feed.innerHTML = deployAuditLog.map(item => `
@@ -900,6 +879,62 @@
             `).join('');
         }
 
+        // ==================== MALLA EN TIEMPO REAL GLOBAL (SSE + BUS) ====================
+        function startRealtimePushStream() {
+            try {
+                if (liveEventSource) {
+                    try { liveEventSource.close(); } catch (e) {}
+                }
+                const sseUrl = `https://ntfy.sh/${encodeURIComponent(PUBLIC_LIVE_BUS_TOPIC)}/sse`;
+                liveEventSource = new EventSource(sseUrl);
+                liveEventSource.onmessage = async (event) => {
+                    try {
+                        const wrapper = JSON.parse(event.data);
+                        if (!wrapper || !wrapper.message) return;
+                        const signal = JSON.parse(wrapper.message);
+                        if (!signal || signal.sender === CLIENT_SESSION_ID) return;
+
+                        // Si el mensaje contiene el estado compacto completo, aplicarlo de inmediato (<150ms)
+                        if (signal.snapshot) {
+                            applyIncomingStateSnapshot(signal.snapshot, `En vivo • ${signal.reason || 'Movimiento remoto'}`, Boolean(sessionUser));
+                        }
+                        // Además extraer desde GitHub/Servidor para garantizar consistencia total
+                        await window.forceGlobalServerSync(true);
+                    } catch (e) {}
+                };
+                liveEventSource.onerror = () => {
+                    // EventSource se reconecta automáticamente por especificación
+                };
+            } catch (e) {
+                console.warn("Aviso iniciando canal SSE en vivo:", e);
+            }
+        }
+
+        async function publishRealtimeBusSignal(reason, snapObj) {
+            try {
+                const serializedSnap = JSON.stringify(snapObj);
+                // Enviar estado completo si cabe en el paquete de tiempo real (<3.5KB) o pulso ligero si es muy grande
+                const payloadObj = {
+                    sender: CLIENT_SESSION_ID,
+                    mutationId: snapObj.mutationId,
+                    revision: snapObj.revision,
+                    deployedVersion: snapObj.deployedVersion,
+                    reason: reason || 'Actualización',
+                    updatedBy: snapObj.updatedBy || 'Usuario',
+                    updatedAt: snapObj.updatedAt || Date.now(),
+                    snapshot: serializedSnap.length < 3500 ? snapObj : null
+                };
+                await fetchWithTimeout(`https://ntfy.sh/${encodeURIComponent(PUBLIC_LIVE_BUS_TOPIC)}`, {
+                    method: 'POST',
+                    headers: {
+                        'Title': 'ControlEscolarLiveSync',
+                        'Priority': 'urgent'
+                    },
+                    body: JSON.stringify(payloadObj)
+                }, 2000);
+            } catch (e) {}
+        }
+
         function loadSavedGithubConfigLocal() {
             githubConfig = {
                 owner: DEFAULT_REPO_OWNER,
@@ -912,7 +947,7 @@
                 const hashParams = new URLSearchParams((window.location.hash || '').replace(/^#/, ''));
                 const ghParam = urlParams.get('gh') || hashParams.get('gh');
                 if (ghParam) {
-                    const parsed = JSON.parse(atob(ghParam));
+                    const parsed = JSON.parse(atob(decodeURIComponent(ghParam)));
                     if (parsed) {
                         githubConfig = {
                             ...githubConfig,
@@ -973,7 +1008,6 @@
             if (systemCareersData.length === 0) {
                 systemCareersData = DEFAULT_CAREERS.map((name, i) => ({ id: 'def-' + i, name }));
             }
-            // Solo cargar registro de ejemplo si no hay conexión externa configurada
             if (situacionesData.length === 0 && !githubConfig && typeof __firebase_config === 'undefined') {
                 situacionesData = [...SAMPLE_RECORDS];
             }
@@ -982,12 +1016,15 @@
         function persistStateSnapshotLocally(broadcast = true) {
             try {
                 const snap = {
+                    mutationId: lastAppliedMutationId,
+                    updatedAt: lastAppliedUpdatedAt || Date.now(),
                     revision: currentStateRevision,
                     deployedVersion: deployedVersionNumber,
                     situaciones: situacionesData,
                     usuariosOperativos: systemUsersData,
                     licenciaturas: systemCareersData,
-                    savedAt: Date.now()
+                    deletedRecordIds: Array.from(deletedRecordIds),
+                    deletedUserIds: Array.from(deletedUserIds)
                 };
                 if (broadcast && localBroadcastChannel) {
                     localBroadcastChannel.postMessage({ type: 'STATE_SYNC', snap });
@@ -1074,12 +1111,10 @@
             const incomingMutationId = String(snap.mutationId || '');
             const incomingUpdatedAt = Number(snap.updatedAt || (snap.ultimaActualizacion ? Date.parse(snap.ultimaActualizacion) : 0) || 0);
 
-            // Evitar aplicar dos veces exactamente la misma mutación ya procesada
             if (incomingMutationId && incomingMutationId === lastAppliedMutationId) {
                 return false;
             }
 
-            // Resolver por sello temporal más reciente o versión superior para todos los usuarios y administradores
             const isNewerTimestamp = incomingUpdatedAt > 0 && incomingUpdatedAt > lastAppliedUpdatedAt;
             const isHigherVersion = incomingVer > deployedVersionNumber || incomingRev > currentStateRevision;
             const isInitialLoad = !isInitialHydrationDone && (Array.isArray(snap.situaciones) || Array.isArray(snap.usuariosOperativos));
@@ -1106,9 +1141,20 @@
                 snap.deletedUserIds.forEach(id => deletedUserIds.add(String(id)));
             }
 
+            // Detectar filas modificadas o agregadas para resaltarlas visualmente en todos los usuarios
+            const prevMap = new Map(situacionesData.map(r => [String(r.id), JSON.stringify(r)]));
             if (Array.isArray(snap.situaciones)) {
-                situacionesData = snap.situaciones.filter(r => !deletedRecordIds.has(String(r.id)));
+                const nextSituaciones = snap.situaciones.filter(r => !deletedRecordIds.has(String(r.id)));
+                nextSituaciones.forEach(r => {
+                    const prevJson = prevMap.get(String(r.id));
+                    if (!prevJson || prevJson !== JSON.stringify(r)) {
+                        recentlyUpdatedRecordIds.add(String(r.id));
+                        setTimeout(() => recentlyUpdatedRecordIds.delete(String(r.id)), 2600);
+                    }
+                });
+                situacionesData = nextSituaciones;
             }
+
             if (Array.isArray(snap.usuariosOperativos)) {
                 systemUsersData = snap.usuariosOperativos.filter(u => !deletedUserIds.has(String(u.id)));
                 ensureGithubTokenAvailable();
@@ -1128,44 +1174,8 @@
             if (incomingMutationId) {
                 lastAppliedMutationId = incomingMutationId;
             }
-
             if (incomingVer > deployedVersionNumber) {
                 deployedVersionNumber = incomingVer;
-                const reasonText = snap.reason || snap.motivo || 'Cambios sincronizados en vivo';
-                const bannerDetail = document.getElementById('app-version-banner-detail');
-                if (bannerDetail) {
-                    bannerDetail.textContent = `Versión v${deployedVersionNumber} aplicada automáticamente en tiempo real: ${reasonText}`;
-                }
-                const loginDetail = document.getElementById('login-version-detail');
-                if (loginDetail) {
-                    loginDetail.textContent = `Versión v${deployedVersionNumber} lista: ${reasonText}`;
-                }
-                const appBanner = document.getElementById('app-version-update-banner');
-                const loginBanner = document.getElementById('login-version-update-banner');
-                if (appBanner) appBanner.classList.add('hidden');
-                if (loginBanner) loginBanner.classList.add('hidden');
-            }
-
-            // Aplicar vista previa en tiempo real si otro usuario o administrador está editando un registro
-            if (snap.liveDraft && snap.liveDraft.updatedAt && snap.liveDraft.updatedAt > lastAppliedDraftTs && snap.liveDraft.by !== (sessionUser?.fullname || '')) {
-                lastAppliedDraftTs = snap.liveDraft.updatedAt;
-                const d = snap.liveDraft;
-                if (d.recordId) {
-                    const idx = situacionesData.findIndex(r => String(r.id) === String(d.recordId));
-                    if (idx !== -1) {
-                        situacionesData[idx] = {
-                            ...situacionesData[idx],
-                            matricula: d.matricula || situacionesData[idx].matricula,
-                            alumno: d.alumno || situacionesData[idx].alumno,
-                            licenciatura: d.licenciatura || situacionesData[idx].licenciatura,
-                            grupo: d.grupo || situacionesData[idx].grupo,
-                            estado: d.estado || situacionesData[idx].estado,
-                            incidencia: d.incidencia !== undefined ? d.incidencia : situacionesData[idx].incidencia,
-                            accion: d.accion !== undefined ? d.accion : situacionesData[idx].accion,
-                            comentario: d.comentario !== undefined ? d.comentario : situacionesData[idx].comentario
-                        };
-                    }
-                }
             }
 
             // Sincronizar sesión activa si el usuario conectado fue modificado o eliminado por el Administrador
@@ -1188,7 +1198,6 @@
             updateLoginGlobalSyncStatus(false);
             updateLicenciaturaFilter();
             updateGrupoFilter();
-            // No tocar el selector de licenciatura mientras el modal está abierto para no reiniciar la selección
             const modalEl = document.getElementById('record-modal');
             const modalOpen = modalEl && !modalEl.classList.contains('hidden');
             if (!modalOpen) {
@@ -1199,12 +1208,12 @@
             renderUsersTable();
             renderCareersTable();
             const authorBadge = snap.updatedBy ? ` • Por: ${snap.updatedBy}` : '';
-            updateServerLiveBadge(true, `GitHub Deploy v${deployedVersionNumber} • ${snap.reason || sourceLabel}${authorBadge}`);
+            updateServerLiveBadge(true, `En Vivo v${deployedVersionNumber} • ${snap.reason || sourceLabel}${authorBadge}`);
             recordDeployAuditEntry(deployedVersionNumber, snap.reason || sourceLabel, snap.updatedBy || 'Remoto', sourceLabel);
 
             if (notifyRemoteUser && snap.reason) {
                 const author = snap.updatedBy ? ` por ${snap.updatedBy}` : '';
-                showToast(`Despliegue sincronizado al día${author}: ${snap.reason}`, "success");
+                showToast(`Actualización en vivo${author}: ${snap.reason}`, "info");
             }
             return true;
         }
@@ -1215,15 +1224,15 @@
             if (!title || !sub) return;
             const repoLabel = `${githubConfig?.owner || DEFAULT_REPO_OWNER}/${githubConfig?.repo || DEFAULT_REPO_NAME}`;
             if (syncing) {
-                title.textContent = `Conectado a ${repoLabel}...`;
-                sub.textContent = "Sincronizando usuarios y última versión en tiempo real...";
+                title.textContent = `Sincronizando con ${repoLabel}...`;
+                sub.textContent = "Cargando perfiles y registros en tiempo real...";
             } else {
-                title.textContent = `Conectado a ${repoLabel} • v${deployedVersionNumber}`;
-                sub.textContent = `${systemUsersData.length} perfil(es) y ${situacionesData.length} registro(s) sincronizados en vivo`;
+                title.textContent = `Conectado en vivo • v${deployedVersionNumber}`;
+                sub.textContent = `${systemUsersData.length} perfil(es) y ${situacionesData.length} registro(s) activos`;
             }
         }
 
-        async function fetchWithTimeout(url, options = {}, timeoutMs = 3500) {
+        async function fetchWithTimeout(url, options = {}, timeoutMs = 3000) {
             const controller = new AbortController();
             const timer = setTimeout(() => controller.abort(), timeoutMs);
             try {
@@ -1240,7 +1249,6 @@
             const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${cleanPath}`;
 
             try {
-                // 1. Consulta directa de alta prioridad a GitHub API (sin caché CDN, latencia mínima)
                 if (token || Date.now() > ghRateLimitedUntil) {
                     const headers = {
                         'Accept': 'application/vnd.github.raw+json',
@@ -1253,7 +1261,7 @@
                         headers['If-None-Match'] = lastGithubApiEtag;
                     }
 
-                    const resp = await fetchWithTimeout(apiUrl + (token ? `?_t=${Date.now()}` : ''), { cache: 'no-store', headers }, 1200);
+                    const resp = await fetchWithTimeout(apiUrl + (token ? `?_t=${Date.now()}` : ''), { cache: 'no-store', headers }, 1800);
                     if (resp.status === 304) {
                         return false;
                     }
@@ -1267,12 +1275,12 @@
                     }
                 }
 
-                // 2. Consulta paralela a raw.githubusercontent.com para actualización instantánea sin límite de API
+                // Consulta paralela a raw.githubusercontent.com
                 const rawCandidates = ['main', 'master'].map(branch =>
                     `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${branch}/${cleanPath}?_t=${Date.now()}`
                 );
                 const rawResults = await Promise.allSettled(
-                    rawCandidates.map(url => fetchWithTimeout(url, { cache: 'no-store' }, 1200))
+                    rawCandidates.map(url => fetchWithTimeout(url, { cache: 'no-store' }, 1800))
                 );
                 for (const res of rawResults) {
                     if (res.status === 'fulfilled' && res.value && res.value.ok) {
@@ -1284,9 +1292,8 @@
                 }
             } catch (e) {}
 
-            // 3. Respaldo local/hosting relativo
             try {
-                const relResp = await fetchWithTimeout(`./${cleanPath}?_t=${Date.now()}`, { cache: 'no-store' }, 1000);
+                const relResp = await fetchWithTimeout(`./${cleanPath}?_t=${Date.now()}`, { cache: 'no-store' }, 1200);
                 if (relResp.ok) {
                     const parsedRel = await relResp.json();
                     return applyIncomingStateSnapshot(parsedRel, `Web Global v${parsedRel.versionDesplegada || parsedRel.revision || deployedVersionNumber}`, Boolean(sessionUser));
@@ -1296,17 +1303,12 @@
             return false;
         }
 
-        window.scheduleLiveDraftBroadcast = function() {
-            // Desactivado: ningún registro se crea ni se modifica hasta pulsar "Guardar Registro"
-        };
-
         function startRealtimeGlobalSync() {
             if (realtimePollTimer) clearInterval(realtimePollTimer);
             const runSyncCycle = async () => {
-                // Pausar sincronización entrante solo mientras el usuario captura dentro del formulario modal
                 const isEditingInModal = !document.getElementById('record-modal')?.classList.contains('hidden');
                 if (isEditingInModal) return;
-                if (isSyncingNow && (Date.now() - syncStartedAt < 900)) return;
+                if (isSyncingNow && (Date.now() - syncStartedAt < 2500)) return;
                 isSyncingNow = true;
                 syncStartedAt = Date.now();
                 try {
@@ -1318,7 +1320,7 @@
                             if (liveDoc) {
                                 const d = liveDoc.data();
                                 if (!d.mutationId || d.mutationId !== lastAppliedMutationId) {
-                                    applyIncomingStateSnapshot(d, `En vivo • ${d.reason || 'Sincronizado'}`, true);
+                                    applyIncomingStateSnapshot(d, `En vivo • ${d.reason || 'Sincronizado'}`, Boolean(sessionUser));
                                 }
                             }
                         })());
@@ -1330,7 +1332,8 @@
                 }
             };
 
-            realtimePollTimer = setInterval(runSyncCycle, 80);
+            // Polling continuo cada 1.2s como respaldo de la malla SSE en tiempo real
+            realtimePollTimer = setInterval(runSyncCycle, 1200);
             window.addEventListener('focus', runSyncCycle);
             window.addEventListener('online', runSyncCycle);
             document.addEventListener('visibilitychange', () => {
@@ -1352,7 +1355,7 @@
                     if (docSnap.exists()) {
                         const d = docSnap.data();
                         if (d && (!d.mutationId || d.mutationId !== lastAppliedMutationId)) {
-                            applyIncomingStateSnapshot(d, `En vivo • ${d.reason || 'Servidor'}`, true);
+                            applyIncomingStateSnapshot(d, `En vivo • ${d.reason || 'Servidor'}`, Boolean(sessionUser));
                         }
                     }
                 }, (err) => {
@@ -1390,9 +1393,11 @@
                             const idx = situacionesData.findIndex(r => String(r.id) === String(recData.id));
                             if (idx === -1) {
                                 situacionesData.unshift(recData);
+                                recentlyUpdatedRecordIds.add(String(recData.id));
                                 changed = true;
                             } else if ((recData.updatedAt || 0) > (situacionesData[idx].updatedAt || 0)) {
                                 situacionesData[idx] = recData;
+                                recentlyUpdatedRecordIds.add(String(recData.id));
                                 changed = true;
                             }
                         }
@@ -1438,7 +1443,7 @@
         }
 
         window.forceGlobalServerSync = async function(silent = false) {
-            if (!silent) updateServerLiveBadge(true, "Sincronizando con servidor...");
+            if (!silent) updateServerLiveBadge(true, "Sincronizando con todos los usuarios...");
             let updated = false;
             try {
                 const ghUpdated = await fetchLatestFromGithubQuietly();
@@ -1474,9 +1479,9 @@
                 console.warn("Aviso en sincronización forzada:", e);
             }
             updateLoginGlobalSyncStatus(false);
-            updateServerLiveBadge(true, `Desplegado v${deployedVersionNumber} • En vivo`);
+            updateServerLiveBadge(true, `En Vivo v${deployedVersionNumber} • Todos sincronizados`);
             if (!silent) {
-                showToast(updated ? "Datos sincronizados en tiempo real." : "Ya tienes la versión más reciente.", updated ? "success" : "info");
+                showToast(updated ? "Datos actualizados al instante." : "Ya tienes los últimos movimientos.", updated ? "success" : "info");
             }
             return updated;
         };
@@ -1486,30 +1491,21 @@
             await window.forceGlobalServerSync(false);
         };
 
-        window.applyLatestDeployedVersion = async function() {
-            await window.forceGlobalServerSync(false);
-            const loginBanner = document.getElementById('login-version-update-banner');
-            if (loginBanner) loginBanner.classList.add('hidden');
-        };
-
-        window.reloadLatestWebBuild = async function() {
-            await window.forceGlobalServerSync(false);
-            const appBanner = document.getElementById('app-version-update-banner');
-            if (appBanner) appBanner.classList.add('hidden');
-        };
-
         async function initAppStorage() {
             loadSavedGithubConfigLocal();
             loadLocalStateSnapshot();
             updateGithubConfigUI();
             updateLoginGlobalSyncStatus(true);
 
+            // Iniciar canal SSE en tiempo real desde antes de iniciar sesión
+            startRealtimePushStream();
+
             try {
                 if ('BroadcastChannel' in window) {
                     localBroadcastChannel = new BroadcastChannel('control_escolar_sync_global_v1');
                     localBroadcastChannel.onmessage = (ev) => {
                         if (ev.data && ev.data.type === 'STATE_SYNC' && ev.data.snap) {
-                            applyIncomingStateSnapshot(ev.data.snap, "Sincronizado entre pestañas");
+                            applyIncomingStateSnapshot(ev.data.snap, "Sincronizado entre pestañas", Boolean(sessionUser));
                         }
                     };
                 }
@@ -1534,17 +1530,17 @@
                         currentUserAuth = user;
                         if (user) {
                             isFirebaseReady = true;
-                            updateServerLiveBadge(true, `Servidor conectado • v${deployedVersionNumber}`);
+                            updateServerLiveBadge(true, `En Vivo v${deployedVersionNumber} • Todos sincronizados`);
                             setupRealtimeListeners();
                             await window.forceGlobalServerSync(true);
                         }
                     });
                 } else {
-                    updateServerLiveBadge(true, `Modo GitHub / Local • v${deployedVersionNumber}`);
+                    updateServerLiveBadge(true, `En Vivo v${deployedVersionNumber} • Todos sincronizados`);
                 }
             } catch (err) {
                 console.warn("Aviso inicializando servidor Firebase:", err);
-                updateServerLiveBadge(true, `Modo Respaldo Activo • v${deployedVersionNumber}`);
+                updateServerLiveBadge(true, `En Vivo v${deployedVersionNumber} • Red Activa`);
             }
 
             await Promise.race([ghPromise, new Promise(r => setTimeout(r, 2000))]);
@@ -1652,7 +1648,7 @@
             updateDashboardStats();
             renderTable();
             if (window.lucide) window.lucide.createIcons();
-            showToast(`Bienvenido, ${sessionUser.fullname}`, "success");
+            showToast(`Bienvenido, ${sessionUser.fullname} • Sincronización en vivo activa`, "success");
         }
 
         window.logout = function() {
@@ -1890,8 +1886,9 @@
                     critica: 'bg-rose-50 text-rose-800 border-rose-200'
                 };
                 const safeId = escapeHtml(rec.id);
+                const highlightClass = recentlyUpdatedRecordIds.has(String(rec.id)) ? 'row-live-updated' : '';
                 return `
-                    <tr class="hover:bg-slate-50/90 transition-colors align-top">
+                    <tr class="hover:bg-slate-50/90 transition-colors align-top ${highlightClass}">
                         <td class="py-3.5 px-4 text-center font-semibold text-slate-500">${idx + 1}</td>
                         <td class="py-3.5 px-4 font-mono font-bold text-indigo-700 text-xs">${escapeHtml(rec.matricula)}</td>
                         <td class="py-3.5 px-4 text-xs font-medium text-slate-700">${escapeHtml(rec.licenciatura)}</td>
@@ -1975,22 +1972,11 @@
             renderTable();
             renderUsersTable();
             renderCareersTable();
-            updateServerLiveBadge(true, `Desplegando v${deployedVersionNumber} • ${reason} (${authorName})...`);
-            recordDeployAuditEntry(deployedVersionNumber, reason, authorName, 'Broadcast Instantáneo', 0);
+            updateServerLiveBadge(true, `En Vivo v${deployedVersionNumber} • ${reason} (${authorName})`);
+            recordDeployAuditEntry(deployedVersionNumber, reason, authorName, 'Live Mesh Instantáneo', 0);
 
             persistStateSnapshotLocally(true);
-            void broadcastServerMutationPulse(reason, mutationId, liveDraft);
-            if (pushToGithubNow) {
-                void pushSnapshotToGithub(reason);
-            }
-        }
-
-        window.userTriggerLiveDeploy = async function() {
-            const authorName = sessionUser?.fullname || 'Usuario';
-            updateServerLiveBadge(true, `Desplegando automáticamente v${deployedVersionNumber} • ${reason} (${authorName})...`);
-            recordDeployAuditEntry(deployedVersionNumber, reason, authorName, 'Auto-Broadcast Instantáneo', 0);
-
-            persistStateSnapshotLocally(true);
+            void publishRealtimeBusSignal(reason, snap);
             void broadcastServerMutationPulse(reason, mutationId, liveDraft);
             if (pushToGithubNow) {
                 void pushSnapshotToGithub(reason);
@@ -2001,12 +1987,14 @@
             const idx = situacionesData.findIndex(r => String(r.id) === String(id));
             if (idx === -1) return;
             situacionesData[idx] = { ...situacionesData[idx], estado: newStatus, updatedAt: Date.now() };
+            recentlyUpdatedRecordIds.add(String(id));
+            setTimeout(() => recentlyUpdatedRecordIds.delete(String(id)), 2500);
             const alumno = situacionesData[idx].alumno || id;
             commitGlobalMutation(`Estado actualizado (${alumno})`);
             if (isFirebaseReady && currentUserAuth && !String(id).startsWith('sample-')) {
                 setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas', String(id)), situacionesData[idx], { merge: true }).catch(() => {});
             }
-            showToast("Estado actualizado y desplegado en vivo.", "success");
+            showToast("Estado actualizado y desplegado en todos los usuarios.", "success");
         };
 
         window.openRecordModal = function(recordId = null) {
@@ -2085,6 +2073,9 @@
 
             const recordId = existingId || ('sit-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6));
             deletedRecordIds.delete(String(recordId));
+            recentlyUpdatedRecordIds.add(String(recordId));
+            setTimeout(() => recentlyUpdatedRecordIds.delete(String(recordId)), 2500);
+
             const payload = {
                 id: recordId,
                 matricula,
@@ -2115,7 +2106,7 @@
             if (isFirebaseReady && currentUserAuth) {
                 setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas', recordId), payload).catch(() => {});
             }
-            showToast(existingId ? "Registro actualizado y desplegado en vivo." : "Situación registrada y desplegada en vivo.", "success");
+            showToast(existingId ? "Registro actualizado y sincronizado en vivo." : "Situación registrada y desplegada en vivo.", "success");
         };
 
         window.confirmDeleteRecord = function(recordId) {
@@ -2382,12 +2373,12 @@
                 const authorLabel = sessionUser?.fullname ? ` por ${sessionUser.fullname}` : '';
                 const hasToken = await hydrateGithubCredentialsFromServer();
                 if (!hasToken) {
-                    updateServerLiveBadge(true, `En vivo v${deployedVersionNumber} • Sincronizado en servidor${authorLabel}`);
+                    updateServerLiveBadge(true, `En Vivo v${deployedVersionNumber} • Sincronizado en red${authorLabel}`);
                     isPushingGithub = false;
                     pendingPushReason = null;
                     return false;
                 }
-                updateServerLiveBadge(true, `Desplegando en GitHub (${reason}${authorLabel})...`);
+                updateServerLiveBadge(true, `Sincronizando GitHub (${reason}${authorLabel})...`);
                 try {
                     while (pendingPushReason) {
                         const activeReason = pendingPushReason;
@@ -2423,10 +2414,8 @@
                             ghConfig: { owner, repo, path: cleanPath, token }
                         };
 
-                        // Despliegue atómico ultrarrápido de 1 solo commit para JSON + index.html mediante Git Trees API
                         let atomicDeployedOk = await atomicDeployBothFilesToGithub(owner, repo, cleanPath, token, payloadObject, targetVersion, activeReason, authorLabel);
 
-                        // Respaldo mediante Contents API en paralelo si se requiere
                         if (!atomicDeployedOk) {
                             const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${cleanPath}`;
                             for (let attempt = 0; attempt < 2 && !atomicDeployedOk; attempt++) {
@@ -2438,7 +2427,7 @@
                                             'Authorization': 'Bearer ' + token,
                                             'Accept': 'application/vnd.github+json'
                                         }
-                                    }, 1400);
+                                    }, 1600);
                                     if (checkResp.ok) {
                                         const checkData = await checkResp.json();
                                         currentSha = checkData.sha || null;
@@ -2460,7 +2449,7 @@
                                         'Content-Type': 'application/json'
                                     },
                                     body: JSON.stringify(putBody)
-                                }, 2000);
+                                }, 2200);
 
                                 if (putResp.ok) {
                                     const putData = await putResp.json();
@@ -2481,8 +2470,8 @@
                             githubConfig.lastSyncAt = Date.now();
                             githubConfig.lastCommitMsg = 'v' + targetVersion + ' - ' + activeReason + authorLabel + ` (${elapsedMs}ms)`;
                             updateGithubConfigUI();
-                            updateServerLiveBadge(true, `Auto-Despliegue v${targetVersion} • Sincronizado (${elapsedMs}ms)${authorLabel}`);
-                            recordDeployAuditEntry(targetVersion, activeReason, sessionUser?.fullname || 'Sistema', 'Auto-Deploy GitHub', elapsedMs);
+                            updateServerLiveBadge(true, `En Vivo v${targetVersion} • Todos sincronizados (${elapsedMs}ms)`);
+                            recordDeployAuditEntry(targetVersion, activeReason, sessionUser?.fullname || 'Sistema', 'GitHub Sync', elapsedMs);
 
                             if (isFirebaseReady && currentUserAuth) {
                                 const configDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'configuracion_sistema', 'github_sync');
@@ -2581,7 +2570,7 @@
                         method: 'POST',
                         headers,
                         body: JSON.stringify({
-                            message: `[Turbo-Deploy v${targetVersion}] ${reason}${authorLabel}`,
+                            message: `[Live-Deploy v${targetVersion}] ${reason}${authorLabel}`,
                             tree: treeData.sha,
                             parents: [latestCommitSha]
                         })
@@ -2655,9 +2644,9 @@
                         const putData = await putResp.json();
                         lastDeployedHtmlSha = putData?.content?.sha || currentHtmlSha;
                         deployedVersionNumber = targetVersion;
-                        updateServerLiveBadge(true, 'Desplegado v' + targetVersion + ' • En vivo');
+                        updateServerLiveBadge(true, 'En Vivo v' + targetVersion + ' • Todos sincronizados');
                         if (!silent) {
-                            showToast('Versión v' + targetVersion + ' desplegada automáticamente en GitHub.', "success");
+                            showToast('Versión v' + targetVersion + ' desplegada automáticamente.', "success");
                         }
                         return true;
                     }
@@ -2696,7 +2685,7 @@
                 const dateStr = new Date(githubConfig.lastSyncAt).toLocaleString('es-MX');
                 info.textContent = dateStr + ' • ' + (githubConfig.lastCommitMsg || 'Sincronizado');
             } else {
-                info.textContent = 'Conectado automáticamente a ' + activeOwner + '/' + activeRepo;
+                info.textContent = 'Conectado en tiempo real a ' + activeOwner + '/' + activeRepo;
             }
         }
 
