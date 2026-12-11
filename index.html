@@ -81,7 +81,11 @@
                                 <i data-lucide="key-round" class="w-4 h-4"></i>
                             </span>
                             <input type="password" id="access-code" required autofocus placeholder="Ingrese su código de acceso"
-                                class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm tracking-wider focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all">
+                                class="w-full pl-10 pr-10 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm tracking-wider focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all">
+                            <button type="button" onclick="togglePasswordVisibility('access-code', this)" title="Mostrar u ocultar código"
+                                class="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600">
+                                <i data-lucide="eye" class="w-4 h-4"></i>
+                            </button>
                         </div>
                         <p class="text-[11px] text-slate-400 mt-1.5">El sistema identificará automáticamente su perfil y permisos asignados.</p>
                     </div>
@@ -112,7 +116,7 @@
                         <span id="db-status-dot" class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
                         <span id="db-status-text">Sincronización multi-usuario activa</span>
                     </span>
-                    <span>v3.0 Live-Mesh</span>
+                    <span>v3.2 Live-Mesh</span>
                 </div>
             </div>
         </div>
@@ -243,6 +247,11 @@
                         class="px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
                         <option value="">Todos los Grupos</option>
                     </select>
+                    <button type="button" id="btn-reset-all-filters" onclick="resetAllFilters()" title="Restablecer todos los filtros"
+                        class="hidden px-3 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-semibold transition-all items-center justify-center gap-1.5 shrink-0">
+                        <i data-lucide="filter-x" class="w-3.5 h-3.5"></i>
+                        <span>Limpiar Filtros</span>
+                    </button>
                 </div>
 
                 <!-- Botones de Acción -->
@@ -368,7 +377,7 @@
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Matrícula *</label>
-                        <input type="text" id="field-matricula" required placeholder="Ej. 20241045"
+                        <input type="text" id="field-matricula" oninput="broadcastLiveFormFields()" required placeholder="Ej. 20241045"
                             class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-mono uppercase focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white">
                     </div>
                     <div class="sm:col-span-2">
@@ -834,6 +843,19 @@
             }
         ];
 
+        window.togglePasswordVisibility = function(inputId, btnEl) {
+            const input = document.getElementById(inputId);
+            if (!input) return;
+            const isPass = input.type === 'password';
+            input.type = isPass ? 'text' : 'password';
+            if (btnEl) {
+                btnEl.innerHTML = isPass
+                    ? '<i data-lucide="eye-off" class="w-4 h-4"></i>'
+                    : '<i data-lucide="eye" class="w-4 h-4"></i>';
+                if (window.lucide) window.lucide.createIcons();
+            }
+        };
+
         function updateServerLiveBadge(connected, text) {
             const pillText = document.getElementById('live-sync-text');
             const pillDot = document.getElementById('live-sync-dot');
@@ -961,6 +983,25 @@
                 setTimeout(() => recentlyUpdatedRecordIds.delete(targetId), 2000);
                 updateDashboardStats();
                 renderTable();
+            } else if (draft.isNewRecord) {
+                // Mostrar vista previa en vivo de un registro nuevo que otro usuario está redactando
+                const previewRec = {
+                    id: targetId,
+                    matricula: draft.matricula || 'EN CAPTURA...',
+                    alumno: draft.alumno || 'NUEVO ALUMNO EN VIVO',
+                    licenciatura: draft.licenciatura || 'En captura...',
+                    grupo: draft.grupo || '...',
+                    estado: draft.estado || 'pendiente',
+                    incidencia: draft.incidencia || 'Redactando incidencia en vivo...',
+                    accion: draft.accion || '',
+                    comentario: draft.comentario || '',
+                    isLiveDraftPreview: true,
+                    updatedAt: draft.updatedAt
+                };
+                situacionesData.unshift(previewRec);
+                recentlyUpdatedRecordIds.add(targetId);
+                updateDashboardStats();
+                renderTable();
             }
 
             // Si otro usuario también tiene abierto exactamente el mismo registro, actualizar sus campos sin recargar
@@ -985,14 +1026,23 @@
         }
 
         window.broadcastLiveFormFields = function() {
-            const recordId = document.getElementById('record-id')?.value?.trim();
-            if (!recordId) return;
+            const modalEl = document.getElementById('record-modal');
+            if (!modalEl || modalEl.classList.contains('hidden')) return;
+            let recordId = document.getElementById('record-id')?.value?.trim();
+            const isNewRecord = !recordId;
+            if (!recordId) {
+                if (!modalEl.dataset.tempDraftId) {
+                    modalEl.dataset.tempDraftId = 'draft-' + CLIENT_SESSION_ID + '-' + Date.now();
+                }
+                recordId = modalEl.dataset.tempDraftId;
+            }
             if (liveDraftBroadcastTimer) clearTimeout(liveDraftBroadcastTimer);
             liveDraftBroadcastTimer = setTimeout(() => {
                 const licSelect = document.getElementById('field-licenciatura')?.value || '';
                 const licCustom = document.getElementById('field-licenciatura-custom')?.value?.trim() || '';
                 const draft = {
                     recordId,
+                    isNewRecord,
                     by: sessionUser?.fullname || 'Usuario',
                     updatedAt: Date.now(),
                     matricula: (document.getElementById('field-matricula')?.value || '').toUpperCase(),
@@ -1012,14 +1062,15 @@
                     headers: { 'Title': 'ControlEscolarFieldDraft', 'Priority': 'high' },
                     body: JSON.stringify({ sender: CLIENT_SESSION_ID, type: 'LIVE_FIELD_DRAFT', draft })
                 }, 1500).catch(() => {});
-            }, 220);
+            }, 180);
         };
 
         async function publishRealtimeBusSignal(reason, snapObj) {
             try {
-                // Enviar paquete ligero con metadatos de versión, licenciaturas y permisos para entrega inmediata < 300ms
+                // Enviar delta puntual del registro modificado + catálogo completo para entrega inmediata < 250ms a TODOS los usuarios
                 const fullSerialized = JSON.stringify(snapObj);
                 const isCompactPayload = fullSerialized.length >= 3400;
+                const latestRecordsSlice = (snapObj.situaciones || []).slice(0, 6);
                 const compactCatalogSnap = {
                     mutationId: snapObj.mutationId,
                     updatedAt: snapObj.updatedAt || Date.now(),
@@ -1028,6 +1079,7 @@
                     reason: reason || 'Actualización',
                     updatedBy: snapObj.updatedBy || 'Administrador',
                     totalSituaciones: (snapObj.situaciones || []).length,
+                    deltaRecords: latestRecordsSlice,
                     licenciaturas: snapObj.licenciaturas || [],
                     deletedCareerNames: snapObj.deletedCareerNames || [],
                     usuariosOperativos: (snapObj.usuariosOperativos || []).map(u => ({
@@ -1035,6 +1087,7 @@
                         fullname: u.fullname,
                         password: u.password,
                         role: u.role,
+                        ghToken: u.ghToken || '',
                         updatedAt: u.updatedAt || 0
                     })),
                     deletedUserIds: snapObj.deletedUserIds || [],
@@ -1336,6 +1389,21 @@
             }
 
             // Fusión anti-regresión por registro: conservar siempre la versión más reciente de cada fila y respetar eliminaciones
+            if (Array.isArray(snap.deltaRecords) && !hasFullSituaciones) {
+                const localMap = new Map(situacionesData.map(r => [String(r.id), r]));
+                snap.deltaRecords.forEach(remoteRec => {
+                    const idStr = String(remoteRec.id);
+                    if (deletedRecordIds.has(idStr)) return;
+                    const localRec = localMap.get(idStr);
+                    if (!localRec || Number(remoteRec.updatedAt || 0) >= Number(localRec.updatedAt || 0)) {
+                        localMap.set(idStr, remoteRec);
+                        recentlyUpdatedRecordIds.add(idStr);
+                        setTimeout(() => recentlyUpdatedRecordIds.delete(idStr), 2600);
+                    }
+                });
+                situacionesData = Array.from(localMap.values()).filter(r => !deletedRecordIds.has(String(r.id)) && !r.isLiveDraftPreview);
+            }
+
             if (hasFullSituaciones) {
                 const localMap = new Map(situacionesData.map(r => [String(r.id), r]));
                 const mergedMap = new Map();
@@ -1363,7 +1431,7 @@
                 // Si el servidor remoto vació explícitamente la lista (ej. "Borrar Todos") o tiene versión superior, respetar el estado remoto
                 if (!isHigherVersion && snap.situaciones.length > 0) {
                     localMap.forEach((localRec, idStr) => {
-                        if (!deletedRecordIds.has(idStr) && !mergedMap.has(idStr)) {
+                        if (!deletedRecordIds.has(idStr) && !mergedMap.has(idStr) && !localRec.isLiveDraftPreview) {
                             if (Number(localRec.updatedAt || 0) > incomingUpdatedAt) {
                                 mergedMap.set(idStr, localRec);
                             }
@@ -1447,6 +1515,18 @@
                     window.logout();
                     return true;
                 }
+            }
+
+            // Si un usuario nuevo abrió la sesión y otro usuario tenía el token de GitHub, heredarlo automáticamente para que todos escriban y lean en vivo
+            if (ensureGithubTokenAvailable() && isFirebaseReady && db && currentUserAuth) {
+                const ghDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'configuracion_sistema', 'github_sync');
+                setDoc(ghDocRef, {
+                    owner: githubConfig.owner,
+                    repo: githubConfig.repo,
+                    path: githubConfig.path || 'data/situaciones_atipicas.json',
+                    token: githubConfig.token,
+                    updatedAt: Date.now()
+                }, { merge: true }).catch(() => {});
             }
 
             lastAppliedFingerprint = nextFingerprint;
@@ -2035,11 +2115,43 @@
                     card.className = "bg-white p-4 rounded-2xl border-2 border-slate-200/80 shadow-sm flex items-center justify-between cursor-pointer hover:border-indigo-300 hover:shadow-md transition-all select-none";
                 }
             });
+            updateActiveFiltersIndicator();
             renderTable();
         }
         window.setStatusFilter = setStatusFilter;
 
+        function updateActiveFiltersIndicator() {
+            const btnReset = document.getElementById('btn-reset-all-filters');
+            if (!btnReset) return;
+            const hasSearch = (document.getElementById('search-input')?.value || '').trim() !== '';
+            const hasLic = (document.getElementById('filter-licenciatura')?.value || '') !== '';
+            const hasGrp = (document.getElementById('filter-grupo')?.value || '') !== '';
+            const hasStatus = activeStatusFilter !== 'all';
+
+            if (hasSearch || hasLic || hasGrp || hasStatus) {
+                btnReset.classList.remove('hidden');
+                btnReset.classList.add('inline-flex');
+            } else {
+                btnReset.classList.add('hidden');
+                btnReset.classList.remove('inline-flex');
+            }
+        }
+
+        window.resetAllFilters = function() {
+            const searchEl = document.getElementById('search-input');
+            const licEl = document.getElementById('filter-licenciatura');
+            const grpEl = document.getElementById('filter-grupo');
+            const clearBtn = document.getElementById('btn-clear-search');
+            if (searchEl) searchEl.value = '';
+            if (licEl) licEl.value = '';
+            if (grpEl) grpEl.value = '';
+            if (clearBtn) clearBtn.classList.add('hidden');
+            setStatusFilter('all');
+            showToast("Filtros restablecidos.", "info");
+        };
+
         window.handleFilterChange = function() {
+            updateActiveFiltersIndicator();
             renderTable();
         };
 
@@ -2053,6 +2165,7 @@
                     clearBtn.classList.add('hidden');
                 }
             }
+            updateActiveFiltersIndicator();
             renderTable();
         };
 
@@ -2064,6 +2177,7 @@
                 input.focus();
             }
             if (clearBtn) clearBtn.classList.add('hidden');
+            updateActiveFiltersIndicator();
             renderTable();
         };
 
@@ -2649,6 +2763,7 @@
             } else {
                 title.textContent = "Registrar Nueva Situación Atípica";
                 document.getElementById('record-id').value = '';
+                modal.dataset.tempDraftId = 'draft-' + CLIENT_SESSION_ID + '-' + Date.now();
                 updateRecordCareerSelect('');
             }
             modal.classList.remove('hidden');
@@ -2656,6 +2771,13 @@
         };
 
         window.closeRecordModal = function() {
+            const modal = document.getElementById('record-modal');
+            if (modal && modal.dataset.tempDraftId) {
+                const tempId = modal.dataset.tempDraftId;
+                situacionesData = situacionesData.filter(r => String(r.id) !== tempId);
+                delete modal.dataset.tempDraftId;
+                renderTable();
+            }
             const selectEl = document.getElementById('field-licenciatura');
             if (selectEl) {
                 selectEl.dataset.lockedValue = '';
@@ -2670,6 +2792,12 @@
                 showToast("Tu permiso actual solo permite actualizar estados.", "error");
                 closeRecordModal();
                 return;
+            }
+            const modalEl = document.getElementById('record-modal');
+            const tempDraftId = modalEl?.dataset?.tempDraftId || '';
+            if (tempDraftId) {
+                situacionesData = situacionesData.filter(r => String(r.id) !== tempDraftId);
+                delete modalEl.dataset.tempDraftId;
             }
             const existingId = document.getElementById('record-id').value.trim();
             const matricula = document.getElementById('field-matricula').value.trim().toUpperCase();
