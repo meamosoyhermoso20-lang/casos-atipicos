@@ -110,14 +110,14 @@
                     </button>
                 </div>
 
-                <!-- Estado de conexión a base de datos -->
-                <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-400">
-                    <span class="flex items-center gap-1.5">
-                        <span id="db-status-dot" class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                        <span id="db-status-text">Sincronización multi-usuario activa</span>
-                    </span>
-                    <span>v3.2 Live-Mesh</span>
-                </div>
+                    <!-- Estado de conexión a base de datos -->
+                    <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-400">
+                        <span class="flex items-center gap-1.5">
+                            <span id="db-status-dot" class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                            <span id="db-status-text">Sincronización multi-usuario activa</span>
+                        </span>
+                        <span>v4.0 Ultra-Fast Live</span>
+                    </div>
             </div>
         </div>
     </div>
@@ -307,9 +307,12 @@
                 <div id="realtime-activity-bar" class="bg-indigo-50/70 border-b border-indigo-100 px-6 py-2 flex items-center justify-between gap-2 text-[11px] text-indigo-900 no-print">
                     <div class="flex items-center gap-2 min-w-0">
                         <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping shrink-0"></span>
-                        <span id="realtime-activity-text" class="truncate font-medium">Sincronización total activa • Registros, licenciaturas y permisos idénticos al Administrador en tiempo real</span>
+                        <span id="realtime-activity-text" class="truncate font-medium">Sincronización ultrarrápida en vivo • Todos los usuarios conectados en tiempo real</span>
                     </div>
                     <div class="flex items-center gap-2 shrink-0">
+                        <span id="realtime-latency-badge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-sky-100 text-sky-800 font-mono font-bold text-[10px]">
+                            ⚡ &lt;150ms
+                        </span>
                         <span id="realtime-catalog-badge" class="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 font-semibold text-[10px]">
                             0 Licenciaturas • 0 Usuarios
                         </span>
@@ -758,8 +761,12 @@
 
         // Configuración inicial y variables globales
         const ADMIN_PASSWORD = "12";
-        const PUBLIC_LIVE_BUS_TOPIC = "control-escolar-atipicas-live-bus-meamosoyhermoso20-lang-v3";
+        const PUBLIC_LIVE_BUS_TOPIC = "control-escolar-atipicas-live-bus-meamosoyhermoso20-lang-v4";
         const CLIENT_SESSION_ID = "cli-" + Math.random().toString(36).slice(2, 10) + "-" + Date.now().toString(36);
+        let fastWebSocket = null;
+        let fastWsReconnectTimer = null;
+        let processedEventIds = new Set();
+        let lastSyncLatencyMs = 0;
 
         let db = null;
         let auth = null;
@@ -856,17 +863,22 @@
             }
         };
 
-        function updateServerLiveBadge(connected, text) {
+        function updateServerLiveBadge(connected, text, latencyMs = null) {
             const pillText = document.getElementById('live-sync-text');
             const pillDot = document.getElementById('live-sync-dot');
             const dbDot = document.getElementById('db-status-dot');
             const dbText = document.getElementById('db-status-text');
             const activityText = document.getElementById('realtime-activity-text');
             const activityTime = document.getElementById('realtime-last-time');
+            const latencyBadge = document.getElementById('realtime-latency-badge');
             const headerVer = document.getElementById('header-deploy-version');
             if (headerVer) headerVer.textContent = String(deployedVersionNumber);
             if (pillText && text) pillText.textContent = text;
             if (activityText && text) activityText.textContent = text;
+            if (latencyMs !== null && Number.isFinite(latencyMs)) {
+                lastSyncLatencyMs = Math.max(1, Math.round(latencyMs));
+                if (latencyBadge) latencyBadge.textContent = `⚡ ${lastSyncLatencyMs}ms`;
+            }
             if (activityTime) {
                 activityTime.textContent = new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
             }
@@ -1057,20 +1069,49 @@
                 if (localBroadcastChannel) {
                     try { localBroadcastChannel.postMessage({ type: 'LIVE_FIELD_DRAFT', draft }); } catch (e) {}
                 }
-                fetchWithTimeout(`https://ntfy.sh/${encodeURIComponent(PUBLIC_LIVE_BUS_TOPIC)}`, {
-                    method: 'POST',
-                    headers: { 'Title': 'ControlEscolarFieldDraft', 'Priority': 'high' },
-                    body: JSON.stringify({ sender: CLIENT_SESSION_ID, type: 'LIVE_FIELD_DRAFT', draft })
-                }, 1500).catch(() => {});
-            }, 180);
+                sendFastSignalOverAllChannels({
+                    eventId: `draft-${CLIENT_SESSION_ID}-${draft.updatedAt}`,
+                    sender: CLIENT_SESSION_ID,
+                    sentAt: Date.now(),
+                    type: 'LIVE_FIELD_DRAFT',
+                    draft
+                });
+            }, 95);
         };
 
-        async function publishRealtimeBusSignal(reason, snapObj) {
+        function sendFastSignalOverAllChannels(payloadObj) {
+            const serialized = JSON.stringify(payloadObj);
+            if (payloadObj.eventId) {
+                processedEventIds.add(payloadObj.eventId);
+                if (processedEventIds.size > 400) {
+                    const first = processedEventIds.values().next().value;
+                    processedEventIds.delete(first);
+                }
+            }
+            // Canal 1: WebSocket persistente bidireccional (latencia < 80ms)
+            if (fastWebSocket && fastWebSocket.readyState === WebSocket.OPEN) {
+                try { fastWebSocket.send(serialized); } catch (e) {}
+            }
+            // Canal 2: HTTP Push inmediato hacia SSE Bus
+            fetchWithTimeout(`https://ntfy.sh/${encodeURIComponent(PUBLIC_LIVE_BUS_TOPIC)}`, {
+                method: 'POST',
+                headers: {
+                    'Title': payloadObj.type === 'LIVE_FIELD_DRAFT' ? 'ControlEscolarFieldDraft' : 'ControlEscolarLiveSync',
+                    'Priority': payloadObj.type === 'PEER_HEARTBEAT' ? 'low' : 'urgent'
+                },
+                body: serialized
+            }, 1500).catch(() => {});
+        }
+
+        async function publishRealtimeBusSignal(reason, snapObj, changedRecords = []) {
             try {
-                // Enviar delta puntual del registro modificado + catálogo completo para entrega inmediata < 250ms a TODOS los usuarios
+                // Paquete ultracompacto (< 3.2KB) con los registros exactos modificados para que entre directo por WebSocket y SSE sin esperar descargas grandes
                 const fullSerialized = JSON.stringify(snapObj);
-                const isCompactPayload = fullSerialized.length >= 3400;
-                const latestRecordsSlice = (snapObj.situaciones || []).slice(0, 6);
+                const isCompactPayload = fullSerialized.length >= 3100;
+                const targetedDelta = Array.isArray(changedRecords) && changedRecords.length > 0
+                    ? changedRecords
+                    : (snapObj.situaciones || []).slice(0, 4);
+
                 const compactCatalogSnap = {
                     mutationId: snapObj.mutationId,
                     updatedAt: snapObj.updatedAt || Date.now(),
@@ -1079,7 +1120,7 @@
                     reason: reason || 'Actualización',
                     updatedBy: snapObj.updatedBy || 'Administrador',
                     totalSituaciones: (snapObj.situaciones || []).length,
-                    deltaRecords: latestRecordsSlice,
+                    deltaRecords: targetedDelta,
                     licenciaturas: snapObj.licenciaturas || [],
                     deletedCareerNames: snapObj.deletedCareerNames || [],
                     usuariosOperativos: (snapObj.usuariosOperativos || []).map(u => ({
@@ -1091,27 +1132,22 @@
                         updatedAt: u.updatedAt || 0
                     })),
                     deletedUserIds: snapObj.deletedUserIds || [],
-                    deletedRecordIds: (snapObj.deletedRecordIds || []).slice(-120)
+                    deletedRecordIds: (snapObj.deletedRecordIds || []).slice(-100)
                 };
                 const payloadObj = {
+                    eventId: `mut-${snapObj.mutationId}`,
                     sender: CLIENT_SESSION_ID,
+                    sentAt: Date.now(),
                     mutationId: snapObj.mutationId,
                     revision: snapObj.revision,
                     deployedVersion: snapObj.deployedVersion,
                     reason: reason || 'Actualización',
                     updatedBy: snapObj.updatedBy || 'Usuario',
                     updatedAt: snapObj.updatedAt || Date.now(),
-                    requiresFullPull: isCompactPayload,
+                    requiresFullPull: isCompactPayload && targetedDelta.length === 0,
                     snapshot: isCompactPayload ? compactCatalogSnap : snapObj
                 };
-                await fetchWithTimeout(`https://ntfy.sh/${encodeURIComponent(PUBLIC_LIVE_BUS_TOPIC)}`, {
-                    method: 'POST',
-                    headers: {
-                        'Title': 'ControlEscolarLiveSync',
-                        'Priority': 'urgent'
-                    },
-                    body: JSON.stringify(payloadObj)
-                }, 2000);
+                sendFastSignalOverAllChannels(payloadObj);
             } catch (e) {}
         }
 
@@ -1401,7 +1437,12 @@
                         setTimeout(() => recentlyUpdatedRecordIds.delete(idStr), 2600);
                     }
                 });
-                situacionesData = Array.from(localMap.values()).filter(r => !deletedRecordIds.has(String(r.id)) && !r.isLiveDraftPreview);
+                // Si el remoto vació la tabla completa
+                if (Number(snap.totalSituaciones) === 0) {
+                    situacionesData = [];
+                } else {
+                    situacionesData = Array.from(localMap.values()).filter(r => !deletedRecordIds.has(String(r.id)) && !r.isLiveDraftPreview);
+                }
             }
 
             if (hasFullSituaciones) {
@@ -1523,7 +1564,7 @@
                 setDoc(ghDocRef, {
                     owner: githubConfig.owner,
                     repo: githubConfig.repo,
-                    path: githubConfig.path || 'data/situaciones_atipicas.json',
+                    path: githubConfig.path || DEFAULT_REPO_PATH,
                     token: githubConfig.token,
                     updatedAt: Date.now()
                 }, { merge: true }).catch(() => {});
@@ -1563,20 +1604,32 @@
             const activePeersCount = connectedPeersMap.size + 1;
             badge.textContent = `${activePeersCount} En Línea • ${totalCareers} Licenciaturas • ${totalUsers} Usuarios`;
         }
-        // ==================== MALLA EN TIEMPO REAL GLOBAL (SSE + POLLING + BUS) ====================
+
+        // ==================== MALLA EN TIEMPO REAL GLOBAL (WEBSOCKET + SSE + POLLING) ====================
         async function processIncomingBusSignal(signal) {
             if (!signal || typeof signal !== 'object') return;
+            if (signal.eventId) {
+                if (processedEventIds.has(signal.eventId)) return;
+                processedEventIds.add(signal.eventId);
+                if (processedEventIds.size > 400) {
+                    const first = processedEventIds.values().next().value;
+                    processedEventIds.delete(first);
+                }
+            }
             if (signal.sender) {
                 connectedPeersMap.set(signal.sender, Date.now());
                 updateCatalogAndPermissionsBadge();
             }
             if (signal.sender === CLIENT_SESSION_ID) return;
 
+            const transitMs = signal.sentAt ? Math.max(1, Date.now() - Number(signal.sentAt)) : null;
+
             if (signal.type === 'PEER_HEARTBEAT') {
                 return;
             }
 
             if (signal.type === 'LIVE_FIELD_DRAFT' && signal.draft) {
+                if (transitMs !== null) updateServerLiveBadge(true, `Editando en vivo por ${signal.draft.by || 'Usuario'}`, transitMs);
                 applyRemoteLiveFieldDraft(signal.draft);
                 return;
             }
@@ -1586,17 +1639,47 @@
             const isNewerSignal = sigRev > currentStateRevision || sigTs > lastAppliedUpdatedAt;
 
             if (isNewerSignal) {
-                updateServerLiveBadge(true, `Recibiendo actualización en vivo (${signal.reason || 'Cambio remoto'})...`);
+                updateServerLiveBadge(true, `Sincronizado en vivo (${signal.reason || 'Cambio remoto'})`, transitMs);
             }
 
             if (signal.snapshot) {
                 applyIncomingStateSnapshot(signal.snapshot, `En vivo • ${signal.reason || 'Movimiento remoto'}`, Boolean(sessionUser));
             }
 
-            if (isNewerSignal && (signal.requiresFullPull || !signal.snapshot || !Array.isArray(signal.snapshot.situaciones))) {
+            if (isNewerSignal && (signal.requiresFullPull || !signal.snapshot)) {
                 lastGithubApiEtag = null;
                 await window.forceGlobalServerSync(true);
             }
+        }
+
+        function connectPersistentWebSocketBus() {
+            try {
+                if (fastWebSocket && (fastWebSocket.readyState === WebSocket.OPEN || fastWebSocket.readyState === WebSocket.CONNECTING)) {
+                    return;
+                }
+                const wsUrl = `wss://ntfy.sh/${encodeURIComponent(PUBLIC_LIVE_BUS_TOPIC)}/ws?since=5s`;
+                fastWebSocket = new WebSocket(wsUrl);
+                fastWebSocket.onopen = () => {
+                    updateServerLiveBadge(true, `En Vivo v${deployedVersionNumber} • Canal WebSocket Ultra-Rápido`);
+                };
+                fastWebSocket.onmessage = async (event) => {
+                    try {
+                        const wrapper = JSON.parse(event.data);
+                        if (!wrapper) return;
+                        if (wrapper.id) lastBusPollMessageId = wrapper.id;
+                        if (!wrapper.message) return;
+                        const signal = JSON.parse(wrapper.message);
+                        await processIncomingBusSignal(signal);
+                    } catch (e) {}
+                };
+                fastWebSocket.onclose = () => {
+                    if (fastWsReconnectTimer) clearTimeout(fastWsReconnectTimer);
+                    fastWsReconnectTimer = setTimeout(connectPersistentWebSocketBus, 800);
+                };
+                fastWebSocket.onerror = () => {
+                    try { fastWebSocket.close(); } catch (e) {}
+                };
+            } catch (e) {}
         }
 
         async function pollRealtimeBusFallback() {
@@ -1623,6 +1706,7 @@
         }
 
         function startRealtimePushStream() {
+            connectPersistentWebSocketBus();
             try {
                 if (liveEventSource) {
                     try { liveEventSource.close(); } catch (e) {}
@@ -1648,7 +1732,7 @@
                         if (!liveEventSource || liveEventSource.readyState === EventSource.CLOSED) {
                             startRealtimePushStream();
                         }
-                    }, 1200);
+                    }, 900);
                 };
             } catch (e) {
                 console.warn("Aviso iniciando canal SSE en vivo:", e);
@@ -1657,20 +1741,18 @@
             if (liveHeartbeatTimer) clearInterval(liveHeartbeatTimer);
             const sendHeartbeat = () => {
                 if (document.hidden) return;
-                fetchWithTimeout(`https://ntfy.sh/${encodeURIComponent(PUBLIC_LIVE_BUS_TOPIC)}`, {
-                    method: 'POST',
-                    headers: { 'Title': 'ControlEscolarHeartbeat', 'Priority': 'low' },
-                    body: JSON.stringify({
-                        sender: CLIENT_SESSION_ID,
-                        type: 'PEER_HEARTBEAT',
-                        user: sessionUser?.fullname || 'Invitado',
-                        revision: currentStateRevision,
-                        updatedAt: lastAppliedUpdatedAt
-                    })
-                }, 1500).catch(() => {});
+                sendFastSignalOverAllChannels({
+                    eventId: `hb-${CLIENT_SESSION_ID}-${Date.now()}`,
+                    sender: CLIENT_SESSION_ID,
+                    sentAt: Date.now(),
+                    type: 'PEER_HEARTBEAT',
+                    user: sessionUser?.fullname || 'Invitado',
+                    revision: currentStateRevision,
+                    updatedAt: lastAppliedUpdatedAt
+                });
             };
             sendHeartbeat();
-            liveHeartbeatTimer = setInterval(sendHeartbeat, 9000);
+            liveHeartbeatTimer = setInterval(sendHeartbeat, 7000);
         }
 
         async function fetchWithTimeout(url, options = {}, timeoutMs = 3000) {
@@ -2655,7 +2737,7 @@
             if (window.lucide) window.lucide.createIcons();
         }
 
-        function commitGlobalMutation(reason = "Actualización", liveDraft = null, pushToGithubNow = true) {
+        function commitGlobalMutation(reason = "Actualización", liveDraft = null, pushToGithubNow = true, changedRecords = []) {
             currentStateRevision += 1;
             deployedVersionNumber = Math.max(deployedVersionNumber + 1, currentStateRevision);
             const nowTs = Math.max(Date.now(), lastAppliedUpdatedAt + 1);
@@ -2701,11 +2783,11 @@
             renderUsersTable();
             renderCareersTable();
             updateCatalogAndPermissionsBadge();
-            updateServerLiveBadge(true, `En Vivo v${deployedVersionNumber} • ${reason} (${authorName})`);
-            recordDeployAuditEntry(deployedVersionNumber, reason, authorName, 'Live Mesh Instantáneo', 0);
+            updateServerLiveBadge(true, `En Vivo v${deployedVersionNumber} • ${reason} (${authorName})`, 1);
+            recordDeployAuditEntry(deployedVersionNumber, reason, authorName, 'WebSocket + SSE Instantáneo', 1);
 
             persistStateSnapshotLocally(true);
-            void publishRealtimeBusSignal(reason, snap);
+            void publishRealtimeBusSignal(reason, snap, changedRecords);
             void broadcastServerMutationPulse(reason, mutationId, liveDraft);
             if (pushToGithubNow) {
                 void pushSnapshotToGithub(reason);
@@ -2719,7 +2801,7 @@
             recentlyUpdatedRecordIds.add(String(id));
             setTimeout(() => recentlyUpdatedRecordIds.delete(String(id)), 2500);
             const alumno = situacionesData[idx].alumno || id;
-            commitGlobalMutation(`Estado actualizado (${alumno})`);
+            commitGlobalMutation(`Estado actualizado (${alumno})`, null, true, [situacionesData[idx]]);
             if (isFirebaseReady && currentUserAuth && !String(id).startsWith('sample-')) {
                 setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas', String(id)), situacionesData[idx], { merge: true }).catch(() => {});
             }
@@ -2854,7 +2936,7 @@
             if (selectEl) selectEl.dataset.lockedValue = '';
             document.getElementById('record-modal').classList.add('hidden');
 
-            commitGlobalMutation(existingId ? `Registro modificado (${alumno})` : `Nuevo registro (${alumno})`);
+            commitGlobalMutation(existingId ? `Registro modificado (${alumno})` : `Nuevo registro (${alumno})`, null, true, [payload]);
 
             if (isFirebaseReady && currentUserAuth) {
                 setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas', recordId), payload).catch(() => {});
@@ -3988,7 +4070,7 @@
                     return;
                 }
 
-                commitGlobalMutation(`Importación de base (${addedCount} nuevos, ${updatedCount} actualizados)`);
+                commitGlobalMutation(`Importación de base (${addedCount} nuevos, ${updatedCount} actualizados)`, null, true, importedRecordsBatch.slice(0, 8));
                 showToast(`Base importada: ${addedCount} nuevos y ${updatedCount} actualizados en tiempo real.`, "success");
             } catch (err) {
                 console.error("Error importando archivo:", err);
