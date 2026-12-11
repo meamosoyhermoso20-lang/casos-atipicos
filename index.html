@@ -2259,6 +2259,9 @@
                 const safeId = escapeHtml(rec.id);
                 const highlightClass = recentlyUpdatedRecordIds.has(String(rec.id)) ? 'row-live-updated' : '';
                 const liveEditorDraft = activeRemoteLiveDrafts.get(String(rec.id));
+                const liveEditorBadge = liveEditorDraft
+                    ? `<span class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-semibold"><span class="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-ping"></span>Editando: ${escapeHtml(liveEditorDraft.by || 'Usuario')}</span>`
+                    : '';
                 const editBtnHtml = sessionRole === 'viewer'
                     ? `<span class="inline-flex items-center px-2 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-medium" title="Tu permiso actual permite actualizar estados">Solo Estado</span>`
                     : `<button type="button" data-action="edit-record" data-id="${safeId}" onclick="openRecordModal('${safeId}')" title="Modificar registro"
@@ -2672,23 +2675,24 @@
             const tbody = document.getElementById('careers-tbody');
             const badge = document.getElementById('careers-count-badge');
             if (!tbody) return;
-            if (badge) badge.textContent = `${systemCareersData.length} licenciatura(s)`;
 
-            if (systemCareersData.length === 0) {
+            // Normalizar todas las licenciaturas activas (catálogo + predeterminadas vigentes)
+            const unifiedNames = getAllCareerNames();
+            if (badge) badge.textContent = `${unifiedNames.length} licenciatura(s)`;
+
+            if (unifiedNames.length === 0) {
                 tbody.innerHTML = `<tr><td colspan="2" class="py-6 text-center text-slate-400">No hay licenciaturas registradas.</td></tr>`;
                 return;
             }
 
-            tbody.innerHTML = systemCareersData.map((c, idx) => {
-                const id = typeof c === 'string' ? ('car-' + idx) : c.id;
-                const name = typeof c === 'string' ? c : c.name;
-                const safeId = escapeHtml(id);
+            tbody.innerHTML = unifiedNames.map((name) => {
+                const encodedName = encodeURIComponent(name);
                 return `
                     <tr class="hover:bg-slate-50">
                         <td class="py-2.5 px-4 font-medium text-slate-800">${escapeHtml(name)}</td>
                         <td class="py-2.5 px-4 text-right">
-                            <button type="button" onclick="confirmDeleteCareer('${safeId}')" title="Eliminar licenciatura"
-                                class="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors">
+                            <button type="button" onclick="confirmDeleteCareerByName('${encodedName}')" title="Eliminar licenciatura"
+                                class="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer">
                                 <i data-lucide="trash-2" class="w-3.5 h-3.5 pointer-events-none"></i>
                             </button>
                         </td>
@@ -2700,34 +2704,52 @@
 
         window.saveSystemCareer = function(e) {
             e.preventDefault();
-            const name = document.getElementById('sys-career-name').value.trim();
+            const inputEl = document.getElementById('sys-career-name');
+            const name = (inputEl?.value || '').trim();
             if (!name) return;
-            deletedCareerNames.delete(name.toLowerCase());
-            const exists = getAllCareerNames().some(c => c.toLowerCase() === name.toLowerCase());
+
+            const normalizedKey = name.toLowerCase();
+            deletedCareerNames.delete(normalizedKey);
+
+            const exists = getAllCareerNames().some(c => c.trim().toLowerCase() === normalizedKey);
             if (exists) {
                 showToast("Esa licenciatura ya está registrada en el catálogo.", "error");
                 return;
             }
-            systemCareersData.push({ id: 'car-' + Date.now(), name });
+
+            // Consolidar el catálogo actual y agregar la nueva licenciatura
+            const currentNames = getAllCareerNames();
+            currentNames.push(name);
+            systemCareersData = currentNames.map((itemName, idx) => ({
+                id: 'car-' + Date.now() + '-' + idx,
+                name: itemName
+            }));
+
             document.getElementById('career-admin-form').reset();
             commitGlobalMutation(`Nueva licenciatura (${name})`);
             showToast("Licenciatura agregada y sincronizada en tiempo real para todos.", "success");
         };
 
-        window.confirmDeleteCareer = function(id) {
-            const target = systemCareersData.find(c => String(typeof c === 'string' ? c : c.id) === String(id));
-            const name = target ? (typeof target === 'string' ? target : target.name) : id;
+        window.confirmDeleteCareerByName = function(encodedName) {
+            const name = decodeURIComponent(encodedName || '').trim();
+            if (!name) return;
             openConfirmDialog(
                 "¿Eliminar licenciatura del catálogo?",
                 `Se quitará "${name}" del catálogo en todos los dispositivos conectados.`,
                 async () => {
-                    if (name) deletedCareerNames.add(String(name).toLowerCase());
-                    systemCareersData = systemCareersData.filter(c => String(typeof c === 'string' ? c : c.id) !== String(id));
+                    const normalizedKey = name.toLowerCase();
+                    deletedCareerNames.add(normalizedKey);
+                    const remaining = getAllCareerNames().filter(c => c.trim().toLowerCase() !== normalizedKey);
+                    systemCareersData = remaining.map((itemName, idx) => ({
+                        id: 'car-' + Date.now() + '-' + idx,
+                        name: itemName
+                    }));
                     commitGlobalMutation(`Licenciatura eliminada (${name})`);
                     showToast("Licenciatura eliminada y sincronizada para todos.", "success");
                 }
             );
         };
+        window.confirmDeleteCareer = window.confirmDeleteCareerByName;
 
         let pendingConfirmCallback = null;
         function openConfirmDialog(title, message, onConfirm) {
