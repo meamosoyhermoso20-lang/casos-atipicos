@@ -114,7 +114,7 @@
                         <span id="db-status-dot" class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
                         <span id="db-status-text">Sincronización multi-usuario activa</span>
                     </span>
-                    <span>v5.1 Verificado</span>
+                    <span>v6.0 Real-Time Sync</span>
                 </div>
             </div>
         </div>
@@ -743,14 +743,17 @@
         import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
         const ADMIN_PASSWORD = "12";
-        const PUBLIC_LIVE_BUS_TOPIC = "control-escolar-atipicas-live-bus-meamosoyhermoso20-lang-v6";
+        const PUBLIC_LIVE_BUS_TOPIC = "ce-atipicas-mesh-meamosoyhermoso20-lang-v6";
         const CLIENT_SESSION_ID = "cli-" + Math.random().toString(36).slice(2, 10) + "-" + Date.now().toString(36);
 
         let fastWebSocket = null;
         let fastWsReconnectTimer = null;
+        let backupRelaySocket = null;
+        let backupRelayReconnectTimer = null;
         let processedEventIds = new Set();
         let lastSyncLatencyMs = 0;
         let outboxPendingSignals = [];
+        let pendingChunkBuffers = new Map();
         let db = null;
         let auth = null;
         let currentUserAuth = null;
@@ -993,769 +996,72 @@
                 localStorage.setItem('CE_INSTANT_SIGNAL_PULSE_V6', serialized);
             } catch (e) {}
 
-            // 2. WebSocket persistente bidireccional: sincronización instantánea entre todos los equipos en red
-            if (fastWebSocket && fastWebSocket.readyState === WebSocket.OPEN) {
-                try {
-                    fastWebSocket.send(serialized);
-                } catch (e) {
-                    outboxPendingSignals.push(serialized);
-                }
-            } else {
-                outboxPendingSignals.push(serialized);
-                if (outboxPendingSignals.length > 30) outboxPendingSignals.shift();
-                if (!fastWebSocket || fastWebSocket.readyState === WebSocket.CLOSED) {
-                    connectPersistentWebSocketBus();
-                }
-            }
-
-            // 3. HTTP Push paralelo con keepalive para respaldo inmediato en la nube
-            fetchWithTimeout(`https://ntfy.sh/${encodeURIComponent(PUBLIC_LIVE_BUS_TOPIC)}`, {
-                method: 'POST',
-                keepalive: true,
-                headers: { 'Title': 'ControlEscolarInstantSync', 'Priority': 'urgent' },
-                body: serialized
-            }, 1600).catch(() => {});
-        }
-
-        function applyRemoteLiveFieldDraft(draft) {
-            if (!draft || !draft.updatedAt || draft.updatedAt <= lastAppliedLiveDraftTs) return;
-            lastAppliedLiveDraftTs = draft.updatedAt;
-            const targetId = String(draft.recordId || '');
-            if (!targetId) return;
-
-            activeRemoteLiveDrafts.set(targetId, draft);
-            setTimeout(() => {
-                const cur = activeRemoteLiveDrafts.get(targetId);
-                if (cur && cur.updatedAt === draft.updatedAt) {
-                    activeRemoteLiveDrafts.delete(targetId);
-                    renderTable();
-                }
-            }, 6000);
-
-            const idx = situacionesData.findIndex(r => String(r.id) === targetId);
-            if (idx !== -1) {
-                situacionesData[idx] = {
-                    ...situacionesData[idx],
-                    matricula: draft.matricula !== undefined ? draft.matricula : situacionesData[idx].matricula,
-                    alumno: draft.alumno !== undefined ? draft.alumno : situacionesData[idx].alumno,
-                    licenciatura: draft.licenciatura !== undefined ? draft.licenciatura : situacionesData[idx].licenciatura,
-                    grupo: draft.grupo !== undefined ? draft.grupo : situacionesData[idx].grupo,
-                    estado: draft.estado !== undefined ? draft.estado : situacionesData[idx].estado,
-                    incidencia: draft.incidencia !== undefined ? draft.incidencia : situacionesData[idx].incidencia,
-                    accion: draft.accion !== undefined ? draft.accion : situacionesData[idx].accion,
-                    comentario: draft.comentario !== undefined ? draft.comentario : situacionesData[idx].comentario
-                };
-                recentlyUpdatedRecordIds.add(targetId);
-                setTimeout(() => recentlyUpdatedRecordIds.delete(targetId), 2000);
-                updateLicenciaturaFilter();
-                updateGrupoFilter();
-                updateDashboardStats();
-                renderTable();
-            } else if (draft.isNewRecord) {
-                liveNewRecordDraft = draft;
-                renderTable();
-            }
-
-            const modalEl = document.getElementById('record-modal');
-            const openId = document.getElementById('record-id')?.value;
-            if (modalEl && !modalEl.classList.contains('hidden') && String(openId) === targetId) {
-                const activeEl = document.activeElement;
-                const setIfNotFocused = (elId, val) => {
-                    const el = document.getElementById(elId);
-                    if (el && el !== activeEl && val !== undefined) el.value = val;
-                };
-                setIfNotFocused('field-matricula', draft.matricula);
-                setIfNotFocused('field-alumno', draft.alumno);
-                if (draft.licenciatura && document.getElementById('field-licenciatura') !== activeEl) {
-                    updateRecordCareerSelect(draft.licenciatura);
-                }
-                setIfNotFocused('field-grupo', draft.grupo);
-                setIfNotFocused('field-estado', draft.estado);
-                setIfNotFocused('field-incidencia', draft.incidencia);
-                setIfNotFocused('field-accion', draft.accion);
-                setIfNotFocused('field-comentario', draft.comentario);
-            }
-
-            updateServerLiveBadge(true, `Editando en vivo por ${draft.by || 'Usuario'} • Sin recargar`);
-        }
-
-        window.broadcastLiveFormFields = function() {
-            const recordIdInput = document.getElementById('record-id');
-            if (!recordIdInput) return;
-            let recordId = recordIdInput.value.trim();
-            if (!recordId) {
-                recordId = 'draft-' + CLIENT_SESSION_ID + '-' + Date.now();
-                recordIdInput.value = recordId;
-                recordIdInput.dataset.isTempDraft = '1';
-            }
-            if (liveDraftBroadcastTimer) clearTimeout(liveDraftBroadcastTimer);
-            liveDraftBroadcastTimer = setTimeout(() => {
-                const licSelect = document.getElementById('field-licenciatura')?.value || '';
-                const licCustom = document.getElementById('field-licenciatura-custom')?.value?.trim() || '';
-                const draft = {
-                    recordId,
-                    isNewRecord: recordIdInput.dataset.isTempDraft === '1',
-                    by: sessionUser?.fullname || 'Usuario',
-                    updatedAt: Date.now(),
-                    matricula: (document.getElementById('field-matricula')?.value || '').toUpperCase(),
-                    alumno: (document.getElementById('field-alumno')?.value || '').toUpperCase(),
-                    licenciatura: licSelect === '__custom__' ? licCustom : licSelect,
-                    grupo: (document.getElementById('field-grupo')?.value || '').toUpperCase(),
-                    estado: document.getElementById('field-estado')?.value || 'pendiente',
-                    incidencia: document.getElementById('field-incidencia')?.value || '',
-                    accion: document.getElementById('field-accion')?.value || '',
-                    comentario: document.getElementById('field-comentario')?.value || ''
-                };
-                sendFastSignalOverAllChannels({
-                    eventId: `draft-${CLIENT_SESSION_ID}-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-                    sender: CLIENT_SESSION_ID,
-                    sentAt: Date.now(),
-                    type: 'LIVE_FIELD_DRAFT',
-                    draft
-                });
-            }, 25);
-        };
-
-        function applyRemoteSelectionState(signal) {
-            if (!signal || !signal.sender || signal.sender === CLIENT_SESSION_ID) return;
-            const ids = Array.isArray(signal.selectedIds) ? signal.selectedIds.map(String) : [];
-            if (ids.length === 0) {
-                remoteSelectionsMap.delete(signal.sender);
-            } else {
-                remoteSelectionsMap.set(signal.sender, {
-                    by: signal.by || 'Usuario',
-                    ids,
-                    updatedAt: Date.now()
-                });
-            }
-            renderTable();
-        }
-
-        function broadcastLiveSelectionChange() {
-            const idsArr = Array.from(selectedRecordIds);
-            const author = sessionUser?.fullname || 'Usuario';
-            sendFastSignalOverAllChannels({
-                eventId: `sel-${CLIENT_SESSION_ID}-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-                sender: CLIENT_SESSION_ID,
-                sentAt: Date.now(),
-                type: 'LIVE_SELECTION_SYNC',
-                by: author,
-                selectedIds: idsArr
-            });
-        }
-
-        async function publishRealtimeBusSignal(reason, snapObj, deltaRecords = []) {
-            try {
-                const compactCatalogSnap = {
-                    mutationId: snapObj.mutationId,
-                    updatedAt: snapObj.updatedAt || Date.now(),
-                    revision: snapObj.revision,
-                    deployedVersion: snapObj.deployedVersion,
-                    reason: reason || 'Actualización',
-                    updatedBy: snapObj.updatedBy || 'Usuario',
-                    totalSituaciones: (snapObj.situaciones || []).length,
-                    deltaRecords: Array.isArray(deltaRecords) ? deltaRecords.slice(0, 12) : [],
-                    licenciaturas: snapObj.licenciaturas || [],
-                    deletedCareerNames: snapObj.deletedCareerNames || [],
-                    usuariosOperativos: (snapObj.usuariosOperativos || []).map(u => ({
-                        id: u.id,
-                        fullname: u.fullname,
-                        password: u.password,
-                        role: u.role,
-                        updatedAt: u.updatedAt || 0
-                    })),
-                    deletedUserIds: snapObj.deletedUserIds || [],
-                    deletedRecordIds: (snapObj.deletedRecordIds || []).slice(-120)
-                };
-                const fullSerialized = JSON.stringify(snapObj);
-                const isCompactPayload = fullSerialized.length >= 3400;
-                const payloadObj = {
-                    eventId: `mut-${snapObj.mutationId || Date.now()}`,
-                    sender: CLIENT_SESSION_ID,
-                    sentAt: Date.now(),
-                    mutationId: snapObj.mutationId,
-                    revision: snapObj.revision,
-                    deployedVersion: snapObj.deployedVersion,
-                    reason: reason || 'Actualización',
-                    updatedBy: snapObj.updatedBy || 'Usuario',
-                    updatedAt: snapObj.updatedAt || Date.now(),
-                    requiresFullPull: isCompactPayload && (!deltaRecords || deltaRecords.length === 0),
-                    snapshot: isCompactPayload ? compactCatalogSnap : snapObj
-                };
-                sendFastSignalOverAllChannels(payloadObj);
-            } catch (e) {}
-        }
-
-        function saveActiveSessionPersistence() {
-            try {
-                if (sessionRole && sessionUser) {
-                    localStorage.setItem('CE_ACTIVE_SESSION_V3', JSON.stringify({
-                        role: sessionRole,
-                        user: sessionUser,
-                        savedAt: Date.now()
-                    }));
+            // 2. WebSocket primario (ntfy.sh) para mensajes ligeros (< 3200 bytes)
+            if (serialized.length < 3200) {
+                if (fastWebSocket && fastWebSocket.readyState === WebSocket.OPEN) {
+                    try {
+                        fastWebSocket.send(serialized);
+                    } catch (e) {
+                        outboxPendingSignals.push(serialized);
+                    }
                 } else {
-                    localStorage.removeItem('CE_ACTIVE_SESSION_V3');
-                }
-            } catch (e) {}
-        }
-
-        function restoreActiveSessionIfPresent() {
-            try {
-                const raw = localStorage.getItem('CE_ACTIVE_SESSION_V3');
-                if (!raw) return false;
-                const parsed = JSON.parse(raw);
-                if (parsed && parsed.role && parsed.user) {
-                    sessionRole = parsed.role;
-                    sessionUser = parsed.user;
-                    return true;
-                }
-            } catch (e) {}
-            return false;
-        }
-
-        function loadSavedGithubConfigLocal() {
-            githubConfig = {
-                owner: DEFAULT_REPO_OWNER,
-                repo: DEFAULT_REPO_NAME,
-                path: DEFAULT_REPO_PATH,
-                token: ""
-            };
-            try {
-                const urlParams = new URLSearchParams(window.location.search);
-                const hashParams = new URLSearchParams((window.location.hash || '').replace(/^#/, ''));
-                const ghParam = urlParams.get('gh') || hashParams.get('gh');
-                if (ghParam) {
-                    const parsed = JSON.parse(atob(decodeURIComponent(ghParam)));
-                    if (parsed) {
-                        githubConfig = {
-                            ...githubConfig,
-                            ...parsed,
-                            owner: parsed.owner || DEFAULT_REPO_OWNER,
-                            repo: parsed.repo || DEFAULT_REPO_NAME,
-                            path: parsed.path || DEFAULT_REPO_PATH
-                        };
-                        try { window.name = 'CE_GH_CFG:' + JSON.stringify(githubConfig); } catch (e) {}
-                        return;
+                    outboxPendingSignals.push(serialized);
+                    if (outboxPendingSignals.length > 30) outboxPendingSignals.shift();
+                    if (!fastWebSocket || fastWebSocket.readyState === WebSocket.CLOSED) {
+                        connectPersistentWebSocketBus();
                     }
                 }
-                if (window.name && window.name.startsWith('CE_GH_CFG:')) {
-                    const parsedWin = JSON.parse(window.name.slice('CE_GH_CFG:'.length));
-                    if (parsedWin) {
-                        githubConfig = {
-                            ...githubConfig,
-                            ...parsedWin,
-                            owner: parsedWin.owner || DEFAULT_REPO_OWNER,
-                            repo: parsedWin.repo || DEFAULT_REPO_NAME,
-                            path: parsedWin.path || DEFAULT_REPO_PATH
-                        };
-                        return;
-                    }
-                }
-                if (EMBEDDED_GH_CONFIG && (EMBEDDED_GH_CONFIG.token || EMBEDDED_GH_CONFIG.owner)) {
-                    githubConfig = {
-                        ...githubConfig,
-                        ...EMBEDDED_GH_CONFIG,
-                        owner: EMBEDDED_GH_CONFIG.owner || DEFAULT_REPO_OWNER,
-                        repo: EMBEDDED_GH_CONFIG.repo || DEFAULT_REPO_NAME,
-                        path: EMBEDDED_GH_CONFIG.path || DEFAULT_REPO_PATH
-                    };
-                }
-            } catch (e) {}
-        }
 
-        function syncUrlHashWithGithubConfig() {
-            try {
-                if (githubConfig && githubConfig.owner && githubConfig.repo) {
-                    const payload = btoa(JSON.stringify({
-                        owner: githubConfig.owner || DEFAULT_REPO_OWNER,
-                        repo: githubConfig.repo || DEFAULT_REPO_NAME,
-                        path: githubConfig.path || DEFAULT_REPO_PATH,
-                        token: githubConfig.token || ''
-                    }));
-                    window.history.replaceState(null, '', '#gh=' + encodeURIComponent(payload));
-                }
-            } catch (e) {}
-        }
-
-        function loadLocalStateSnapshot() {
-            try {
-                const savedConfigRaw = localStorage.getItem('CE_GH_CONFIG_V3');
-                if (savedConfigRaw) {
-                    const parsedCfg = JSON.parse(savedConfigRaw);
-                    if (parsedCfg && parsedCfg.owner && parsedCfg.repo) {
-                        githubConfig = { ...(githubConfig || {}), ...parsedCfg };
-                    }
-                }
-                const savedSnapRaw = localStorage.getItem('CE_GLOBAL_STATE_SNAPSHOT_V3');
-                if (savedSnapRaw) {
-                    const parsedSnap = JSON.parse(savedSnapRaw);
-                    if (parsedSnap && typeof parsedSnap === 'object') {
-                        applyIncomingStateSnapshot(parsedSnap, "Caché local persistente");
-                    }
-                }
-            } catch (e) {}
-            if (EMBEDDED_INITIAL_SNAPSHOT) {
-                applyIncomingStateSnapshot(EMBEDDED_INITIAL_SNAPSHOT, "Snapshot incrustado");
+                // HTTP Push paralelo para historial y respaldo en la nube
+                fetchWithTimeout(`https://ntfy.sh/${encodeURIComponent(PUBLIC_LIVE_BUS_TOPIC)}`, {
+                    method: 'POST',
+                    keepalive: true,
+                    headers: { 'Title': 'CEInstantSync', 'Priority': 'urgent' },
+                    body: serialized
+                }, 1800).catch(() => {});
             }
-            if (systemCareersData.length === 0 && deletedCareerNames.size === 0) {
-                systemCareersData = DEFAULT_CAREERS.map((name, i) => ({ id: 'def-' + i, name }));
-            }
-            if (situacionesData.length === 0 && !githubConfig && typeof __firebase_config === 'undefined' && currentStateRevision === 0) {
-                situacionesData = [...SAMPLE_RECORDS];
-            }
-        }
 
-        function persistStateSnapshotLocally(broadcast = true) {
-            try {
-                const snap = {
-                    mutationId: lastAppliedMutationId,
-                    updatedAt: lastAppliedUpdatedAt || Date.now(),
-                    revision: currentStateRevision,
-                    deployedVersion: deployedVersionNumber,
-                    situaciones: situacionesData,
-                    usuariosOperativos: systemUsersData,
-                    licenciaturas: systemCareersData,
-                    deletedRecordIds: Array.from(deletedRecordIds),
-                    deletedUserIds: Array.from(deletedUserIds),
-                    deletedCareerNames: Array.from(deletedCareerNames)
-                };
+            // 3. WebSocket Relay bidireccional sin límite de 4KB (soporta el estado completo de todos los registros y KPIs)
+            if (backupRelaySocket && backupRelaySocket.readyState === WebSocket.OPEN) {
                 try {
-                    localStorage.setItem('CE_GLOBAL_STATE_SNAPSHOT_V3', JSON.stringify(snap));
-                    if (githubConfig && githubConfig.owner && githubConfig.repo) {
-                        localStorage.setItem('CE_GH_CONFIG_V3', JSON.stringify(githubConfig));
-                    }
-                } catch (storageErr) {}
-                if (broadcast && localBroadcastChannel) {
-                    localBroadcastChannel.postMessage({ type: 'STATE_SYNC', snap });
-                }
-            } catch (e) {}
-        }
-
-        function computeStateFingerprint(snap) {
-            try {
-                return JSON.stringify({
-                    m: snap.mutationId || '',
-                    r: snap.revision || 0,
-                    s: (snap.situaciones || []).length,
-                    u: (snap.usuariosOperativos || []).length,
-                    c: (snap.licenciaturas || []).length,
-                    sd: snap.situaciones || [],
-                    ud: snap.usuariosOperativos || [],
-                    cd: snap.licenciaturas || [],
-                    dr: snap.deletedRecordIds || [],
-                    du: snap.deletedUserIds || [],
-                    dc: snap.deletedCareerNames || []
-                });
-            } catch (e) {
-                return String(Date.now());
-            }
-        }
-
-        function ensureGithubTokenAvailable() {
-            if (!githubConfig) {
-                githubConfig = {
-                    owner: DEFAULT_REPO_OWNER,
-                    repo: DEFAULT_REPO_NAME,
-                    path: DEFAULT_REPO_PATH,
-                    token: ""
-                };
-            }
-            if (!githubConfig.token) {
-                const candidateToken =
-                    (sessionUser && sessionUser.ghToken) ||
-                    (systemUsersData.find(u => u && u.ghToken)?.ghToken) ||
-                    (EMBEDDED_GH_CONFIG && EMBEDDED_GH_CONFIG.token) ||
-                    "";
-                if (candidateToken) {
-                    githubConfig.token = candidateToken;
-                    try { window.name = 'CE_GH_CFG:' + JSON.stringify(githubConfig); } catch (e) {}
-                    syncUrlHashWithGithubConfig();
-                    updateGithubConfigUI();
-                }
-            }
-            return Boolean(githubConfig && githubConfig.owner && githubConfig.repo && githubConfig.token);
-        }
-
-        async function hydrateGithubCredentialsFromServer() {
-            if (ensureGithubTokenAvailable()) return true;
-            if (isFirebaseReady && db && currentUserAuth) {
-                try {
-                    const liveSnap = await getDocs(collection(db, 'artifacts', appId, 'public', 'data', 'configuracion_sistema'));
-                    const ghDoc = liveSnap.docs.find(d => d.id === 'github_sync');
-                    const liveDoc = liveSnap.docs.find(d => d.id === 'global_live_state');
-                    const foundCfg = (ghDoc && ghDoc.data()?.token ? ghDoc.data() : null) ||
-                                     (liveDoc && liveDoc.data()?.ghConfig?.token ? liveDoc.data().ghConfig : null);
-                    if (foundCfg && foundCfg.token) {
-                        githubConfig = {
-                            owner: foundCfg.owner || DEFAULT_REPO_OWNER,
-                            repo: foundCfg.repo || DEFAULT_REPO_NAME,
-                            path: foundCfg.path || DEFAULT_REPO_PATH,
-                            token: foundCfg.token
-                        };
-                        try { window.name = 'CE_GH_CFG:' + JSON.stringify(githubConfig); } catch (e) {}
-                        syncUrlHashWithGithubConfig();
-                        updateGithubConfigUI();
-                        return true;
-                    }
+                    backupRelaySocket.send(serialized);
                 } catch (e) {}
-            }
-            return ensureGithubTokenAvailable();
-        }
-
-        function applyIncomingStateSnapshot(snap, sourceLabel = "Servidor en vivo", notifyRemoteUser = false) {
-            if (!snap || typeof snap !== 'object') return false;
-            const incomingRev = Number(snap.revision || snap.versionDesplegada || 0);
-            const incomingVer = Number(snap.deployedVersion || snap.versionDesplegada || incomingRev || 0);
-            const incomingMutationId = String(snap.mutationId || '');
-            const incomingUpdatedAt = Number(snap.updatedAt || (snap.ultimaActualizacion ? Date.parse(snap.ultimaActualizacion) : 0) || 0);
-            const hasFullSituaciones = Array.isArray(snap.situaciones);
-            const hasDeltaRecords = Array.isArray(snap.deltaRecords) && snap.deltaRecords.length > 0;
-
-            if (incomingMutationId && incomingMutationId === lastAppliedMutationId && !hasFullSituaciones && !hasDeltaRecords) {
-                return false;
-            }
-            if (currentStateRevision > 0 && incomingRev > 0 && incomingRev < currentStateRevision) {
-                return false;
-            }
-            if (deployedVersionNumber > 1 && incomingVer > 0 && incomingVer < deployedVersionNumber) {
-                return false;
-            }
-            if (lastAppliedUpdatedAt > 0 && incomingUpdatedAt > 0 && incomingUpdatedAt < lastAppliedUpdatedAt) {
-                return false;
-            }
-            if (currentStateRevision > 0 && incomingRev === 0 && incomingVer <= 1) {
-                return false;
-            }
-
-            const isNewerTimestamp = incomingUpdatedAt > 0 && incomingUpdatedAt > lastAppliedUpdatedAt;
-            const isHigherVersion = incomingVer > deployedVersionNumber || incomingRev > currentStateRevision;
-            const isInitialLoad = !isInitialHydrationDone && (hasFullSituaciones || Array.isArray(snap.usuariosOperativos));
-
-            if (!isInitialLoad && !isNewerTimestamp && !isHigherVersion && !(incomingMutationId === lastAppliedMutationId && (hasFullSituaciones || hasDeltaRecords))) {
-                if (Date.now() - lastLocalMutationAt < 2500) {
-                    return false;
-                }
-            }
-
-            const nextFingerprint = computeStateFingerprint(snap);
-            if (!isInitialLoad && !hasDeltaRecords && nextFingerprint === lastAppliedFingerprint && incomingVer <= deployedVersionNumber && (!incomingMutationId || incomingMutationId === lastAppliedMutationId)) {
-                return false;
-            }
-            isInitialHydrationDone = true;
-            liveNewRecordDraft = null;
-
-            if (Array.isArray(snap.deletedRecordIds)) {
-                snap.deletedRecordIds.forEach(id => {
-                    deletedRecordIds.add(String(id));
-                    selectedRecordIds.delete(String(id));
-                });
-                if (deletedRecordIds.size > 0) {
-                    situacionesData = situacionesData.filter(r => !deletedRecordIds.has(String(r.id)));
-                }
-            }
-            if (Array.isArray(snap.deletedUserIds)) {
-                snap.deletedUserIds.forEach(id => deletedUserIds.add(String(id)));
-            }
-            if (Array.isArray(snap.deletedCareerNames)) {
-                snap.deletedCareerNames.forEach(name => deletedCareerNames.add(String(name).toLowerCase()));
-            }
-
-            if (hasDeltaRecords) {
-                snap.deltaRecords.forEach(deltaRec => {
-                    const idStr = String(deltaRec.id);
-                    if (deletedRecordIds.has(idStr)) return;
-                    const idx = situacionesData.findIndex(r => String(r.id) === idStr);
-                    if (idx === -1) {
-                        situacionesData.unshift(deltaRec);
-                    } else if (Number(deltaRec.updatedAt || 0) >= Number(situacionesData[idx].updatedAt || 0)) {
-                        situacionesData[idx] = deltaRec;
-                    }
-                    recentlyUpdatedRecordIds.add(idStr);
-                    setTimeout(() => recentlyUpdatedRecordIds.delete(idStr), 2400);
-                });
-            }
-
-            if (hasFullSituaciones) {
-                const localMap = new Map(situacionesData.map(r => [String(r.id), r]));
-                const mergedMap = new Map();
-
-                snap.situaciones.forEach(remoteRec => {
-                    const idStr = String(remoteRec.id);
-                    if (deletedRecordIds.has(idStr)) return;
-                    const localRec = localMap.get(idStr);
-                    if (!localRec) {
-                        mergedMap.set(idStr, remoteRec);
-                        recentlyUpdatedRecordIds.add(idStr);
-                        setTimeout(() => recentlyUpdatedRecordIds.delete(idStr), 2600);
-                    } else {
-                        const localTs = Number(localRec.updatedAt || 0);
-                        const remoteTs = Number(remoteRec.updatedAt || 0);
-                        const winner = (remoteTs >= localTs || isHigherVersion) ? remoteRec : localRec;
-                        if (JSON.stringify(winner) !== JSON.stringify(localRec)) {
-                            recentlyUpdatedRecordIds.add(idStr);
-                            setTimeout(() => recentlyUpdatedRecordIds.delete(idStr), 2600);
-                        }
-                        mergedMap.set(idStr, winner);
-                    }
-                });
-
-                if (!isHigherVersion && snap.situaciones.length > 0) {
-                    localMap.forEach((localRec, idStr) => {
-                        if (!deletedRecordIds.has(idStr) && !mergedMap.has(idStr)) {
-                            if (Number(localRec.updatedAt || 0) > incomingUpdatedAt) {
-                                mergedMap.set(idStr, localRec);
-                            }
-                        }
-                    });
-                }
-
-                situacionesData = Array.from(mergedMap.values());
-            }
-
-            if (Array.isArray(snap.usuariosOperativos)) {
-                const localUserMap = new Map(systemUsersData.map(u => [String(u.id), u]));
-                const mergedUsers = new Map();
-                snap.usuariosOperativos.forEach(remoteUser => {
-                    const idStr = String(remoteUser.id);
-                    if (deletedUserIds.has(idStr)) return;
-                    const localUser = localUserMap.get(idStr);
-                    if (!localUser || Number(remoteUser.updatedAt || 0) >= Number(localUser.updatedAt || 0) || isHigherVersion) {
-                        mergedUsers.set(idStr, remoteUser);
-                    } else {
-                        mergedUsers.set(idStr, localUser);
-                    }
-                });
-                systemUsersData = Array.from(mergedUsers.values());
-                ensureGithubTokenAvailable();
-            }
-
-            if (Array.isArray(snap.licenciaturas)) {
-                const seenCareers = new Set();
-                const normalizedCareers = [];
-                snap.licenciaturas.forEach((item, idx) => {
-                    const name = (typeof item === 'string' ? item : item?.name || '').trim();
-                    const id = typeof item === 'string' ? ('car-' + idx) : (item?.id || ('car-' + idx));
-                    if (!name) return;
-                    const key = name.toLowerCase();
-                    if (deletedCareerNames.has(key) || seenCareers.has(key)) return;
-                    seenCareers.add(key);
-                    normalizedCareers.push({ id, name });
-                });
-                systemCareersData = normalizedCareers;
-            }
-
-            if (incomingRev > currentStateRevision) currentStateRevision = incomingRev;
-            if (incomingUpdatedAt > lastAppliedUpdatedAt) lastAppliedUpdatedAt = incomingUpdatedAt;
-            if (incomingMutationId && (hasFullSituaciones || hasDeltaRecords || !lastAppliedMutationId)) {
-                lastAppliedMutationId = incomingMutationId;
-            }
-            if (incomingVer > deployedVersionNumber) deployedVersionNumber = incomingVer;
-
-            if (sessionUser && sessionRole !== 'admin') {
-                const updatedMe = systemUsersData.find(u => String(u.id) === String(sessionUser.id));
-                if (updatedMe) {
-                    const prevRole = sessionRole;
-                    const prevName = sessionUser.fullname;
-                    sessionUser = updatedMe;
-                    sessionRole = updatedMe.role || 'editor';
-                    saveActiveSessionPersistence();
-                    ensureGithubTokenAvailable();
-                    const nameEl = document.getElementById('current-user-name');
-                    const roleEl = document.getElementById('current-user-role');
-                    const roleLabels = {
-                        admin: 'Administrador • Acceso Total',
-                        editor: 'Editor Operativo',
-                        viewer: 'Operador de Estado'
-                    };
-                    if (nameEl) nameEl.textContent = sessionUser.fullname || 'Usuario';
-                    if (roleEl) roleEl.textContent = roleLabels[sessionRole] || 'Operador';
-                    applyRolePermissionsToUI();
-                    if (prevRole !== sessionRole || prevName !== sessionUser.fullname) {
-                        showToast(`Tus permisos se actualizaron en vivo: ${roleLabels[sessionRole] || sessionRole}`, "info");
-                    }
-                } else if (Array.isArray(snap.deletedUserIds) && snap.deletedUserIds.includes(String(sessionUser.id))) {
-                    showToast("Tu usuario fue revocado por el Administrador.", "error");
-                    window.logout();
-                    return true;
-                }
-            }
-
-            lastAppliedFingerprint = nextFingerprint;
-            persistStateSnapshotLocally(false);
-            updateLoginGlobalSyncStatus(false);
-            updateLicenciaturaFilter();
-            updateGrupoFilter();
-
-            const modalEl = document.getElementById('record-modal');
-            const openRecId = document.getElementById('record-id')?.value;
-            if (modalEl && !modalEl.classList.contains('hidden') && openRecId) {
-                const updatedRec = situacionesData.find(r => String(r.id) === String(openRecId));
-                if (updatedRec) {
-                    const activeEl = document.activeElement;
-                    const syncModalField = (elId, val) => {
-                        const el = document.getElementById(elId);
-                        if (el && el !== activeEl && val !== undefined) el.value = val;
-                    };
-                    syncModalField('field-matricula', updatedRec.matricula);
-                    syncModalField('field-alumno', updatedRec.alumno);
-                    if (updatedRec.licenciatura && document.getElementById('field-licenciatura') !== activeEl) {
-                        updateRecordCareerSelect(updatedRec.licenciatura);
-                    }
-                    syncModalField('field-grupo', updatedRec.grupo);
-                    syncModalField('field-estado', updatedRec.estado);
-                    syncModalField('field-incidencia', updatedRec.incidencia);
-                    syncModalField('field-accion', updatedRec.accion);
-                    syncModalField('field-comentario', updatedRec.comentario);
-                }
-            } else {
-                updateRecordCareerSelect('');
-            }
-
-            updateDashboardStats();
-            renderTable();
-            renderUsersTable();
-            renderCareersTable();
-            updateCatalogAndPermissionsBadge();
-            const authorBadge = snap.updatedBy ? ` • Por: ${snap.updatedBy}` : '';
-            updateServerLiveBadge(true, `En Vivo v${deployedVersionNumber} • ${snap.reason || sourceLabel}${authorBadge}`);
-            recordDeployAuditEntry(deployedVersionNumber, snap.reason || sourceLabel, snap.updatedBy || 'Remoto', sourceLabel);
-
-            if (notifyRemoteUser && snap.reason) {
-                const author = snap.updatedBy ? ` por ${snap.updatedBy}` : '';
-                showToast(`Actualización en vivo${author}: ${snap.reason}`, "info");
-            }
-            return true;
-        }
-
-        function updateCatalogAndPermissionsBadge() {
-            const badge = document.getElementById('realtime-catalog-badge');
-            if (!badge) return;
-            const totalCareers = getAllCareerNames().length;
-            const totalUsers = systemUsersData.length;
-            const now = Date.now();
-            connectedPeersMap.forEach((ts, peerId) => {
-                if (now - ts > 25000) connectedPeersMap.delete(peerId);
-            });
-            const activePeersCount = connectedPeersMap.size + 1;
-            badge.textContent = `${activePeersCount} En Línea • ${totalCareers} Licenciaturas • ${totalUsers} Usuarios`;
-        }
-
-        async function processIncomingBusSignal(signal) {
-            if (!signal || typeof signal !== 'object') return;
-            if (signal.eventId) {
-                if (processedEventIds.has(signal.eventId)) return;
-                processedEventIds.add(signal.eventId);
-                if (processedEventIds.size > 300) {
-                    const first = processedEventIds.values().next().value;
-                    processedEventIds.delete(first);
-                }
-            }
-            if (signal.sender) {
-                connectedPeersMap.set(signal.sender, Date.now());
-                updateCatalogAndPermissionsBadge();
-            }
-            if (signal.sender === CLIENT_SESSION_ID) return;
-
-            const transitMs = signal.sentAt ? Math.max(1, Date.now() - Number(signal.sentAt)) : null;
-
-            if (signal.type === 'PEER_HEARTBEAT') {
-                return;
-            }
-
-            if (signal.type === 'LIVE_FIELD_DRAFT' && signal.draft) {
-                applyRemoteLiveFieldDraft(signal.draft);
-                return;
-            }
-
-            if (signal.type === 'LIVE_SELECTION_SYNC') {
-                applyRemoteSelectionState(signal);
-                return;
-            }
-
-            if (signal.type === 'LIVE_VIEW_STATE_SYNC') {
-                applyRemoteViewStateSync(signal);
-                return;
-            }
-
-            const sigRev = Number(signal.revision || signal.deployedVersion || 0);
-            const sigTs = Number(signal.updatedAt || 0);
-            const isNewerSignal = sigRev > currentStateRevision || sigTs > lastAppliedUpdatedAt;
-
-            if (isNewerSignal) {
-                updateServerLiveBadge(true, `Recibiendo en vivo (${signal.reason || 'Cambio remoto'})...`, transitMs);
-            }
-
-            if (signal.snapshot) {
-                applyIncomingStateSnapshot(signal.snapshot, `En vivo • ${signal.reason || 'Movimiento remoto'}`, Boolean(sessionUser));
-            }
-
-            if (isNewerSignal && (signal.requiresFullPull || !signal.snapshot || (!Array.isArray(signal.snapshot.situaciones) && (!Array.isArray(signal.snapshot.deltaRecords) || signal.snapshot.deltaRecords.length === 0)))) {
-                lastGithubApiEtag = null;
-                await window.forceGlobalServerSync(true);
+            } else if (!backupRelaySocket || backupRelaySocket.readyState === WebSocket.CLOSED) {
+                connectBackupRelayWebSocket();
             }
         }
 
-        async function pollRealtimeBusFallback(lookbackWindow = '15s') {
+        function connectBackupRelayWebSocket() {
+            if (backupRelayReconnectTimer) clearTimeout(backupRelayReconnectTimer);
             try {
-                const sinceParam = lastBusPollMessageId && lookbackWindow === '15s'
-                    ? `&since=${encodeURIComponent(lastBusPollMessageId)}`
-                    : `&since=${encodeURIComponent(lookbackWindow)}`;
-                const pollUrl = `https://ntfy.sh/${encodeURIComponent(PUBLIC_LIVE_BUS_TOPIC)}/json?poll=1${sinceParam}&_t=${Date.now()}`;
-                const resp = await fetchWithTimeout(pollUrl, { cache: 'no-store' }, 2200);
-                if (!resp.ok) return false;
-                const rawText = await resp.text();
-                if (!rawText) return false;
-                const lines = rawText.trim().split('\n');
-                let anyApplied = false;
-                for (const line of lines) {
-                    if (!line.trim()) continue;
+                if (backupRelaySocket) {
+                    try { backupRelaySocket.close(); } catch (e) {}
+                }
+                const relayUrl = `wss://free.blr2.piesocket.com/v3/${encodeURIComponent(PUBLIC_LIVE_BUS_TOPIC)}?api_key=VCXCEuvhGcBDP7XhiJJUDvR1e1D3eiVjgZ9VRiaV&notify_self=0`;
+                backupRelaySocket = new WebSocket(relayUrl);
+                backupRelaySocket.onopen = () => {
+                    // Solicitar inmediatamente el estado completo más reciente a cualquier compañero conectado
                     try {
-                        const wrapper = JSON.parse(line);
-                        if (wrapper && wrapper.id) lastBusPollMessageId = wrapper.id;
-                        if (wrapper && wrapper.message) {
-                            const signal = JSON.parse(wrapper.message);
-                            await processIncomingBusSignal(signal);
-                            anyApplied = true;
-                        }
-                    } catch (parseErr) {}
-                }
-                return anyApplied;
-            } catch (e) {
-                return false;
-            }
-        }
-
-        function connectPersistentWebSocketBus() {
-            if (fastWsReconnectTimer) clearTimeout(fastWsReconnectTimer);
-            try {
-                if (fastWebSocket) {
-                    try { fastWebSocket.close(); } catch (e) {}
-                }
-                const wsUrl = `wss://ntfy.sh/${encodeURIComponent(PUBLIC_LIVE_BUS_TOPIC)}/ws?since=5s`;
-                fastWebSocket = new WebSocket(wsUrl);
-                fastWebSocket.onopen = () => {
-                    updateServerLiveBadge(true, `WebSocket Instantáneo v${deployedVersionNumber} • Todas las páginas sincronizadas`, 8);
-                    while (outboxPendingSignals.length > 0 && fastWebSocket.readyState === WebSocket.OPEN) {
-                        const pendingMsg = outboxPendingSignals.shift();
-                        try { fastWebSocket.send(pendingMsg); } catch (e) { break; }
-                    }
+                        backupRelaySocket.send(JSON.stringify({
+                            eventId: `req-${CLIENT_SESSION_ID}-${Date.now()}`,
+                            sender: CLIENT_SESSION_ID,
+                            sentAt: Date.now(),
+                            type: 'REQUEST_FULL_STATE_SYNC'
+                        }));
+                    } catch (e) {}
                 };
-                fastWebSocket.onmessage = async (ev) => {
+                backupRelaySocket.onmessage = async (ev) => {
                     try {
-                        const wrapper = JSON.parse(ev.data);
-                        if (!wrapper) return;
-                        if (wrapper.id) lastBusPollMessageId = wrapper.id;
-                        if (!wrapper.message) return;
-                        const signal = JSON.parse(wrapper.message);
+                        if (!ev.data || typeof ev.data !== 'string') return;
+                        const signal = JSON.parse(ev.data);
                         await processIncomingBusSignal(signal);
                     } catch (e) {}
                 };
-                fastWebSocket.onclose = () => {
-                    fastWsReconnectTimer = setTimeout(connectPersistentWebSocketBus, 350);
+                backupRelaySocket.onclose = () => {
+                    backupRelayReconnectTimer = setTimeout(connectBackupRelayWebSocket, 800);
                 };
-                fastWebSocket.onerror = () => {
-                    try { fastWebSocket.close(); } catch (e) {}
+                backupRelaySocket.onerror = () => {
+                    try { backupRelaySocket.close(); } catch (e) {}
                 };
             } catch (e) {}
         }
@@ -2014,6 +1320,670 @@
                         }
                     }
                 }, () => {});
+            } catch (e) {
+                console.warn("Aviso configurando listeners en tiempo real:", e);
+            }
+        }
+
+        function connectPersistentWebSocketBus() {
+            if (fastWsReconnectTimer) clearTimeout(fastWsReconnectTimer);
+            try {
+                if (fastWebSocket) {
+                    try { fastWebSocket.close(); } catch (e) {}
+                }
+                const wsUrl = `wss://ntfy.sh/${encodeURIComponent(PUBLIC_LIVE_BUS_TOPIC)}/ws?since=10s`;
+                fastWebSocket = new WebSocket(wsUrl);
+                fastWebSocket.onopen = () => {
+                    while (outboxPendingSignals.length > 0) {
+                        const msg = outboxPendingSignals.shift();
+                        try { fastWebSocket.send(msg); } catch (e) { break; }
+                    }
+                };
+                fastWebSocket.onmessage = async (ev) => {
+                    try {
+                        const wrapper = JSON.parse(ev.data);
+                        if (!wrapper) return;
+                        if (wrapper.id) lastBusPollMessageId = wrapper.id;
+                        if (!wrapper.message) return;
+                        const signal = JSON.parse(wrapper.message);
+                        await processIncomingBusSignal(signal);
+                    } catch (e) {}
+                };
+                fastWebSocket.onclose = () => {
+                    fastWsReconnectTimer = setTimeout(connectPersistentWebSocketBus, 800);
+                };
+                fastWebSocket.onerror = () => {
+                    try { fastWebSocket.close(); } catch (e) {}
+                };
+            } catch (e) {}
+        }
+
+        async function pollRealtimeBusFallback(sinceWindow = '20s') {
+            let receivedAny = false;
+            try {
+                const sinceParam = lastBusPollMessageId ? `&since=${encodeURIComponent(lastBusPollMessageId)}` : `&since=${encodeURIComponent(sinceWindow)}`;
+                const pollUrl = `https://ntfy.sh/${encodeURIComponent(PUBLIC_LIVE_BUS_TOPIC)}/json?poll=1${sinceParam}&_t=${Date.now()}`;
+                const resp = await fetchWithTimeout(pollUrl, { cache: 'no-store' }, 2200);
+                if (!resp.ok) return false;
+                const rawText = await resp.text();
+                if (!rawText) return false;
+                const lines = rawText.trim().split('\n');
+                for (const line of lines) {
+                    if (!line.trim()) continue;
+                    try {
+                        const wrapper = JSON.parse(line);
+                        if (wrapper && wrapper.id) lastBusPollMessageId = wrapper.id;
+                        if (wrapper && wrapper.message) {
+                            const signal = JSON.parse(wrapper.message);
+                            await processIncomingBusSignal(signal);
+                            receivedAny = true;
+                        }
+                    } catch (parseErr) {}
+                }
+            } catch (e) {}
+            return receivedAny;
+        }
+
+        function saveActiveSessionPersistence() {
+            try {
+                if (sessionRole && sessionUser) {
+                    localStorage.setItem('CE_ACTIVE_SESSION_V3', JSON.stringify({
+                        role: sessionRole,
+                        user: sessionUser,
+                        savedAt: Date.now()
+                    }));
+                } else {
+                    localStorage.removeItem('CE_ACTIVE_SESSION_V3');
+                }
+            } catch (e) {}
+        }
+
+        function restoreActiveSessionIfPresent() {
+            try {
+                const raw = localStorage.getItem('CE_ACTIVE_SESSION_V3');
+                if (!raw) return false;
+                const parsed = JSON.parse(raw);
+                if (parsed && parsed.role && parsed.user) {
+                    sessionRole = parsed.role;
+                    sessionUser = parsed.user;
+                    return true;
+                }
+            } catch (e) {}
+            return false;
+        }
+
+        function loadSavedGithubConfigLocal() {
+            githubConfig = {
+                owner: DEFAULT_REPO_OWNER,
+                repo: DEFAULT_REPO_NAME,
+                path: DEFAULT_REPO_PATH,
+                token: ""
+            };
+            try {
+                const urlParams = new URLSearchParams(window.location.search);
+                const hashParams = new URLSearchParams((window.location.hash || '').replace(/^#/, ''));
+                const ghParam = urlParams.get('gh') || hashParams.get('gh');
+                if (ghParam) {
+                    const parsed = JSON.parse(atob(decodeURIComponent(ghParam)));
+                    if (parsed) {
+                        githubConfig = {
+                            ...githubConfig,
+                            ...parsed,
+                            owner: parsed.owner || DEFAULT_REPO_OWNER,
+                            repo: parsed.repo || DEFAULT_REPO_NAME,
+                            path: parsed.path || DEFAULT_REPO_PATH
+                        };
+                        try { window.name = 'CE_GH_CFG:' + JSON.stringify(githubConfig); } catch (e) {}
+                        return;
+                    }
+                }
+                if (window.name && window.name.startsWith('CE_GH_CFG:')) {
+                    const parsedWin = JSON.parse(window.name.slice('CE_GH_CFG:'.length));
+                    if (parsedWin) {
+                        githubConfig = {
+                            ...githubConfig,
+                            ...parsedWin,
+                            owner: parsedWin.owner || DEFAULT_REPO_OWNER,
+                            repo: parsedWin.repo || DEFAULT_REPO_NAME,
+                            path: parsedWin.path || DEFAULT_REPO_PATH
+                        };
+                        return;
+                    }
+                }
+                if (EMBEDDED_GH_CONFIG && (EMBEDDED_GH_CONFIG.token || EMBEDDED_GH_CONFIG.owner)) {
+                    githubConfig = {
+                        ...githubConfig,
+                        ...EMBEDDED_GH_CONFIG,
+                        owner: EMBEDDED_GH_CONFIG.owner || DEFAULT_REPO_OWNER,
+                        repo: EMBEDDED_GH_CONFIG.repo || DEFAULT_REPO_NAME,
+                        path: EMBEDDED_GH_CONFIG.path || DEFAULT_REPO_PATH
+                    };
+                }
+            } catch (e) {}
+        }
+
+        function syncUrlHashWithGithubConfig() {
+            try {
+                if (githubConfig && githubConfig.owner && githubConfig.repo) {
+                    const payload = btoa(JSON.stringify({
+                        owner: githubConfig.owner || DEFAULT_REPO_OWNER,
+                        repo: githubConfig.repo || DEFAULT_REPO_NAME,
+                        path: githubConfig.path || DEFAULT_REPO_PATH,
+                        token: githubConfig.token || ''
+                    }));
+                    window.history.replaceState(null, '', '#gh=' + encodeURIComponent(payload));
+                }
+            } catch (e) {}
+        }
+
+        function loadLocalStateSnapshot() {
+            try {
+                const savedConfigRaw = localStorage.getItem('CE_GH_CONFIG_V3');
+                if (savedConfigRaw) {
+                    const parsedCfg = JSON.parse(savedConfigRaw);
+                    if (parsedCfg && parsedCfg.owner && parsedCfg.repo) {
+                        githubConfig = { ...(githubConfig || {}), ...parsedCfg };
+                    }
+                }
+                const savedSnapRaw = localStorage.getItem('CE_GLOBAL_STATE_SNAPSHOT_V3');
+                if (savedSnapRaw) {
+                    const parsedSnap = JSON.parse(savedSnapRaw);
+                    if (parsedSnap && typeof parsedSnap === 'object') {
+                        applyIncomingStateSnapshot(parsedSnap, "Caché local persistente");
+                    }
+                }
+            } catch (e) {}
+            if (EMBEDDED_INITIAL_SNAPSHOT) {
+                applyIncomingStateSnapshot(EMBEDDED_INITIAL_SNAPSHOT, "Snapshot incrustado");
+            }
+            if (systemCareersData.length === 0 && deletedCareerNames.size === 0) {
+                systemCareersData = DEFAULT_CAREERS.map((name, i) => ({ id: 'def-' + i, name }));
+            }
+            if (situacionesData.length === 0 && !githubConfig && typeof __firebase_config === 'undefined') {
+                situacionesData = [...SAMPLE_RECORDS];
+            }
+        }
+
+        function persistStateSnapshotLocally(broadcast = true) {
+            try {
+                const snap = {
+                    mutationId: lastAppliedMutationId,
+                    updatedAt: lastAppliedUpdatedAt || Date.now(),
+                    revision: currentStateRevision,
+                    deployedVersion: deployedVersionNumber,
+                    situaciones: situacionesData,
+                    usuariosOperativos: systemUsersData,
+                    licenciaturas: systemCareersData,
+                    deletedRecordIds: Array.from(deletedRecordIds),
+                    deletedUserIds: Array.from(deletedUserIds),
+                    deletedCareerNames: Array.from(deletedCareerNames)
+                };
+                try {
+                    localStorage.setItem('CE_GLOBAL_STATE_SNAPSHOT_V3', JSON.stringify(snap));
+                    if (githubConfig && githubConfig.owner && githubConfig.repo) {
+                        localStorage.setItem('CE_GH_CONFIG_V3', JSON.stringify(githubConfig));
+                    }
+                } catch (storageErr) {}
+                if (broadcast && localBroadcastChannel) {
+                    localBroadcastChannel.postMessage({ type: 'STATE_SYNC', snap });
+                }
+            } catch (e) {}
+        }
+
+        function computeStateFingerprint(snap) {
+            try {
+                return JSON.stringify({
+                    m: snap.mutationId || '',
+                    r: snap.revision || 0,
+                    s: (snap.situaciones || []).length,
+                    u: (snap.usuariosOperativos || []).length,
+                    c: (snap.licenciaturas || []).length,
+                    sd: snap.situaciones || [],
+                    ud: snap.usuariosOperativos || [],
+                    cd: snap.licenciaturas || [],
+                    dr: snap.deletedRecordIds || [],
+                    du: snap.deletedUserIds || [],
+                    dc: snap.deletedCareerNames || []
+                });
+            } catch (e) {
+                return String(Date.now());
+            }
+        }
+
+        function ensureGithubTokenAvailable() {
+            if (!githubConfig) {
+                githubConfig = {
+                    owner: DEFAULT_REPO_OWNER,
+                    repo: DEFAULT_REPO_NAME,
+                    path: DEFAULT_REPO_PATH,
+                    token: ""
+                };
+            }
+            if (!githubConfig.token) {
+                const candidateToken =
+                    (sessionUser && sessionUser.ghToken) ||
+                    (systemUsersData.find(u => u && u.ghToken)?.ghToken) ||
+                    (EMBEDDED_GH_CONFIG && EMBEDDED_GH_CONFIG.token) ||
+                    "";
+                if (candidateToken) {
+                    githubConfig.token = candidateToken;
+                    try { window.name = 'CE_GH_CFG:' + JSON.stringify(githubConfig); } catch (e) {}
+                    syncUrlHashWithGithubConfig();
+                    updateGithubConfigUI();
+                }
+            }
+            return Boolean(githubConfig && githubConfig.owner && githubConfig.repo && githubConfig.token);
+        }
+
+        async function hydrateGithubCredentialsFromServer() {
+            if (ensureGithubTokenAvailable()) return true;
+            if (isFirebaseReady && db && currentUserAuth) {
+                try {
+                    const liveSnap = await getDocs(collection(db, 'artifacts', appId, 'public', 'data', 'configuracion_sistema'));
+                    const ghDoc = liveSnap.docs.find(d => d.id === 'github_sync');
+                    const liveDoc = liveSnap.docs.find(d => d.id === 'global_live_state');
+                    const foundCfg = (ghDoc && ghDoc.data()?.token ? ghDoc.data() : null) ||
+                                     (liveDoc && liveDoc.data()?.ghConfig?.token ? liveDoc.data().ghConfig : null);
+                    if (foundCfg && foundCfg.token) {
+                        githubConfig = {
+                            owner: foundCfg.owner || DEFAULT_REPO_OWNER,
+                            repo: foundCfg.repo || DEFAULT_REPO_NAME,
+                            path: foundCfg.path || DEFAULT_REPO_PATH,
+                            token: foundCfg.token
+                        };
+                        try { window.name = 'CE_GH_CFG:' + JSON.stringify(githubConfig); } catch (e) {}
+                        syncUrlHashWithGithubConfig();
+                        updateGithubConfigUI();
+                        return true;
+                    }
+                } catch (e) {}
+            }
+            return ensureGithubTokenAvailable();
+        }
+
+        function applyIncomingStateSnapshot(snap, sourceLabel = "Servidor en vivo", notifyRemoteUser = false) {
+            if (!snap || typeof snap !== 'object') return false;
+            const incomingRev = Number(snap.revision || snap.versionDesplegada || 0);
+            const incomingVer = Number(snap.deployedVersion || snap.versionDesplegada || incomingRev || 0);
+            const incomingMutationId = String(snap.mutationId || '');
+            const incomingUpdatedAt = Number(snap.updatedAt || (snap.ultimaActualizacion ? Date.parse(snap.ultimaActualizacion) : 0) || 0);
+            const hasFullSituaciones = Array.isArray(snap.situaciones);
+
+            if (incomingMutationId && incomingMutationId === lastAppliedMutationId && !hasFullSituaciones) {
+                return false;
+            }
+            if (currentStateRevision > 0 && incomingRev > 0 && incomingRev < currentStateRevision) {
+                return false;
+            }
+            if (deployedVersionNumber > 1 && incomingVer > 0 && incomingVer < deployedVersionNumber) {
+                return false;
+            }
+            if (lastAppliedUpdatedAt > 0 && incomingUpdatedAt > 0 && incomingUpdatedAt < lastAppliedUpdatedAt) {
+                return false;
+            }
+
+            const isNewerTimestamp = incomingUpdatedAt > 0 && incomingUpdatedAt > lastAppliedUpdatedAt;
+            const isHigherVersion = incomingVer > deployedVersionNumber || incomingRev > currentStateRevision;
+            const isInitialLoad = !isInitialHydrationDone && (hasFullSituaciones || Array.isArray(snap.usuariosOperativos));
+
+            if (!isInitialLoad && !isNewerTimestamp && !isHigherVersion && !(incomingMutationId === lastAppliedMutationId && hasFullSituaciones)) {
+                if (Date.now() - lastLocalMutationAt < 2500) {
+                    return false;
+                }
+            }
+
+            const nextFingerprint = computeStateFingerprint(snap);
+            if (!isInitialLoad && nextFingerprint === lastAppliedFingerprint && incomingVer <= deployedVersionNumber && (!incomingMutationId || incomingMutationId === lastAppliedMutationId)) {
+                return false;
+            }
+            isInitialHydrationDone = true;
+
+            if (Array.isArray(snap.deletedRecordIds)) {
+                snap.deletedRecordIds.forEach(id => deletedRecordIds.add(String(id)));
+            }
+            if (Array.isArray(snap.deletedUserIds)) {
+                snap.deletedUserIds.forEach(id => deletedUserIds.add(String(id)));
+            }
+            if (Array.isArray(snap.deletedCareerNames)) {
+                snap.deletedCareerNames.forEach(name => deletedCareerNames.add(String(name).toLowerCase()));
+            }
+
+            if (hasFullSituaciones) {
+                const localMap = new Map(situacionesData.map(r => [String(r.id), r]));
+                const mergedMap = new Map();
+
+                snap.situaciones.forEach(remoteRec => {
+                    const idStr = String(remoteRec.id);
+                    if (deletedRecordIds.has(idStr)) return;
+                    const localRec = localMap.get(idStr);
+                    if (!localRec) {
+                        mergedMap.set(idStr, remoteRec);
+                        recentlyUpdatedRecordIds.add(idStr);
+                        setTimeout(() => recentlyUpdatedRecordIds.delete(idStr), 2600);
+                    } else {
+                        const localTs = Number(localRec.updatedAt || 0);
+                        const remoteTs = Number(remoteRec.updatedAt || 0);
+                        const winner = (remoteTs >= localTs || isHigherVersion) ? remoteRec : localRec;
+                        if (JSON.stringify(winner) !== JSON.stringify(localRec)) {
+                            recentlyUpdatedRecordIds.add(idStr);
+                            setTimeout(() => recentlyUpdatedRecordIds.delete(idStr), 2600);
+                        }
+                        mergedMap.set(idStr, winner);
+                    }
+                });
+
+                if (!isHigherVersion && snap.situaciones.length > 0) {
+                    localMap.forEach((localRec, idStr) => {
+                        if (!deletedRecordIds.has(idStr) && !mergedMap.has(idStr)) {
+                            if (Number(localRec.updatedAt || 0) > incomingUpdatedAt) {
+                                mergedMap.set(idStr, localRec);
+                            }
+                        }
+                    });
+                }
+
+                situacionesData = Array.from(mergedMap.values());
+            }
+
+            if (Array.isArray(snap.usuariosOperativos)) {
+                const localUserMap = new Map(systemUsersData.map(u => [String(u.id), u]));
+                const mergedUsers = new Map();
+                snap.usuariosOperativos.forEach(remoteUser => {
+                    const idStr = String(remoteUser.id);
+                    if (deletedUserIds.has(idStr)) return;
+                    const localUser = localUserMap.get(idStr);
+                    if (!localUser || Number(remoteUser.updatedAt || 0) >= Number(localUser.updatedAt || 0) || isHigherVersion) {
+                        mergedUsers.set(idStr, remoteUser);
+                    } else {
+                        mergedUsers.set(idStr, localUser);
+                    }
+                });
+                systemUsersData = Array.from(mergedUsers.values());
+                ensureGithubTokenAvailable();
+            }
+
+            if (Array.isArray(snap.licenciaturas)) {
+                const seenCareers = new Set();
+                const normalizedCareers = [];
+                snap.licenciaturas.forEach((item, idx) => {
+                    const name = (typeof item === 'string' ? item : item?.name || '').trim();
+                    const id = typeof item === 'string' ? ('car-' + idx) : (item?.id || ('car-' + idx));
+                    if (!name) return;
+                    const key = name.toLowerCase();
+                    if (deletedCareerNames.has(key) || seenCareers.has(key)) return;
+                    seenCareers.add(key);
+                    normalizedCareers.push({ id, name });
+                });
+                systemCareersData = normalizedCareers;
+            }
+
+            if (incomingRev > currentStateRevision) {
+                currentStateRevision = incomingRev;
+            }
+            if (incomingUpdatedAt > lastAppliedUpdatedAt) {
+                lastAppliedUpdatedAt = incomingUpdatedAt;
+            }
+            if (incomingMutationId && (hasFullSituaciones || !lastAppliedMutationId)) {
+                lastAppliedMutationId = incomingMutationId;
+            }
+            if (incomingVer > deployedVersionNumber) {
+                deployedVersionNumber = incomingVer;
+            }
+
+            if (sessionUser && sessionRole !== 'admin') {
+                const updatedMe = systemUsersData.find(u => String(u.id) === String(sessionUser.id));
+                if (updatedMe) {
+                    const prevRole = sessionRole;
+                    const prevName = sessionUser.fullname;
+                    sessionUser = updatedMe;
+                    sessionRole = updatedMe.role || 'editor';
+                    saveActiveSessionPersistence();
+                    ensureGithubTokenAvailable();
+                    const nameEl = document.getElementById('current-user-name');
+                    const roleEl = document.getElementById('current-user-role');
+                    const roleLabels = {
+                        admin: 'Administrador • Acceso Total',
+                        editor: 'Editor Operativo',
+                        viewer: 'Operador de Estado'
+                    };
+                    if (nameEl) nameEl.textContent = sessionUser.fullname || 'Usuario';
+                    if (roleEl) roleEl.textContent = roleLabels[sessionRole] || 'Operador';
+                    applyRolePermissionsToUI();
+                    if (prevRole !== sessionRole || prevName !== sessionUser.fullname) {
+                        showToast(`Tus permisos se actualizaron en vivo: ${roleLabels[sessionRole] || sessionRole}`, "info");
+                    }
+                } else if (Array.isArray(snap.deletedUserIds) && snap.deletedUserIds.includes(String(sessionUser.id))) {
+                    showToast("Tu usuario fue revocado por el Administrador.", "error");
+                    window.logout();
+                    return true;
+                }
+            }
+
+            lastAppliedFingerprint = nextFingerprint;
+            persistStateSnapshotLocally(false);
+            updateLoginGlobalSyncStatus(false);
+            updateLicenciaturaFilter();
+            updateGrupoFilter();
+            updateRecordCareerSelect('');
+            updateDashboardStats();
+            renderTable();
+            renderUsersTable();
+            renderCareersTable();
+            updateCatalogAndPermissionsBadge();
+            const authorBadge = snap.updatedBy ? ` • Por: ${snap.updatedBy}` : '';
+            updateServerLiveBadge(true, `En Vivo v${deployedVersionNumber} • ${snap.reason || sourceLabel}${authorBadge}`);
+            recordDeployAuditEntry(deployedVersionNumber, snap.reason || sourceLabel, snap.updatedBy || 'Remoto', sourceLabel);
+
+            if (notifyRemoteUser && snap.reason) {
+                const author = snap.updatedBy ? ` por ${snap.updatedBy}` : '';
+                showToast(`Actualización en vivo${author}: ${snap.reason}`, "info");
+            }
+            return true;
+        }
+
+        function updateCatalogAndPermissionsBadge() {
+            const badge = document.getElementById('realtime-catalog-badge');
+            if (!badge) return;
+            const totalCareers = getAllCareerNames().length;
+            const totalUsers = systemUsersData.length;
+            const now = Date.now();
+            connectedPeersMap.forEach((ts, peerId) => {
+                if (now - ts > 25000) connectedPeersMap.delete(peerId);
+            });
+            const activePeersCount = connectedPeersMap.size + 1;
+            badge.textContent = `${activePeersCount} En Línea • ${totalCareers} Licenciaturas • ${totalUsers} Usuarios`;
+        }
+
+        function broadcastLiveSelectionChange() {
+            sendFastSignalOverAllChannels({
+                eventId: `sel-${CLIENT_SESSION_ID}-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+                sender: CLIENT_SESSION_ID,
+                sentAt: Date.now(),
+                type: 'LIVE_SELECTION_SYNC',
+                by: sessionUser?.fullname || 'Usuario',
+                ids: Array.from(selectedRecordIds)
+            });
+        }
+
+        function applyRemoteSelectionState(signal) {
+            if (!signal || signal.sender === CLIENT_SESSION_ID) return;
+            const ids = Array.isArray(signal.ids) ? signal.ids.map(String) : [];
+            if (ids.length === 0) {
+                remoteSelectionsMap.delete(signal.sender);
+            } else {
+                remoteSelectionsMap.set(signal.sender, {
+                    by: signal.by || 'Usuario',
+                    ids,
+                    updatedAt: Date.now()
+                });
+            }
+            renderTable();
+        }
+
+        function applyRemoteLiveFieldDraft(draft) {
+            if (!draft || !draft.updatedAt || draft.updatedAt <= lastAppliedLiveDraftTs) return;
+            lastAppliedLiveDraftTs = draft.updatedAt;
+            const targetId = String(draft.recordId || '');
+            if (!targetId) return;
+
+            if (draft.isNew) {
+                liveNewRecordDraft = { ...draft, updatedAt: Date.now() };
+                renderTable();
+                updateServerLiveBadge(true, `Capturando en vivo por ${draft.by || 'Usuario'} • Sin recargar`, 10);
+                return;
+            }
+
+            activeRemoteLiveDrafts.set(targetId, draft);
+            setTimeout(() => {
+                const cur = activeRemoteLiveDrafts.get(targetId);
+                if (cur && cur.updatedAt === draft.updatedAt) {
+                    activeRemoteLiveDrafts.delete(targetId);
+                    renderTable();
+                }
+            }, 6000);
+
+            const idx = situacionesData.findIndex(r => String(r.id) === targetId);
+            if (idx !== -1) {
+                situacionesData[idx] = {
+                    ...situacionesData[idx],
+                    matricula: draft.matricula !== undefined ? draft.matricula : situacionesData[idx].matricula,
+                    alumno: draft.alumno !== undefined ? draft.alumno : situacionesData[idx].alumno,
+                    licenciatura: draft.licenciatura !== undefined ? draft.licenciatura : situacionesData[idx].licenciatura,
+                    grupo: draft.grupo !== undefined ? draft.grupo : situacionesData[idx].grupo,
+                    estado: draft.estado !== undefined ? draft.estado : situacionesData[idx].estado,
+                    incidencia: draft.incidencia !== undefined ? draft.incidencia : situacionesData[idx].incidencia,
+                    accion: draft.accion !== undefined ? draft.accion : situacionesData[idx].accion,
+                    comentario: draft.comentario !== undefined ? draft.comentario : situacionesData[idx].comentario
+                };
+                recentlyUpdatedRecordIds.add(targetId);
+                setTimeout(() => recentlyUpdatedRecordIds.delete(targetId), 2000);
+                updateDashboardStats();
+                renderTable();
+            }
+
+            const modalEl = document.getElementById('record-modal');
+            const openId = document.getElementById('record-id')?.value;
+            if (modalEl && !modalEl.classList.contains('hidden') && String(openId) === targetId) {
+                const activeEl = document.activeElement;
+                const setIfNotFocused = (elId, val) => {
+                    const el = document.getElementById(elId);
+                    if (el && el !== activeEl && val !== undefined) el.value = val;
+                };
+                setIfNotFocused('field-matricula', draft.matricula);
+                setIfNotFocused('field-alumno', draft.alumno);
+                setIfNotFocused('field-grupo', draft.grupo);
+                setIfNotFocused('field-estado', draft.estado);
+                setIfNotFocused('field-incidencia', draft.incidencia);
+                setIfNotFocused('field-accion', draft.accion);
+                setIfNotFocused('field-comentario', draft.comentario);
+            }
+
+            updateServerLiveBadge(true, `Editando en vivo por ${draft.by || 'Usuario'} • Sin recargar`, 10);
+        }
+
+        window.broadcastLiveFormFields = function() {
+            const recordIdInput = document.getElementById('record-id');
+            let recordId = recordIdInput?.value?.trim() || '';
+            let isNew = false;
+            if (!recordId) {
+                recordId = 'draft-' + CLIENT_SESSION_ID + '-' + Date.now();
+                if (recordIdInput) {
+                    recordIdInput.value = recordId;
+                    recordIdInput.dataset.isTempDraft = '1';
+                }
+                isNew = true;
+            } else if (recordIdInput?.dataset?.isTempDraft === '1') {
+                isNew = true;
+            }
+
+            if (liveDraftBroadcastTimer) clearTimeout(liveDraftBroadcastTimer);
+            liveDraftBroadcastTimer = setTimeout(() => {
+                const licSelect = document.getElementById('field-licenciatura')?.value || '';
+                const licCustom = document.getElementById('field-licenciatura-custom')?.value?.trim() || '';
+                const draft = {
+                    recordId,
+                    isNew,
+                    by: sessionUser?.fullname || 'Usuario',
+                    updatedAt: Date.now(),
+                    matricula: (document.getElementById('field-matricula')?.value || '').toUpperCase(),
+                    alumno: (document.getElementById('field-alumno')?.value || '').toUpperCase(),
+                    licenciatura: licSelect === '__custom__' ? licCustom : licSelect,
+                    grupo: (document.getElementById('field-grupo')?.value || '').toUpperCase(),
+                    estado: document.getElementById('field-estado')?.value || 'pendiente',
+                    incidencia: document.getElementById('field-incidencia')?.value || '',
+                    accion: document.getElementById('field-accion')?.value || '',
+                    comentario: document.getElementById('field-comentario')?.value || ''
+                };
+                sendFastSignalOverAllChannels({
+                    eventId: `draft-${CLIENT_SESSION_ID}-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+                    sender: CLIENT_SESSION_ID,
+                    sentAt: Date.now(),
+                    type: 'LIVE_FIELD_DRAFT',
+                    draft
+                });
+            }, 35);
+        };
+
+        async function publishRealtimeBusSignal(reason, snapObj, deltaRecords = []) {
+            try {
+                const baseMeta = {
+                    mutationId: snapObj.mutationId,
+                    updatedAt: snapObj.updatedAt || Date.now(),
+                    revision: snapObj.revision,
+                    deployedVersion: snapObj.deployedVersion,
+                    reason: reason || 'Actualización',
+                    updatedBy: snapObj.updatedBy || 'Usuario',
+                    totalSituaciones: (snapObj.situaciones || []).length,
+                    licenciaturas: snapObj.licenciaturas || [],
+                    deletedCareerNames: snapObj.deletedCareerNames || [],
+                    usuariosOperativos: (snapObj.usuariosOperativos || []).map(u => ({
+                        id: u.id,
+                        fullname: u.fullname,
+                        password: u.password,
+                        role: u.role,
+                        updatedAt: u.updatedAt || 0
+                    })),
+                    deletedUserIds: snapObj.deletedUserIds || [],
+                    deletedRecordIds: (snapObj.deletedRecordIds || []).slice(-150)
+                };
+
+                const fullPayloadObj = {
+                    eventId: `mut-full-${snapObj.mutationId || Date.now()}`,
+                    sender: CLIENT_SESSION_ID,
+                    sentAt: Date.now(),
+                    mutationId: snapObj.mutationId,
+                    revision: snapObj.revision,
+                    deployedVersion: snapObj.deployedVersion,
+                    reason: reason || 'Actualización',
+                    updatedBy: snapObj.updatedBy || 'Usuario',
+                    updatedAt: snapObj.updatedAt || Date.now(),
+                    snapshot: snapObj
+                };
+                sendFastSignalOverAllChannels(fullPayloadObj);
+
+                const allRecs = Array.isArray(snapObj.situaciones) ? snapObj.situaciones : [];
+                const batchSize = 4;
+                const totalChunks = Math.max(1, Math.ceil(allRecs.length / batchSize));
+                for (let c = 0; c < totalChunks; c++) {
+                    const sliceRecs = allRecs.slice(c * batchSize, (c + 1) * batchSize);
+                    const chunkSignal = {
+                        eventId: `mut-chk-${snapObj.mutationId}-${c}`,
+                        sender: CLIENT_SESSION_ID,
+                        sentAt: Date.now(),
+                        type: 'FULL_STATE_CHUNK',
+                        chunkIndex: c,
+                        totalChunks: totalChunks,
+                        mutationId: snapObj.mutationId,
+                        revision: snapObj.revision,
+                        deployedVersion: snapObj.deployedVersion,
+                        reason: reason || 'Actualización',
+                        updatedBy: snapObj.updatedBy || 'Usuario',
+                        updatedAt: snapObj.updatedAt || Date.now(),
+                        meta: c === 0 ? baseMeta : null,
+                        recordsChunk: sliceRecs
+                    };
+                    sendFastSignalOverAllChannels(chunkSignal);
+                }
             } catch (e) {}
         }
 
@@ -2061,7 +2031,7 @@
             updateLoginGlobalSyncStatus(false);
             updateServerLiveBadge(true, `En Vivo v${deployedVersionNumber} • Todos sincronizados`);
             if (!silent) {
-                showToast(updated ? "Última versión sincronizada en tiempo real." : "Ya tienes la versión más reciente.", updated ? "success" : "info");
+                showToast(updated ? "Datos sincronizados en tiempo real." : "Ya tienes la versión más reciente.", updated ? "success" : "info");
             }
             return updated;
         };
@@ -2080,30 +2050,21 @@
             try {
                 if ('BroadcastChannel' in window) {
                     localBroadcastChannel = new BroadcastChannel('control_escolar_sync_global_v6');
-                    localBroadcastChannel.onmessage = async (ev) => {
-                        if (!ev.data) return;
-                        if (ev.data.type === 'FAST_BUS_SIGNAL' && ev.data.signal) {
-                            await processIncomingBusSignal(ev.data.signal);
+                    localBroadcastChannel.onmessage = (ev) => {
+                        if (ev.data && ev.data.type === 'FAST_BUS_SIGNAL' && ev.data.signal) {
+                            processIncomingBusSignal(ev.data.signal);
                             return;
                         }
-                        if (ev.data.type === 'LIVE_FIELD_DRAFT' && ev.data.draft) {
-                            applyRemoteLiveFieldDraft(ev.data.draft);
-                            return;
-                        }
-                        if (ev.data.type === 'LIVE_SELECTION_SYNC') {
-                            applyRemoteSelectionState(ev.data);
-                            return;
-                        }
-                        if (ev.data.type === 'STATE_SYNC' && ev.data.snap) {
-                            applyIncomingStateSnapshot(ev.data.snap, "Sincronizado al instante entre ventanas", Boolean(sessionUser));
+                        if (ev.data && ev.data.type === 'STATE_SYNC' && ev.data.snap) {
+                            applyIncomingStateSnapshot(ev.data.snap, "Sincronizado entre pestañas", Boolean(sessionUser));
                         }
                     };
                 }
-                window.addEventListener('storage', async (ev) => {
+                window.addEventListener('storage', (ev) => {
                     if (ev.key === 'CE_INSTANT_SIGNAL_PULSE_V6' && ev.newValue) {
                         try {
-                            const sig = JSON.parse(ev.newValue);
-                            await processIncomingBusSignal(sig);
+                            const signal = JSON.parse(ev.newValue);
+                            processIncomingBusSignal(signal);
                         } catch (e) {}
                         return;
                     }
@@ -2117,7 +2078,7 @@
             } catch (e) {}
 
             startRealtimePushStream();
-            const busHistoryPromise = pollRealtimeBusFallback('12h');
+            const initialBusPromise = pollRealtimeBusFallback('12h');
             const ghPromise = fetchLatestFromGithubQuietly();
             syncUrlHashWithGithubConfig();
 
@@ -2154,7 +2115,7 @@
             }
 
             await Promise.race([
-                Promise.allSettled([busHistoryPromise, ghPromise, firestoreHydratedPromise]),
+                Promise.allSettled([initialBusPromise, ghPromise, firestoreHydratedPromise]),
                 new Promise(r => setTimeout(r, 2800))
             ]);
             persistStateSnapshotLocally(false);
@@ -2235,6 +2196,126 @@
                 }
             }
         };
+
+        async function processIncomingBusSignal(signal) {
+            if (!signal || typeof signal !== 'object') return;
+            if (signal.eventId) {
+                if (processedEventIds.has(signal.eventId)) return;
+                processedEventIds.add(signal.eventId);
+                if (processedEventIds.size > 400) {
+                    const first = processedEventIds.values().next().value;
+                    processedEventIds.delete(first);
+                }
+            }
+            if (signal.sender) {
+                connectedPeersMap.set(signal.sender, Date.now());
+                updateCatalogAndPermissionsBadge();
+            }
+            if (signal.sender === CLIENT_SESSION_ID) return;
+
+            const transitMs = signal.sentAt ? Math.max(1, Date.now() - Number(signal.sentAt)) : null;
+
+            if (signal.type === 'PEER_HEARTBEAT') {
+                return;
+            }
+
+            // Si un usuario nuevo acaba de entrar y solicita el estado completo, responderle de inmediato con nuestra versión
+            if (signal.type === 'REQUEST_FULL_STATE_SYNC') {
+                if (situacionesData.length > 0 || systemUsersData.length > 0 || currentStateRevision > 0) {
+                    const currentSnap = {
+                        mutationId: lastAppliedMutationId || `${Date.now()}-reply`,
+                        updatedAt: lastAppliedUpdatedAt || Date.now(),
+                        revision: currentStateRevision,
+                        deployedVersion: deployedVersionNumber,
+                        reason: 'Sincronización inicial en vivo',
+                        updatedBy: sessionUser?.fullname || 'Usuario Activo',
+                        situaciones: situacionesData,
+                        usuariosOperativos: systemUsersData,
+                        licenciaturas: systemCareersData,
+                        deletedRecordIds: Array.from(deletedRecordIds),
+                        deletedUserIds: Array.from(deletedUserIds),
+                        deletedCareerNames: Array.from(deletedCareerNames)
+                    };
+                    sendFastSignalOverAllChannels({
+                        eventId: `reply-${CLIENT_SESSION_ID}-${Date.now()}`,
+                        sender: CLIENT_SESSION_ID,
+                        sentAt: Date.now(),
+                        mutationId: currentSnap.mutationId,
+                        revision: currentSnap.revision,
+                        deployedVersion: currentSnap.deployedVersion,
+                        reason: currentSnap.reason,
+                        updatedBy: currentSnap.updatedBy,
+                        updatedAt: currentSnap.updatedAt,
+                        snapshot: currentSnap
+                    });
+                }
+                return;
+            }
+
+            // Reensamblar fragmentos de estado completo recibidos por ntfy.sh sin límite de tamaño
+            if (signal.type === 'FULL_STATE_CHUNK' && signal.mutationId) {
+                const mId = String(signal.mutationId);
+                if (!pendingChunkBuffers.has(mId)) {
+                    pendingChunkBuffers.set(mId, {
+                        totalChunks: Number(signal.totalChunks || 1),
+                        chunks: new Map(),
+                        meta: null,
+                        createdAt: Date.now()
+                    });
+                }
+                const buf = pendingChunkBuffers.get(mId);
+                if (signal.meta) buf.meta = signal.meta;
+                buf.chunks.set(Number(signal.chunkIndex || 0), Array.isArray(signal.recordsChunk) ? signal.recordsChunk : []);
+
+                if (buf.chunks.size >= buf.totalChunks && buf.meta) {
+                    const assembledRecords = [];
+                    for (let i = 0; i < buf.totalChunks; i++) {
+                        const part = buf.chunks.get(i) || [];
+                        assembledRecords.push(...part);
+                    }
+                    pendingChunkBuffers.delete(mId);
+                    const fullAssembledSnap = {
+                        ...buf.meta,
+                        situaciones: assembledRecords
+                    };
+                    applyIncomingStateSnapshot(fullAssembledSnap, `En vivo • ${buf.meta.reason || 'Sincronizado'}`, Boolean(sessionUser));
+                    updateServerLiveBadge(true, `En Vivo v${deployedVersionNumber} • ${buf.meta.reason || 'Actualizado'}`, transitMs);
+                }
+                return;
+            }
+
+            if (signal.type === 'LIVE_FIELD_DRAFT' && signal.draft) {
+                applyRemoteLiveFieldDraft(signal.draft);
+                return;
+            }
+
+            if (signal.type === 'LIVE_SELECTION_SYNC') {
+                applyRemoteSelectionState(signal);
+                return;
+            }
+
+            if (signal.type === 'LIVE_VIEW_STATE_SYNC') {
+                applyRemoteViewStateSync(signal);
+                return;
+            }
+
+            const sigRev = Number(signal.revision || signal.deployedVersion || 0);
+            const sigTs = Number(signal.updatedAt || 0);
+            const isNewerSignal = sigRev > currentStateRevision || sigTs > lastAppliedUpdatedAt;
+
+            if (isNewerSignal) {
+                updateServerLiveBadge(true, `Recibiendo en vivo (${signal.reason || 'Cambio remoto'})...`, transitMs);
+            }
+
+            if (signal.snapshot) {
+                applyIncomingStateSnapshot(signal.snapshot, `En vivo • ${signal.reason || 'Movimiento remoto'}`, Boolean(sessionUser));
+            }
+
+            if (isNewerSignal && (signal.requiresFullPull || !signal.snapshot || (!Array.isArray(signal.snapshot.situaciones) && (!Array.isArray(signal.snapshot.deltaRecords) || signal.snapshot.deltaRecords.length === 0)))) {
+                lastGithubApiEtag = null;
+                await window.forceGlobalServerSync(true);
+            }
+        }
 
         function broadcastLiveViewState() {
             const searchVal = document.getElementById('search-input')?.value || '';
