@@ -228,8 +228,12 @@
                         <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400">
                             <i data-lucide="search" class="w-4 h-4"></i>
                         </span>
-                        <input type="text" id="search-input" oninput="renderTable()" placeholder="Buscar por matrícula, alumno, grupo o incidencia..."
-                            class="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all">
+                        <input type="text" id="search-input" oninput="handleSearchInput()" placeholder="Buscar alumno por nombre, matrícula, licenciatura o grupo..."
+                            class="w-full pl-10 pr-9 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all">
+                        <button type="button" id="btn-clear-search" onclick="clearSearchInput()" title="Limpiar búsqueda"
+                            class="hidden absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-700">
+                            <i data-lucide="x-circle" class="w-4 h-4"></i>
+                        </button>
                     </div>
                     <select id="filter-licenciatura" onchange="handleFilterChange()"
                         class="px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500">
@@ -1937,6 +1941,39 @@
             renderTable();
         };
 
+        window.handleSearchInput = function() {
+            const input = document.getElementById('search-input');
+            const clearBtn = document.getElementById('btn-clear-search');
+            if (clearBtn) {
+                if (input && input.value.trim() !== '') {
+                    clearBtn.classList.remove('hidden');
+                } else {
+                    clearBtn.classList.add('hidden');
+                }
+            }
+            renderTable();
+        };
+
+        window.clearSearchInput = function() {
+            const input = document.getElementById('search-input');
+            const clearBtn = document.getElementById('btn-clear-search');
+            if (input) {
+                input.value = '';
+                input.focus();
+            }
+            if (clearBtn) clearBtn.classList.add('hidden');
+            renderTable();
+        };
+
+        function normalizeSearchText(str) {
+            return String(str || '')
+                .toLowerCase()
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/\s+/g, ' ')
+                .trim();
+        }
+
         function updateDashboardStats() {
             const total = situacionesData.length;
             const solved = situacionesData.filter(r => r.estado === 'resuelto').length;
@@ -2293,7 +2330,8 @@
             const emptyState = document.getElementById('empty-state');
             if (!tbody) return;
 
-            const query = (document.getElementById('search-input')?.value || '').trim().toLowerCase();
+            const rawQuery = (document.getElementById('search-input')?.value || '').trim();
+            const queryTokens = normalizeSearchText(rawQuery).split(' ').filter(Boolean);
             const licFilter = document.getElementById('filter-licenciatura')?.value || '';
             const grpFilter = document.getElementById('filter-grupo')?.value || '';
 
@@ -2304,8 +2342,8 @@
                 }
                 if (licFilter && item.licenciatura !== licFilter) return false;
                 if (grpFilter && item.grupo !== grpFilter) return false;
-                if (query) {
-                    const hay = [
+                if (queryTokens.length > 0) {
+                    const hay = normalizeSearchText([
                         item.matricula,
                         item.alumno,
                         item.licenciatura,
@@ -2313,8 +2351,8 @@
                         item.incidencia,
                         item.accion,
                         item.comentario
-                    ].join(' ').toLowerCase();
-                    if (!hay.includes(query)) return false;
+                    ].join(' '));
+                    if (!queryTokens.every(tok => hay.includes(tok))) return false;
                 }
                 return true;
             });
@@ -3646,8 +3684,8 @@
                     const accion = getVal(idxAccion);
                     const comentario = getVal(idxComentario);
 
-                    // Ignorar filas vacías o repeticiones de encabezados intercalados
-                    if (!matricula && !alumno && !incidencia) continue;
+                    // Ignorar filas completamente vacías o repeticiones de encabezados intercalados
+                    if (!matricula && !alumno && !licenciatura && !grupo && !incidencia && !accion && !comentario) continue;
                     if (normalizeHeaderKey(matricula) === 'matricula' || normalizeHeaderKey(alumno) === 'nombredelalumno') continue;
 
                     if (licenciatura) {
@@ -3656,7 +3694,8 @@
                         licenciatura = lastSeenLicenciatura;
                     }
 
-                    const dedupKey = `${matricula}|${alumno}|${incidencia.toLowerCase()}`;
+                    // Permitir importar todas las filas válidas de la base CSV (solo omitir filas 100% idénticas en todos sus campos)
+                    const dedupKey = `${matricula}|${licenciatura.toLowerCase()}|${alumno}|${grupo}|${incidencia.toLowerCase()}|${accion.toLowerCase()}|${comentario.toLowerCase()}`;
                     if (seenKeysInSameFile.has(dedupKey)) continue;
                     seenKeysInSameFile.add(dedupKey);
 
@@ -3670,7 +3709,7 @@
                         const sameMat = matricula && String(item.matricula || '').trim().toUpperCase() === matricula;
                         const sameAlu = alumno && String(item.alumno || '').trim().toUpperCase() === alumno;
                         const sameInc = String(item.incidencia || '').trim().toLowerCase() === incidencia.toLowerCase();
-                        return (sameMat && sameAlu && sameInc) || (sameMat && sameAlu && !incidencia);
+                        return sameMat && sameAlu && sameInc;
                     });
 
                     const recordId = existingIdx !== -1
