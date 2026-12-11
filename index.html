@@ -144,8 +144,8 @@
                     <!-- Controles de Usuario y Administrador -->
                     <div class="flex items-center gap-2 sm:gap-3">
                         <!-- Indicador de Conexión al Servidor y Sincronización Global Activa -->
-                        <div id="live-sync-pill" title="Última versión consolidada en vivo; sincronizada con el Administrador"
-                            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 max-w-[260px] sm:max-w-md select-none">
+                        <div id="live-sync-pill" onclick="forceGlobalServerSync(false)" title="Haz clic para forzar sincronización inmediata en vivo"
+                            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 max-w-[260px] sm:max-w-md select-none cursor-pointer hover:bg-emerald-100 transition-colors">
                             <span id="live-sync-dot" class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
                             <span id="live-sync-text" class="truncate">Versión Actual v<span id="header-deploy-version">1</span> • Sincronizado</span>
                         </div>
@@ -925,11 +925,22 @@
                             return;
                         }
 
-                        // Aplicar inmediatamente el movimiento remoto sin cerrar sesión ni recargar
+                        // Si viene una versión más reciente desde otro usuario, aplicar metadatos y traer de inmediato la base completa
+                        const sigRev = Number(signal.revision || signal.deployedVersion || 0);
+                        const sigTs = Number(signal.updatedAt || 0);
+                        if (sigRev > currentStateRevision || sigTs > lastAppliedUpdatedAt) {
+                            updateServerLiveBadge(true, `Recibiendo actualización en vivo (${signal.reason || 'Cambio remoto'})...`);
+                        }
+
                         if (signal.snapshot) {
                             applyIncomingStateSnapshot(signal.snapshot, `En vivo • ${signal.reason || 'Movimiento remoto'}`, Boolean(sessionUser));
                         }
-                        await window.forceGlobalServerSync(true);
+
+                        // Si el paquete SSE era compacto (por ejemplo tras importar CSV masivo), descargar de inmediato todos los registros
+                        if (signal.requiresFullPull || !signal.snapshot || !Array.isArray(signal.snapshot.situaciones)) {
+                            lastGithubApiEtag = null;
+                            await window.forceGlobalServerSync(true);
+                        }
                     } catch (e) {}
                 };
                 liveEventSource.onerror = () => {
@@ -1033,6 +1044,8 @@
         async function publishRealtimeBusSignal(reason, snapObj) {
             try {
                 // Enviar paquete ligero con metadatos de versión, licenciaturas y permisos para entrega inmediata < 300ms
+                const fullSerialized = JSON.stringify(snapObj);
+                const isCompactPayload = fullSerialized.length >= 3400;
                 const compactCatalogSnap = {
                     mutationId: snapObj.mutationId,
                     updatedAt: snapObj.updatedAt || Date.now(),
@@ -1040,6 +1053,7 @@
                     deployedVersion: snapObj.deployedVersion,
                     reason: reason || 'Actualización',
                     updatedBy: snapObj.updatedBy || 'Administrador',
+                    totalSituaciones: (snapObj.situaciones || []).length,
                     licenciaturas: snapObj.licenciaturas || [],
                     deletedCareerNames: snapObj.deletedCareerNames || [],
                     usuariosOperativos: (snapObj.usuariosOperativos || []).map(u => ({
@@ -1050,9 +1064,8 @@
                         updatedAt: u.updatedAt || 0
                     })),
                     deletedUserIds: snapObj.deletedUserIds || [],
-                    deletedRecordIds: snapObj.deletedRecordIds || []
+                    deletedRecordIds: (snapObj.deletedRecordIds || []).slice(-120)
                 };
-                const fullSerialized = JSON.stringify(snapObj);
                 const payloadObj = {
                     sender: CLIENT_SESSION_ID,
                     mutationId: snapObj.mutationId,
@@ -1061,7 +1074,8 @@
                     reason: reason || 'Actualización',
                     updatedBy: snapObj.updatedBy || 'Usuario',
                     updatedAt: snapObj.updatedAt || Date.now(),
-                    snapshot: fullSerialized.length < 3600 ? snapObj : compactCatalogSnap
+                    requiresFullPull: isCompactPayload,
+                    snapshot: isCompactPayload ? compactCatalogSnap : snapObj
                 };
                 await fetchWithTimeout(`https://ntfy.sh/${encodeURIComponent(PUBLIC_LIVE_BUS_TOPIC)}`, {
                     method: 'POST',
@@ -1303,8 +1317,10 @@
             const incomingVer = Number(snap.deployedVersion || snap.versionDesplegada || incomingRev || 0);
             const incomingMutationId = String(snap.mutationId || '');
             const incomingUpdatedAt = Number(snap.updatedAt || (snap.ultimaActualizacion ? Date.parse(snap.ultimaActualizacion) : 0) || 0);
+            const hasFullSituaciones = Array.isArray(snap.situaciones);
 
-            if (incomingMutationId && incomingMutationId === lastAppliedMutationId) {
+            // Permitir que llegue la lista completa de situaciones si antes solo se recibió el paquete compacto de metadatos
+            if (incomingMutationId && incomingMutationId === lastAppliedMutationId && !hasFullSituaciones) {
                 return false;
             }
 
@@ -1321,10 +1337,10 @@
 
             const isNewerTimestamp = incomingUpdatedAt > 0 && incomingUpdatedAt > lastAppliedUpdatedAt;
             const isHigherVersion = incomingVer > deployedVersionNumber || incomingRev > currentStateRevision;
-            const isInitialLoad = !isInitialHydrationDone && (Array.isArray(snap.situaciones) || Array.isArray(snap.usuariosOperativos));
+            const isInitialLoad = !isInitialHydrationDone && (hasFullSituaciones || Array.isArray(snap.usuariosOperativos));
 
-            if (!isInitialLoad && !isNewerTimestamp && !isHigherVersion) {
-                if (Date.now() - lastLocalMutationAt < 4000) {
+            if (!isInitialLoad && !isNewerTimestamp && !isHigherVersion && !(incomingMutationId === lastAppliedMutationId && hasFullSituaciones)) {
+                if (Date.now() - lastLocalMutationAt < 2500) {
                     return false;
                 }
             }
@@ -1346,7 +1362,7 @@
             }
 
             // Fusión anti-regresión por registro: conservar siempre la versión más reciente de cada fila y respetar eliminaciones
-            if (Array.isArray(snap.situaciones)) {
+            if (hasFullSituaciones) {
                 const localMap = new Map(situacionesData.map(r => [String(r.id), r]));
                 const mergedMap = new Map();
 
@@ -1370,11 +1386,11 @@
                     }
                 });
 
-                // Mantener registros locales creados recientemente que aún no aparecen en una fuente atrasada
-                if (!isHigherVersion) {
+                // Si el servidor remoto vació explícitamente la lista (ej. "Borrar Todos") o tiene versión superior, respetar el estado remoto
+                if (!isHigherVersion && snap.situaciones.length > 0) {
                     localMap.forEach((localRec, idStr) => {
                         if (!deletedRecordIds.has(idStr) && !mergedMap.has(idStr)) {
-                            if (Number(localRec.updatedAt || 0) >= incomingUpdatedAt) {
+                            if (Number(localRec.updatedAt || 0) > incomingUpdatedAt) {
                                 mergedMap.set(idStr, localRec);
                             }
                         }
@@ -1422,7 +1438,7 @@
             if (incomingUpdatedAt > lastAppliedUpdatedAt) {
                 lastAppliedUpdatedAt = incomingUpdatedAt;
             }
-            if (incomingMutationId) {
+            if (incomingMutationId && (hasFullSituaciones || !lastAppliedMutationId)) {
                 lastAppliedMutationId = incomingMutationId;
             }
             if (incomingVer > deployedVersionNumber) {
@@ -1578,8 +1594,8 @@
             if (realtimePollTimer) clearInterval(realtimePollTimer);
             const runSyncCycle = async () => {
                 if (isSyncingNow && (Date.now() - syncStartedAt < 1800)) return;
-                // Evitar leer caché atrasada de CDN inmediatamente después de guardar un cambio propio
-                if (Date.now() - lastLocalMutationAt < 2500) return;
+                // Evitar leer caché atrasada inmediatamente después de guardar un cambio propio
+                if (Date.now() - lastLocalMutationAt < 1800) return;
                 isSyncingNow = true;
                 syncStartedAt = Date.now();
                 try {
@@ -1603,7 +1619,7 @@
                 }
             };
 
-            realtimePollTimer = setInterval(runSyncCycle, 900);
+            realtimePollTimer = setInterval(runSyncCycle, 850);
             window.addEventListener('focus', runSyncCycle);
             window.addEventListener('online', runSyncCycle);
             document.addEventListener('visibilitychange', () => {
@@ -1726,6 +1742,7 @@
             if (!silent) updateServerLiveBadge(true, "Sincronizando con servidor...");
             let updated = false;
             try {
+                lastGithubApiEtag = null;
                 const ghUpdated = await fetchLatestFromGithubQuietly();
                 if (ghUpdated) updated = true;
 
