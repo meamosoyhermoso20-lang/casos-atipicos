@@ -2422,9 +2422,15 @@
         window.handleSearchInput = function() {
             const input = document.getElementById('search-input');
             const clearBtn = document.getElementById('btn-clear-search');
+            const licSel = document.getElementById('filter-licenciatura');
+            const hasQuery = Boolean(input && input.value.trim() !== '');
             if (clearBtn) {
-                if (input && input.value.trim() !== '') clearBtn.classList.remove('hidden');
+                if (hasQuery) clearBtn.classList.remove('hidden');
                 else clearBtn.classList.add('hidden');
+            }
+            // Al buscar por nombre o apellidos, asegurar búsqueda global en todas las licenciaturas
+            if (hasQuery && licSel && licSel.value !== '') {
+                licSel.value = '';
             }
             updateResetFiltersVisibility();
             renderTable();
