@@ -168,8 +168,9 @@
                                 <p id="current-user-name" class="text-xs font-bold text-slate-800">Administrador</p>
                                 <p id="current-user-role" class="text-[11px] text-indigo-600 font-medium">Acceso Total</p>
                             </div>
-                            <button onclick="logout()" title="Cerrar Sesión" class="p-2 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors">
+                            <button id="btn-logout" onclick="logout()" title="Guardar y Cerrar Sesión" class="p-2 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors flex items-center gap-1.5">
                                 <i data-lucide="log-out" class="w-5 h-5"></i>
+                                <span id="btn-logout-label" class="hidden sm:inline text-xs font-semibold">Salir</span>
                             </button>
                         </div>
                     </div>
@@ -1002,6 +1003,24 @@
         }
 
         function loadLocalStateSnapshot() {
+            try {
+                const savedConfigRaw = localStorage.getItem('CE_GH_CONFIG_V3');
+                if (savedConfigRaw) {
+                    const parsedCfg = JSON.parse(savedConfigRaw);
+                    if (parsedCfg && parsedCfg.owner && parsedCfg.repo) {
+                        githubConfig = { ...(githubConfig || {}), ...parsedCfg };
+                    }
+                }
+                const savedSnapRaw = localStorage.getItem('CE_GLOBAL_STATE_SNAPSHOT_V3');
+                if (savedSnapRaw) {
+                    const parsedSnap = JSON.parse(savedSnapRaw);
+                    if (parsedSnap && typeof parsedSnap === 'object') {
+                        applyIncomingStateSnapshot(parsedSnap, "Caché local persistente");
+                    }
+                }
+            } catch (e) {
+                console.warn("Aviso leyendo snapshot local:", e);
+            }
             if (EMBEDDED_INITIAL_SNAPSHOT) {
                 applyIncomingStateSnapshot(EMBEDDED_INITIAL_SNAPSHOT, "Snapshot incrustado");
             }
@@ -1026,6 +1045,12 @@
                     deletedRecordIds: Array.from(deletedRecordIds),
                     deletedUserIds: Array.from(deletedUserIds)
                 };
+                try {
+                    localStorage.setItem('CE_GLOBAL_STATE_SNAPSHOT_V3', JSON.stringify(snap));
+                    if (githubConfig && githubConfig.owner && githubConfig.repo) {
+                        localStorage.setItem('CE_GH_CONFIG_V3', JSON.stringify(githubConfig));
+                    }
+                } catch (storageErr) {}
                 if (broadcast && localBroadcastChannel) {
                     localBroadcastChannel.postMessage({ type: 'STATE_SYNC', snap });
                 }
@@ -1261,7 +1286,7 @@
                         headers['If-None-Match'] = lastGithubApiEtag;
                     }
 
-                    const resp = await fetchWithTimeout(apiUrl + (token ? `?_t=${Date.now()}` : ''), { cache: 'no-store', headers }, 1800);
+                    const resp = await fetchWithTimeout(apiUrl + (token ? `?_t=${Date.now()}` : ''), { cache: 'no-store', headers }, 1600);
                     if (resp.status === 304) {
                         return false;
                     }
@@ -1443,7 +1468,7 @@
         }
 
         window.forceGlobalServerSync = async function(silent = false) {
-            if (!silent) updateServerLiveBadge(true, "Sincronizando con todos los usuarios...");
+            if (!silent) updateServerLiveBadge(true, "Sincronizando con servidor...");
             let updated = false;
             try {
                 const ghUpdated = await fetchLatestFromGithubQuietly();
@@ -1470,7 +1495,7 @@
                             syncUrlHashWithGithubConfig();
                             updateGithubConfigUI();
                         }
-                        if (applyIncomingStateSnapshot(d, `En vivo • ${d.reason || 'Sincronizado'}`, !silent)) {
+                        if (applyIncomingStateSnapshot(d, `En vivo • ${d.reason || 'Sincronizado'}`, !silent && Boolean(sessionUser))) {
                             updated = true;
                         }
                     }
@@ -1481,7 +1506,7 @@
             updateLoginGlobalSyncStatus(false);
             updateServerLiveBadge(true, `En Vivo v${deployedVersionNumber} • Todos sincronizados`);
             if (!silent) {
-                showToast(updated ? "Datos actualizados al instante." : "Ya tienes los últimos movimientos.", updated ? "success" : "info");
+                showToast(updated ? "Datos sincronizados en tiempo real." : "Ya tienes la versión más reciente.", updated ? "success" : "info");
             }
             return updated;
         };
@@ -1497,20 +1522,26 @@
             updateGithubConfigUI();
             updateLoginGlobalSyncStatus(true);
 
-            // Iniciar canal SSE en tiempo real desde antes de iniciar sesión
-            startRealtimePushStream();
-
             try {
                 if ('BroadcastChannel' in window) {
-                    localBroadcastChannel = new BroadcastChannel('control_escolar_sync_global_v1');
+                    localBroadcastChannel = new BroadcastChannel('control_escolar_sync_global_v3');
                     localBroadcastChannel.onmessage = (ev) => {
                         if (ev.data && ev.data.type === 'STATE_SYNC' && ev.data.snap) {
                             applyIncomingStateSnapshot(ev.data.snap, "Sincronizado entre pestañas", Boolean(sessionUser));
                         }
                     };
                 }
+                window.addEventListener('storage', (ev) => {
+                    if (ev.key === 'CE_GLOBAL_STATE_SNAPSHOT_V3' && ev.newValue) {
+                        try {
+                            const parsed = JSON.parse(ev.newValue);
+                            applyIncomingStateSnapshot(parsed, "Sincronizado en navegador", Boolean(sessionUser));
+                        } catch (e) {}
+                    }
+                });
             } catch (e) {}
 
+            startRealtimePushStream();
             const ghPromise = fetchLatestFromGithubQuietly();
             syncUrlHashWithGithubConfig();
 
@@ -1540,7 +1571,7 @@
                 }
             } catch (err) {
                 console.warn("Aviso inicializando servidor Firebase:", err);
-                updateServerLiveBadge(true, `En Vivo v${deployedVersionNumber} • Red Activa`);
+                updateServerLiveBadge(true, `En Vivo v${deployedVersionNumber} • Modo Respaldo Activo`);
             }
 
             await Promise.race([ghPromise, new Promise(r => setTimeout(r, 2000))]);
@@ -1554,6 +1585,7 @@
             renderCareersTable();
             startRealtimeGlobalSync();
         }
+        window.initAppStorage = initAppStorage;
 
         window.handleUnifiedLogin = async function(e) {
             e.preventDefault();
@@ -1566,7 +1598,7 @@
             if (code === ADMIN_PASSWORD) {
                 sessionRole = 'admin';
                 sessionUser = { id: 'admin-master', fullname: 'Administrador General', role: 'admin' };
-                enterApplication();
+                await enterApplication();
                 return;
             }
 
@@ -1606,9 +1638,9 @@
                 sessionRole = matched.role || 'editor';
                 sessionUser = matched;
                 ensureGithubTokenAvailable();
-                enterApplication();
+                await enterApplication();
             } else {
-                showToast("Código no encontrado. Verifica el código o pide el Enlace en Vivo al Administrador.", "error");
+                showToast("Código no encontrado. Verifica el código o solicita el Enlace en Vivo al Administrador.", "error");
                 if (codeInput) {
                     codeInput.value = '';
                     codeInput.focus();
@@ -1616,50 +1648,7 @@
             }
         };
 
-        async function enterApplication() {
-            document.getElementById('login-screen').classList.add('hidden');
-            document.getElementById('app-screen').classList.remove('hidden');
-
-            document.getElementById('current-user-name').textContent = sessionUser.fullname || 'Usuario';
-            const roleLabels = {
-                admin: 'Administrador • Acceso Total',
-                editor: 'Editor Operativo',
-                viewer: 'Operador de Estado'
-            };
-            document.getElementById('current-user-role').textContent = roleLabels[sessionRole] || 'Operador';
-
-            const adminBtn = document.getElementById('btn-open-admin-panel');
-            const newRecBtn = document.getElementById('btn-new-record');
-            if (sessionRole === 'admin') {
-                adminBtn.classList.remove('hidden');
-                adminBtn.classList.add('inline-flex');
-            } else {
-                adminBtn.classList.add('hidden');
-                adminBtn.classList.remove('inline-flex');
-            }
-
-            newRecBtn.classList.remove('hidden');
-            ensureGithubTokenAvailable();
-            await window.forceGlobalServerSync(true);
-
-            updateLicenciaturaFilter();
-            updateGrupoFilter();
-            updateRecordCareerSelect();
-            updateDashboardStats();
-            renderTable();
-            if (window.lucide) window.lucide.createIcons();
-            showToast(`Bienvenido, ${sessionUser.fullname} • Sincronización en vivo activa`, "success");
-        }
-
-        window.logout = function() {
-            sessionRole = null;
-            sessionUser = null;
-            document.getElementById('access-code').value = '';
-            document.getElementById('app-screen').classList.add('hidden');
-            document.getElementById('login-screen').classList.remove('hidden');
-        };
-
-        window.setStatusFilter = function(status) {
+        function setStatusFilter(status) {
             activeStatusFilter = status;
             ['all', 'resuelto', 'pendiente', 'critica'].forEach(key => {
                 const card = document.getElementById('kpi-card-' + key);
@@ -1671,7 +1660,8 @@
                 }
             });
             renderTable();
-        };
+        }
+        window.setStatusFilter = setStatusFilter;
 
         window.handleFilterChange = function() {
             renderTable();
@@ -1817,6 +1807,100 @@
                     customInput.required = false;
                     customInput.value = '';
                 }
+            }
+        };
+
+        async function enterApplication() {
+            document.getElementById('login-screen').classList.add('hidden');
+            document.getElementById('app-screen').classList.remove('hidden');
+
+            document.getElementById('current-user-name').textContent = sessionUser.fullname || 'Usuario';
+            const roleLabels = {
+                admin: 'Administrador • Acceso Total',
+                editor: 'Editor Operativo',
+                viewer: 'Operador de Estado'
+            };
+            document.getElementById('current-user-role').textContent = roleLabels[sessionRole] || 'Operador';
+
+            const adminBtn = document.getElementById('btn-open-admin-panel');
+            const newRecBtn = document.getElementById('btn-new-record');
+            if (sessionRole === 'admin') {
+                adminBtn.classList.remove('hidden');
+                adminBtn.classList.add('inline-flex');
+            } else {
+                adminBtn.classList.add('hidden');
+                adminBtn.classList.remove('inline-flex');
+            }
+
+            newRecBtn.classList.remove('hidden');
+            ensureGithubTokenAvailable();
+
+            // Renderizar inmediatamente el estado actual mientras se obtiene la última versión remota
+            updateLicenciaturaFilter();
+            updateGrupoFilter();
+            updateRecordCareerSelect();
+            updateDashboardStats();
+            renderTable();
+            if (window.lucide) window.lucide.createIcons();
+
+            updateServerLiveBadge(true, "Descargando última versión actualizada...");
+            await window.forceGlobalServerSync(true);
+
+            updateLicenciaturaFilter();
+            updateGrupoFilter();
+            updateRecordCareerSelect();
+            updateDashboardStats();
+            renderTable();
+            if (window.lucide) window.lucide.createIcons();
+            showToast(`Bienvenido, ${sessionUser.fullname} • Datos actualizados (v${deployedVersionNumber})`, "success");
+        }
+
+        window.logout = async function() {
+            const logoutBtn = document.getElementById('btn-logout');
+            const logoutLabel = document.getElementById('btn-logout-label');
+            if (logoutBtn) logoutBtn.disabled = true;
+            if (logoutLabel) logoutLabel.textContent = "Guardando...";
+
+            try {
+                const closingAuthor = sessionUser?.fullname || 'Usuario';
+                showToast("Guardando y sincronizando todos los cambios antes de cerrar sesión...", "info");
+
+                // 1. Persistir localmente y difundir a todas las pestañas y canal SSE en tiempo real
+                persistStateSnapshotLocally(true);
+                const closingSnap = {
+                    mutationId: lastAppliedMutationId || `${Date.now()}-logout`,
+                    updatedAt: Math.max(Date.now(), lastAppliedUpdatedAt + 1),
+                    revision: currentStateRevision,
+                    deployedVersion: deployedVersionNumber,
+                    reason: `Cierre de sesión (${closingAuthor})`,
+                    updatedBy: closingAuthor,
+                    situaciones: situacionesData,
+                    usuariosOperativos: systemUsersData,
+                    licenciaturas: systemCareersData,
+                    deletedRecordIds: Array.from(deletedRecordIds),
+                    deletedUserIds: Array.from(deletedUserIds),
+                    ghConfig: (githubConfig && githubConfig.owner && githubConfig.repo)
+                        ? { owner: githubConfig.owner, repo: githubConfig.repo, path: githubConfig.path || 'data/situaciones_atipicas.json', token: githubConfig.token || '' }
+                        : null
+                };
+
+                await Promise.allSettled([
+                    publishRealtimeBusSignal(`Cierre de sesión (${closingAuthor})`, closingSnap),
+                    broadcastServerMutationPulse(`Cierre de sesión (${closingAuthor})`, closingSnap.mutationId, null),
+                    isPushingGithub ? githubPushQueue : pushSnapshotToGithub(`Cierre de sesión (${closingAuthor})`)
+                ]);
+            } catch (err) {
+                console.warn("Aviso al guardar en cierre de sesión:", err);
+            } finally {
+                if (logoutBtn) logoutBtn.disabled = false;
+                if (logoutLabel) logoutLabel.textContent = "Salir";
+                sessionRole = null;
+                sessionUser = null;
+                document.getElementById('access-code').value = '';
+                document.getElementById('app-screen').classList.add('hidden');
+                document.getElementById('login-screen').classList.remove('hidden');
+                updateLoginGlobalSyncStatus(false);
+                showToast("Cambios guardados. Sesión cerrada correctamente.", "success");
             }
         };
 
