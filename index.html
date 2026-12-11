@@ -300,6 +300,9 @@
                         <span id="realtime-activity-text" class="truncate font-medium">Sincronización ultrarrápida en vivo • Todos los usuarios conectados en tiempo real</span>
                     </div>
                     <div class="flex items-center gap-2 shrink-0">
+                        <span id="realtime-channels-badge" title="Estado de canales reactivos en tiempo real (WebSockets + Base Reactiva)" class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-mono font-bold text-[10px]">
+                            WS+Cloud: Conectando...
+                        </span>
                         <span id="realtime-latency-badge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-sky-100 text-sky-800 font-mono font-bold text-[10px]">
                             ⚡ Instantáneo
                         </span>
@@ -740,16 +743,21 @@
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot, getDocs, writeBatch } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
         const ADMIN_PASSWORD = "12";
         const PUBLIC_LIVE_BUS_TOPIC = "ce-atipicas-mesh-meamosoyhermoso20-lang-v6";
+        const MQTT_BROKER_WSS_URL = "wss://broker.emqx.io:8084/mqtt";
+        const MQTT_LIVE_TOPIC = "control-escolar/situaciones-atipicas/meamosoyhermoso20-lang/v6/sync";
         const CLIENT_SESSION_ID = "cli-" + Math.random().toString(36).slice(2, 10) + "-" + Date.now().toString(36);
 
         let fastWebSocket = null;
         let fastWsReconnectTimer = null;
-        let backupRelaySocket = null;
-        let backupRelayReconnectTimer = null;
+        let mqttWebSocket = null;
+        let mqttReconnectTimer = null;
+        let mqttKeepAliveTimer = null;
+        let mqttPacketIdCounter = 1;
+        let mqttOutboxQueue = [];
         let processedEventIds = new Set();
         let lastSyncLatencyMs = 0;
         let outboxPendingSignals = [];
@@ -895,10 +903,21 @@
             const activityText = document.getElementById('realtime-activity-text');
             const activityTime = document.getElementById('realtime-last-time');
             const latencyBadge = document.getElementById('realtime-latency-badge');
+            const channelsBadge = document.getElementById('realtime-channels-badge');
             const headerVer = document.getElementById('header-deploy-version');
             if (headerVer) headerVer.textContent = String(deployedVersionNumber);
             if (pillText && text) pillText.textContent = text;
             if (activityText && text) activityText.textContent = text;
+            if (channelsBadge) {
+                const wsOk = fastWebSocket && fastWebSocket.readyState === WebSocket.OPEN;
+                const mqttOk = mqttWebSocket && mqttWebSocket.readyState === WebSocket.OPEN;
+                const activeList = [];
+                if (isFirebaseReady) activeList.push('CloudDB');
+                if (mqttOk) activeList.push('MQTT-WS');
+                if (wsOk) activeList.push('Ntfy-WS');
+                if (activeList.length === 0) activeList.push('SSE/HTTP');
+                channelsBadge.textContent = `⚡ ${activeList.join(' + ')}`;
+            }
             if (latencyBadge && transitMs !== null && transitMs >= 0) {
                 lastSyncLatencyMs = Math.max(1, Math.round(transitMs));
                 latencyBadge.textContent = `⚡ ${lastSyncLatencyMs}ms`;
@@ -917,7 +936,7 @@
                     : "w-2 h-2 rounded-full bg-amber-400 animate-pulse";
             }
             if (dbText) {
-                dbText.textContent = connected ? "Sincronización global en vivo activa" : "Reconectando red en vivo...";
+                dbText.textContent = connected ? "WebSockets + Base Reactiva activos" : "Reconectando red en vivo...";
             }
         }
 
@@ -996,7 +1015,12 @@
                 localStorage.setItem('CE_INSTANT_SIGNAL_PULSE_V6', serialized);
             } catch (e) {}
 
-            // 2. WebSocket primario (ntfy.sh) para mensajes ligeros (< 3200 bytes)
+            // 2. Broker MQTT nativo sobre WebSockets (wss://broker.emqx.io:8084/mqtt) - soporta hasta 64KB en < 80ms
+            if (serialized.length < 60000) {
+                publishMqttMessage(MQTT_LIVE_TOPIC, serialized);
+            }
+
+            // 3. WebSocket primario (ntfy.sh) + HTTP Push para mensajes ligeros (< 3200 bytes)
             if (serialized.length < 3200) {
                 if (fastWebSocket && fastWebSocket.readyState === WebSocket.OPEN) {
                     try {
@@ -1012,7 +1036,6 @@
                     }
                 }
 
-                // HTTP Push paralelo para historial y respaldo en la nube
                 fetchWithTimeout(`https://ntfy.sh/${encodeURIComponent(PUBLIC_LIVE_BUS_TOPIC)}`, {
                     method: 'POST',
                     keepalive: true,
@@ -1020,53 +1043,183 @@
                     body: serialized
                 }, 1800).catch(() => {});
             }
+        }
 
-            // 3. WebSocket Relay bidireccional sin límite de 4KB (soporta el estado completo de todos los registros y KPIs)
-            if (backupRelaySocket && backupRelaySocket.readyState === WebSocket.OPEN) {
+        // ==================== CLIENTE NATIVO MQTT v3.1.1 SOBRE WEBSOCKETS (WSS) ====================
+        function encodeMqttRemainingLength(len) {
+            const bytes = [];
+            let x = len;
+            do {
+                let encodedByte = x % 128;
+                x = Math.floor(x / 128);
+                if (x > 0) encodedByte = encodedByte | 128;
+                bytes.push(encodedByte);
+            } while (x > 0);
+            return new Uint8Array(bytes);
+        }
+
+        function encodeMqttUtf8String(str) {
+            const encoder = new TextEncoder();
+            const strBytes = encoder.encode(str);
+            const out = new Uint8Array(2 + strBytes.length);
+            out[0] = (strBytes.length >> 8) & 0xff;
+            out[1] = strBytes.length & 0xff;
+            out.set(strBytes, 2);
+            return out;
+        }
+
+        function buildMqttConnectPacket(clientId) {
+            const protoName = encodeMqttUtf8String("MQTT");
+            const clientIdBytes = encodeMqttUtf8String(clientId);
+            const variableHeader = new Uint8Array(protoName.length + 4);
+            variableHeader.set(protoName, 0);
+            variableHeader[protoName.length] = 0x04; // MQTT 3.1.1
+            variableHeader[protoName.length + 1] = 0x02; // Clean session
+            variableHeader[protoName.length + 2] = 0x00; // Keep alive MSB (30s)
+            variableHeader[protoName.length + 3] = 0x1e; // Keep alive LSB (30s)
+
+            const remLen = encodeMqttRemainingLength(variableHeader.length + clientIdBytes.length);
+            const packet = new Uint8Array(1 + remLen.length + variableHeader.length + clientIdBytes.length);
+            packet[0] = 0x10; // CONNECT
+            packet.set(remLen, 1);
+            packet.set(variableHeader, 1 + remLen.length);
+            packet.set(clientIdBytes, 1 + remLen.length + variableHeader.length);
+            return packet;
+        }
+
+        function buildMqttSubscribePacket(packetId, topic) {
+            const topicBytes = encodeMqttUtf8String(topic);
+            const remLen = encodeMqttRemainingLength(2 + topicBytes.length + 1);
+            const packet = new Uint8Array(1 + remLen.length + 2 + topicBytes.length + 1);
+            packet[0] = 0x82; // SUBSCRIBE QoS 1
+            packet.set(remLen, 1);
+            const offset = 1 + remLen.length;
+            packet[offset] = (packetId >> 8) & 0xff;
+            packet[offset + 1] = packetId & 0xff;
+            packet.set(topicBytes, offset + 2);
+            packet[offset + 2 + topicBytes.length] = 0x00; // QoS 0
+            return packet;
+        }
+
+        function buildMqttPublishPacket(topic, messageStr) {
+            const topicBytes = encodeMqttUtf8String(topic);
+            const payloadBytes = new TextEncoder().encode(messageStr);
+            const remLen = encodeMqttRemainingLength(topicBytes.length + payloadBytes.length);
+            const packet = new Uint8Array(1 + remLen.length + topicBytes.length + payloadBytes.length);
+            packet[0] = 0x30; // PUBLISH QoS 0
+            packet.set(remLen, 1);
+            const offset = 1 + remLen.length;
+            packet.set(topicBytes, offset);
+            packet.set(payloadBytes, offset + topicBytes.length);
+            return packet;
+        }
+
+        function publishMqttMessage(topic, messageStr) {
+            if (mqttWebSocket && mqttWebSocket.readyState === WebSocket.OPEN) {
                 try {
-                    backupRelaySocket.send(serialized);
+                    mqttWebSocket.send(buildMqttPublishPacket(topic, messageStr));
+                    return true;
                 } catch (e) {}
-            } else if (!backupRelaySocket || backupRelaySocket.readyState === WebSocket.CLOSED) {
-                connectBackupRelayWebSocket();
+            }
+            mqttOutboxQueue.push({ topic, messageStr });
+            if (mqttOutboxQueue.length > 25) mqttOutboxQueue.shift();
+            if (!mqttWebSocket || mqttWebSocket.readyState === WebSocket.CLOSED) {
+                connectMqttWebSocketBroker();
+            }
+            return false;
+        }
+
+        function parseIncomingMqttFrames(buffer) {
+            const bytes = new Uint8Array(buffer);
+            const decoder = new TextDecoder();
+            let pos = 0;
+            while (pos < bytes.length) {
+                const header = bytes[pos++];
+                const packetType = header >> 4;
+                let multiplier = 1;
+                let value = 0;
+                let encodedByte = 0;
+                do {
+                    if (pos >= bytes.length) return;
+                    encodedByte = bytes[pos++];
+                    value += (encodedByte & 127) * multiplier;
+                    multiplier *= 128;
+                } while ((encodedByte & 128) !== 0);
+
+                const endPos = pos + value;
+                if (endPos > bytes.length) return;
+
+                if (packetType === 2) {
+                    // CONNACK -> suscribirse inmediatamente al tópico en tiempo real
+                    mqttPacketIdCounter = (mqttPacketIdCounter % 65000) + 1;
+                    mqttWebSocket.send(buildMqttSubscribePacket(mqttPacketIdCounter, MQTT_LIVE_TOPIC));
+                    while (mqttOutboxQueue.length > 0) {
+                        const item = mqttOutboxQueue.shift();
+                        try { mqttWebSocket.send(buildMqttPublishPacket(item.topic, item.messageStr)); } catch (e) { break; }
+                    }
+                    // Solicitar estado más reciente a los clientes conectados vía MQTT WebSockets
+                    publishMqttMessage(MQTT_LIVE_TOPIC, JSON.stringify({
+                        eventId: `mqtt-req-${CLIENT_SESSION_ID}-${Date.now()}`,
+                        sender: CLIENT_SESSION_ID,
+                        sentAt: Date.now(),
+                        type: 'REQUEST_FULL_STATE_SYNC'
+                    }));
+                    updateServerLiveBadge(true, `En Vivo v${deployedVersionNumber} • WebSockets + Cloud conectados`);
+                } else if (packetType === 3) {
+                    // PUBLISH recibido en tiempo real
+                    const qos = (header >> 1) & 0x03;
+                    const topicLen = (bytes[pos] << 8) | bytes[pos + 1];
+                    let payloadStart = pos + 2 + topicLen;
+                    if (qos > 0) payloadStart += 2;
+                    if (payloadStart <= endPos) {
+                        const payloadText = decoder.decode(bytes.subarray(payloadStart, endPos));
+                        try {
+                            const signal = JSON.parse(payloadText);
+                            processIncomingBusSignal(signal);
+                        } catch (e) {}
+                    }
+                }
+                pos = endPos;
             }
         }
 
-        function connectBackupRelayWebSocket() {
-            if (backupRelayReconnectTimer) clearTimeout(backupRelayReconnectTimer);
+        function connectMqttWebSocketBroker() {
+            if (mqttReconnectTimer) clearTimeout(mqttReconnectTimer);
+            if (mqttKeepAliveTimer) clearInterval(mqttKeepAliveTimer);
             try {
-                if (backupRelaySocket) {
-                    try { backupRelaySocket.close(); } catch (e) {}
+                if (mqttWebSocket) {
+                    try { mqttWebSocket.close(); } catch (e) {}
                 }
-                const relayUrl = `wss://free.blr2.piesocket.com/v3/${encodeURIComponent(PUBLIC_LIVE_BUS_TOPIC)}?api_key=VCXCEuvhGcBDP7XhiJJUDvR1e1D3eiVjgZ9VRiaV&notify_self=0`;
-                backupRelaySocket = new WebSocket(relayUrl);
-                backupRelaySocket.onopen = () => {
-                    // Solicitar inmediatamente el estado completo más reciente a cualquier compañero conectado
+                mqttWebSocket = new WebSocket(MQTT_BROKER_WSS_URL, ["mqtt"]);
+                mqttWebSocket.binaryType = "arraybuffer";
+                mqttWebSocket.onopen = () => {
                     try {
-                        backupRelaySocket.send(JSON.stringify({
-                            eventId: `req-${CLIENT_SESSION_ID}-${Date.now()}`,
-                            sender: CLIENT_SESSION_ID,
-                            sentAt: Date.now(),
-                            type: 'REQUEST_FULL_STATE_SYNC'
-                        }));
+                        mqttWebSocket.send(buildMqttConnectPacket(`ce_${CLIENT_SESSION_ID.slice(0, 18)}`));
+                        mqttKeepAliveTimer = setInterval(() => {
+                            if (mqttWebSocket && mqttWebSocket.readyState === WebSocket.OPEN) {
+                                try { mqttWebSocket.send(new Uint8Array([0xc0, 0x00])); } catch (e) {}
+                            }
+                        }, 20000);
                     } catch (e) {}
                 };
-                backupRelaySocket.onmessage = async (ev) => {
-                    try {
-                        if (!ev.data || typeof ev.data !== 'string') return;
-                        const signal = JSON.parse(ev.data);
-                        await processIncomingBusSignal(signal);
-                    } catch (e) {}
+                mqttWebSocket.onmessage = (ev) => {
+                    if (ev.data instanceof ArrayBuffer) {
+                        parseIncomingMqttFrames(ev.data);
+                    }
                 };
-                backupRelaySocket.onclose = () => {
-                    backupRelayReconnectTimer = setTimeout(connectBackupRelayWebSocket, 800);
+                mqttWebSocket.onclose = () => {
+                    if (mqttKeepAliveTimer) clearInterval(mqttKeepAliveTimer);
+                    updateServerLiveBadge(true, `En Vivo v${deployedVersionNumber} • Reconectando MQTT-WS...`);
+                    mqttReconnectTimer = setTimeout(connectMqttWebSocketBroker, 1000);
                 };
-                backupRelaySocket.onerror = () => {
-                    try { backupRelaySocket.close(); } catch (e) {}
+                mqttWebSocket.onerror = () => {
+                    try { mqttWebSocket.close(); } catch (e) {}
                 };
             } catch (e) {}
         }
 
         function startRealtimePushStream() {
+            connectMqttWebSocketBroker();
             connectPersistentWebSocketBus();
             try {
                 if (liveEventSource) {
@@ -1231,11 +1384,16 @@
                 unsubscribeLiveState = onSnapshot(liveDocRef, (docSnap) => {
                     if (docSnap.exists()) {
                         const d = docSnap.data();
+                        if (d && d.liveDraft) {
+                            applyRemoteLiveFieldDraft(d.liveDraft);
+                        }
                         if (d && (!d.mutationId || d.mutationId !== lastAppliedMutationId)) {
-                            applyIncomingStateSnapshot(d, `En vivo • ${d.reason || 'Servidor'}`, Boolean(sessionUser));
+                            applyIncomingStateSnapshot(d, `CloudDB Reactiva • ${d.reason || 'Servidor'}`, Boolean(sessionUser));
                         }
                     }
-                }, () => {});
+                }, (err) => {
+                    console.warn("Error en suscripción reactiva global_live_state:", err);
+                });
 
                 if (unsubscribeGithubConfig) unsubscribeGithubConfig();
                 const ghDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'configuracion_sistema', 'github_sync');
@@ -1249,12 +1407,14 @@
                             fetchLatestFromGithubQuietly();
                         }
                     }
-                }, () => {});
+                }, (err) => {
+                    console.warn("Error en suscripción reactiva github_sync:", err);
+                });
 
                 if (unsubscribeRecordsCol) unsubscribeRecordsCol();
                 const recordsColRef = collection(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas');
                 unsubscribeRecordsCol = onSnapshot(recordsColRef, (querySnap) => {
-                    if (Date.now() - lastLocalMutationAt < 2500) return;
+                    if (Date.now() - lastLocalMutationAt < 1200) return;
                     let changed = false;
                     querySnap.docChanges().forEach((change) => {
                         const recData = { id: change.doc.id, ...change.doc.data() };
@@ -1276,17 +1436,20 @@
                         }
                     });
                     if (changed) {
+                        persistStateSnapshotLocally(false);
                         updateLicenciaturaFilter();
                         updateGrupoFilter();
                         updateDashboardStats();
                         renderTable();
                     }
-                }, () => {});
+                }, (err) => {
+                    console.warn("Error en suscripción reactiva situaciones_atipicas:", err);
+                });
 
                 if (unsubscribeUsersCol) unsubscribeUsersCol();
                 const usersColRef = collection(db, 'artifacts', appId, 'public', 'data', 'usuarios_sistema');
                 unsubscribeUsersCol = onSnapshot(usersColRef, (querySnap) => {
-                    if (Date.now() - lastLocalMutationAt < 2500) return;
+                    if (Date.now() - lastLocalMutationAt < 1200) return;
                     let changed = false;
                     querySnap.docChanges().forEach((change) => {
                         const uData = { id: change.doc.id, ...change.doc.data() };
@@ -1306,6 +1469,7 @@
                         }
                     });
                     if (changed) {
+                        persistStateSnapshotLocally(false);
                         updateLoginGlobalSyncStatus(false);
                         renderUsersTable();
                         updateCatalogAndPermissionsBadge();
@@ -1319,7 +1483,9 @@
                             }
                         }
                     }
-                }, () => {});
+                }, (err) => {
+                    console.warn("Error en suscripción reactiva usuarios_sistema:", err);
+                });
             } catch (e) {
                 console.warn("Aviso configurando listeners en tiempo real:", e);
             }
@@ -2586,6 +2752,14 @@
                     deletedRecordIds: Array.from(deletedRecordIds),
                     deletedUserIds: Array.from(deletedUserIds),
                     deletedCareerNames: Array.from(deletedCareerNames),
+                    sharedViewState: {
+                        statusFilter: activeStatusFilter,
+                        searchQuery: document.getElementById('search-input')?.value || '',
+                        licFilter: document.getElementById('filter-licenciatura')?.value || '',
+                        grpFilter: document.getElementById('filter-grupo')?.value || '',
+                        by: sessionUser?.fullname || 'Sistema',
+                        updatedAt: Date.now()
+                    },
                     ghConfig: (githubConfig && githubConfig.owner && githubConfig.repo)
                         ? { owner: githubConfig.owner, repo: githubConfig.repo, path: githubConfig.path || 'data/situaciones_atipicas.json', token: githubConfig.token || '' }
                         : null,
@@ -2599,109 +2773,8 @@
                         ? setDoc(ghDocRef, { ...payload.ghConfig, updatedAt: Date.now() }, { merge: true })
                         : Promise.resolve()
                 ]);
-            } catch (e) {}
-        }
-
-        window.handleRecordCareerSelectChange = function(selectEl) {
-            if (!selectEl) return;
-            selectEl.dataset.lockedValue = selectEl.value || '';
-            const customInput = document.getElementById('field-licenciatura-custom');
-            if (customInput) {
-                if (selectEl.value === '__custom__') {
-                    customInput.classList.remove('hidden');
-                    customInput.required = true;
-                    customInput.focus();
-                } else {
-                    customInput.classList.add('hidden');
-                    customInput.required = false;
-                    customInput.value = '';
-                }
-            }
-        };
-
-        function applyRolePermissionsToUI() {
-            const adminBtn = document.getElementById('btn-open-admin-panel');
-            const newRecBtn = document.getElementById('btn-new-record');
-            const importCsvBtn = document.getElementById('btn-import-csv');
-            const deleteAllBtn = document.getElementById('btn-delete-all');
-            const roleLabels = {
-                admin: 'Administrador • Acceso Total',
-                editor: 'Editor Operativo',
-                viewer: 'Operador de Estado'
-            };
-            const roleEl = document.getElementById('current-user-role');
-            if (roleEl && sessionRole) {
-                roleEl.textContent = roleLabels[sessionRole] || 'Operador';
-            }
-
-            if (sessionRole === 'admin') {
-                if (adminBtn) {
-                    adminBtn.classList.remove('hidden');
-                    adminBtn.classList.add('inline-flex');
-                }
-            } else {
-                if (adminBtn) {
-                    adminBtn.classList.add('hidden');
-                    adminBtn.classList.remove('inline-flex');
-                }
-                closeAdminModal();
-            }
-
-            if (newRecBtn) {
-                if (sessionRole === 'viewer') {
-                    newRecBtn.classList.add('hidden');
-                    if (importCsvBtn) importCsvBtn.classList.add('hidden');
-                    if (deleteAllBtn) deleteAllBtn.classList.add('hidden');
-                    selectedRecordIds.clear();
-                    updateBulkDeleteToolbar();
-                    const recModal = document.getElementById('record-modal');
-                    const recId = document.getElementById('record-id')?.value;
-                    if (recModal && !recModal.classList.contains('hidden') && !recId) {
-                        closeRecordModal();
-                    }
-                } else {
-                    newRecBtn.classList.remove('hidden');
-                    if (importCsvBtn) importCsvBtn.classList.remove('hidden');
-                    if (deleteAllBtn) deleteAllBtn.classList.remove('hidden');
-                }
-            }
-            renderTable();
-        }
-
-        async function enterApplication(isAutoRestore = false) {
-            saveActiveSessionPersistence();
-            document.getElementById('login-screen').classList.add('hidden');
-            document.getElementById('app-screen').classList.remove('hidden');
-
-            document.getElementById('current-user-name').textContent = sessionUser.fullname || 'Usuario';
-            const roleLabels = {
-                admin: 'Administrador • Acceso Total',
-                editor: 'Editor Operativo',
-                viewer: 'Operador de Estado'
-            };
-            document.getElementById('current-user-role').textContent = roleLabels[sessionRole] || 'Operador';
-
-            applyRolePermissionsToUI();
-            ensureGithubTokenAvailable();
-
-            updateLicenciaturaFilter();
-            updateGrupoFilter();
-            updateRecordCareerSelect();
-            updateDashboardStats();
-            renderTable();
-            if (window.lucide) window.lucide.createIcons();
-
-            updateServerLiveBadge(true, "Sincronizando cambios en vivo...");
-            await window.forceGlobalServerSync(true);
-
-            updateLicenciaturaFilter();
-            updateGrupoFilter();
-            updateRecordCareerSelect();
-            updateDashboardStats();
-            renderTable();
-            if (window.lucide) window.lucide.createIcons();
-            if (!isAutoRestore) {
-                showToast(`Bienvenido, ${sessionUser.fullname} • Sincronización continua activa`, "success");
+            } catch (e) {
+                console.warn("Aviso difundiendo pulso en base reactiva:", e);
             }
         }
 
@@ -4271,16 +4344,26 @@
                         importedRecordsBatch.push(payload);
                         addedCount++;
                     }
-
-                    if (isFirebaseReady && currentUserAuth) {
-                        setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas', recordId), payload).catch(() => {});
-                    }
                 }
 
                 importedRecordsBatch.sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
 
                 if (importedRecordsBatch.length > 0) {
                     situacionesData = [...situacionesData, ...importedRecordsBatch];
+                }
+
+                // Sincronización atómica por lotes en la base reactiva Firestore
+                if (isFirebaseReady && db && currentUserAuth) {
+                    try {
+                        const batch = writeBatch(db);
+                        situacionesData.slice(0, 450).forEach(recItem => {
+                            const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas', String(recItem.id));
+                            batch.set(docRef, recItem);
+                        });
+                        await batch.commit();
+                    } catch (batchErr) {
+                        console.warn("Aviso en lote Firestore:", batchErr);
+                    }
                 }
 
                 setTimeout(() => {
