@@ -4083,26 +4083,44 @@
         };
 
         window.exportToCSV = function() {
+            if (!Array.isArray(situacionesData) || situacionesData.length === 0) {
+                showToast("No hay registros disponibles para exportar.", "info");
+                return;
+            }
+
+            const statusLabels = {
+                pendiente: "En Seguimiento",
+                resuelto: "Resuelto",
+                critica: "Situación Crítica"
+            };
+
             const headers = [
                 "NO.",
                 "MATRÍCULA",
                 "LICENCIATURA",
                 "NOMBRE DEL ALUMNO",
                 "GRUPO",
+                "ESTADO",
                 "INCIDENCIA",
                 "ACCIÓN REALIZADA",
-                "COMENTARIO DE SOLUCIÓN DE LA SITUACIÓN ATÍPICA"
+                "COMENTARIO DE SOLUCIÓN DE LA SITUACIÓN ATÍPICA",
+                "ÚLTIMA ACTUALIZACIÓN"
             ];
+
+            // Exportar absolutamente todos los registros almacenados sin filtros ni excepciones
             const rows = situacionesData.map((r, i) => [
                 i + 1,
-                r.matricula || '',
-                r.licenciatura || '',
-                r.alumno || '',
-                r.grupo || '',
-                (r.incidencia || '').replace(/\r?\n/g, ' '),
-                (r.accion || '').replace(/\r?\n/g, ' '),
-                (r.comentario || '').replace(/\r?\n/g, ' ')
+                r.matricula ?? '',
+                r.licenciatura ?? '',
+                r.alumno ?? '',
+                r.grupo ?? '',
+                statusLabels[r.estado] || r.estado || 'En Seguimiento',
+                String(r.incidencia ?? '').replace(/\r?\n/g, ' '),
+                String(r.accion ?? '').replace(/\r?\n/g, ' '),
+                String(r.comentario ?? '').replace(/\r?\n/g, ' '),
+                r.updatedAt ? new Date(r.updatedAt).toLocaleString('es-MX') : ''
             ]);
+
             const csvContent = "\uFEFF" + [headers, ...rows].map(row =>
                 row.map(cell => '"' + String(cell).replace(/"/g, '""') + '"').join(',')
             ).join('\n');
@@ -4110,9 +4128,13 @@
             const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
             const link = document.createElement('a');
             link.href = URL.createObjectURL(blob);
-            link.download = 'situaciones_atipicas_control_escolar.csv';
+            link.download = `situaciones_atipicas_completo_v${deployedVersionNumber}.csv`;
+            document.body.appendChild(link);
             link.click();
-            showToast("Archivo CSV exportado con el orden exacto de columnas.", "success");
+            document.body.removeChild(link);
+            URL.revokeObjectURL(link.href);
+
+            showToast(`Exportación completa: ${situacionesData.length} registro(s) exportados sin excepciones.`, "success");
         };
 
         window.triggerCSVImport = function() {
