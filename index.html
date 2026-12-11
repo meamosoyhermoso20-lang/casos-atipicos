@@ -144,9 +144,9 @@
 
                     <div class="flex items-center gap-2 sm:gap-3">
                         <div id="live-sync-pill" onclick="forceGlobalServerSync(false)" title="Haz clic para forzar sincronización inmediata en vivo"
-                            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 max-w-[260px] sm:max-w-md select-none cursor-pointer hover:bg-emerald-100 transition-colors">
+                            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 max-w-[280px] sm:max-w-lg select-none cursor-pointer hover:bg-emerald-100 transition-colors">
                             <span id="live-sync-dot" class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
-                            <span id="live-sync-text" class="truncate">Versión Actual v<span id="header-deploy-version">1</span> • Sincronizado</span>
+                            <span id="live-sync-text" class="truncate">Versión Desplegada v<span id="header-deploy-version">1</span> • Sincronizado</span>
                         </div>
 
                         <button id="btn-open-admin-panel" onclick="openAdminModal()" class="hidden items-center gap-2 px-3.5 py-2 rounded-xl bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200 text-xs sm:text-sm font-semibold transition-all">
@@ -1776,7 +1776,10 @@
 
             if (notifyRemoteUser && snap.reason) {
                 const author = snap.updatedBy ? ` por ${snap.updatedBy}` : '';
-                showToast(`Actualización en vivo${author}: ${snap.reason}`, "info");
+                showToast(`Versión v${deployedVersionNumber} desplegada${author}: ${snap.reason}`, "info");
+            }
+            if (snap.sharedViewState && typeof snap.sharedViewState === 'object') {
+                applyRemoteViewStateSync(snap.sharedViewState);
             }
             return true;
         }
@@ -2321,21 +2324,37 @@
             const searchVal = document.getElementById('search-input')?.value || '';
             const licVal = document.getElementById('filter-licenciatura')?.value || '';
             const grpVal = document.getElementById('filter-grupo')?.value || '';
+            const authorName = sessionUser?.fullname || 'Usuario';
+            const viewStateObj = {
+                statusFilter: activeStatusFilter,
+                searchQuery: searchVal,
+                licFilter: licVal,
+                grpFilter: grpVal,
+                by: authorName,
+                updatedAt: Date.now()
+            };
+            try {
+                localStorage.setItem('CE_SHARED_VIEW_STATE_V6', JSON.stringify(viewStateObj));
+            } catch (e) {}
             sendFastSignalOverAllChannels({
                 eventId: `view-${CLIENT_SESSION_ID}-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
                 sender: CLIENT_SESSION_ID,
                 sentAt: Date.now(),
                 type: 'LIVE_VIEW_STATE_SYNC',
-                by: sessionUser?.fullname || 'Usuario',
+                by: authorName,
                 statusFilter: activeStatusFilter,
                 searchQuery: searchVal,
                 licFilter: licVal,
                 grpFilter: grpVal
             });
+            if (isFirebaseReady && db && currentUserAuth) {
+                const liveDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'configuracion_sistema', 'global_live_state');
+                setDoc(liveDocRef, { sharedViewState: viewStateObj }, { merge: true }).catch(() => {});
+            }
         }
 
         function applyRemoteViewStateSync(signal) {
-            if (!signal || signal.sender === CLIENT_SESSION_ID) return;
+            if (!signal || (signal.sender && signal.sender === CLIENT_SESSION_ID)) return;
             const searchEl = document.getElementById('search-input');
             const licEl = document.getElementById('filter-licenciatura');
             const grpEl = document.getElementById('filter-grupo');
@@ -2365,7 +2384,7 @@
             }
             updateResetFiltersVisibility();
             renderTable();
-            updateServerLiveBadge(true, `Vista sincronizada en vivo por ${signal.by || 'Usuario'}`, 10);
+            updateServerLiveBadge(true, `Versión Desplegada v${deployedVersionNumber} • Vista sincronizada por ${signal.by || 'Usuario'}`, 10);
         }
 
         function updateResetFiltersVisibility() {
@@ -2980,6 +2999,14 @@
                 deletedRecordIds: Array.from(deletedRecordIds),
                 deletedUserIds: Array.from(deletedUserIds),
                 deletedCareerNames: Array.from(deletedCareerNames),
+                sharedViewState: {
+                    statusFilter: activeStatusFilter,
+                    searchQuery: document.getElementById('search-input')?.value || '',
+                    licFilter: document.getElementById('filter-licenciatura')?.value || '',
+                    grpFilter: document.getElementById('filter-grupo')?.value || '',
+                    by: authorName,
+                    updatedAt: nowTs
+                },
                 ghConfig: (githubConfig && githubConfig.owner && githubConfig.repo)
                     ? { owner: githubConfig.owner, repo: githubConfig.repo, path: githubConfig.path || 'data/situaciones_atipicas.json', token: githubConfig.token || '' }
                     : null,
@@ -2996,8 +3023,8 @@
             renderUsersTable();
             renderCareersTable();
             updateCatalogAndPermissionsBadge();
-            updateServerLiveBadge(true, `En Vivo v${deployedVersionNumber} • ${reason} (${authorName})`, 1);
-            recordDeployAuditEntry(deployedVersionNumber, reason, authorName, 'Live Mesh Instantáneo', 1);
+            updateServerLiveBadge(true, `Desplegando v${deployedVersionNumber} • ${reason} (${authorName})`, 1);
+            recordDeployAuditEntry(deployedVersionNumber, reason, authorName, 'Autodespliegue en Vivo', 1);
 
             persistStateSnapshotLocally(true);
             void publishRealtimeBusSignal(reason, snap, deltaRecords);
