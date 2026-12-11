@@ -241,6 +241,14 @@
 
                 <!-- Botones de Acción -->
                 <div class="flex flex-wrap items-center gap-2.5">
+                    <button type="button" id="btn-delete-selected" onclick="confirmDeleteSelectedRecords()" class="hidden px-3.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-sm font-semibold transition-all items-center gap-2">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        <span id="btn-delete-selected-label">Borrar Seleccionados (0)</span>
+                    </button>
+                    <button type="button" id="btn-delete-all" onclick="confirmDeleteAllRecords()" class="px-3.5 py-2 bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 rounded-xl text-sm font-medium transition-all flex items-center gap-2">
+                        <i data-lucide="trash" class="w-4 h-4"></i>
+                        <span>Borrar Todos</span>
+                    </button>
                     <input type="file" id="csv-import-input" accept=".csv,text/csv" onchange="handleCSVImport(event)" class="hidden">
                     <button type="button" id="btn-import-csv" onclick="triggerCSVImport()" class="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-sm font-medium transition-all flex items-center gap-2">
                         <i data-lucide="upload" class="w-4 h-4 text-indigo-600"></i>
@@ -302,6 +310,10 @@
                     <table id="situaciones-table" class="w-full text-left border-collapse">
                         <thead>
                             <tr class="bg-slate-100 border-b border-slate-200 text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                                <th class="py-3.5 px-3 text-center w-10 no-print">
+                                    <input type="checkbox" id="select-all-records-checkbox" onchange="toggleSelectAllVisibleRecords(this.checked)" title="Seleccionar todos los visibles"
+                                        class="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer">
+                                </th>
                                 <th class="py-3.5 px-4 text-center w-14">NO.</th>
                                 <th class="py-3.5 px-4 w-28">MATRÍCULA</th>
                                 <th class="py-3.5 px-4 min-w-[180px]">LICENCIATURA</th>
@@ -772,6 +784,8 @@
         let lastGithubApiEtag = null;
         let deployAuditLog = [];
         let recentlyUpdatedRecordIds = new Set();
+        let selectedRecordIds = new Set();
+        let lastFilteredRecordIds = [];
         let liveEventSource = null;
         let liveDraftBroadcastTimer = null;
         let lastAppliedLiveDraftTs = 0;
@@ -2071,6 +2085,7 @@
             const adminBtn = document.getElementById('btn-open-admin-panel');
             const newRecBtn = document.getElementById('btn-new-record');
             const importCsvBtn = document.getElementById('btn-import-csv');
+            const deleteAllBtn = document.getElementById('btn-delete-all');
             const roleLabels = {
                 admin: 'Administrador • Acceso Total',
                 editor: 'Editor Operativo',
@@ -2099,6 +2114,9 @@
                 if (sessionRole === 'viewer') {
                     newRecBtn.classList.add('hidden');
                     if (importCsvBtn) importCsvBtn.classList.add('hidden');
+                    if (deleteAllBtn) deleteAllBtn.classList.add('hidden');
+                    selectedRecordIds.clear();
+                    updateBulkDeleteToolbar();
                     // Si el operador solo tiene permiso de estado, cerrar modal de creación si estaba creando
                     const recModal = document.getElementById('record-modal');
                     const recId = document.getElementById('record-id')?.value;
@@ -2108,6 +2126,7 @@
                 } else {
                     newRecBtn.classList.remove('hidden');
                     if (importCsvBtn) importCsvBtn.classList.remove('hidden');
+                    if (deleteAllBtn) deleteAllBtn.classList.remove('hidden');
                 }
             }
             renderTable();
@@ -2207,6 +2226,66 @@
                 .replace(/"/g, '&quot;');
         }
 
+        function updateBulkDeleteToolbar() {
+            const validIds = new Set(situacionesData.map(r => String(r.id)));
+            selectedRecordIds.forEach(id => {
+                if (!validIds.has(id)) selectedRecordIds.delete(id);
+            });
+
+            const btnSel = document.getElementById('btn-delete-selected');
+            const labelSel = document.getElementById('btn-delete-selected-label');
+            const btnAll = document.getElementById('btn-delete-all');
+            const masterCb = document.getElementById('select-all-records-checkbox');
+
+            if (btnSel && labelSel) {
+                if (selectedRecordIds.size > 0 && sessionRole !== 'viewer') {
+                    btnSel.classList.remove('hidden');
+                    btnSel.classList.add('inline-flex');
+                    labelSel.textContent = `Borrar Seleccionados (${selectedRecordIds.size})`;
+                } else {
+                    btnSel.classList.add('hidden');
+                    btnSel.classList.remove('inline-flex');
+                }
+            }
+
+            if (btnAll) {
+                if (situacionesData.length === 0 || sessionRole === 'viewer') {
+                    btnAll.classList.add('hidden');
+                } else {
+                    btnAll.classList.remove('hidden');
+                }
+            }
+
+            if (masterCb) {
+                masterCb.disabled = sessionRole === 'viewer' || lastFilteredRecordIds.length === 0;
+                const allVisibleSelected = lastFilteredRecordIds.length > 0 &&
+                    lastFilteredRecordIds.every(id => selectedRecordIds.has(id));
+                masterCb.checked = allVisibleSelected;
+            }
+        }
+
+        window.toggleRecordSelection = function(recordId, checked) {
+            const idStr = String(recordId);
+            if (checked) {
+                selectedRecordIds.add(idStr);
+            } else {
+                selectedRecordIds.delete(idStr);
+            }
+            updateBulkDeleteToolbar();
+        };
+
+        window.toggleSelectAllVisibleRecords = function(checked) {
+            if (sessionRole === 'viewer') return;
+            lastFilteredRecordIds.forEach(idStr => {
+                if (checked) {
+                    selectedRecordIds.add(idStr);
+                } else {
+                    selectedRecordIds.delete(idStr);
+                }
+            });
+            renderTable();
+        };
+
         function renderTable() {
             const tbody = document.getElementById('situaciones-tbody');
             const emptyState = document.getElementById('empty-state');
@@ -2238,6 +2317,9 @@
                 return true;
             });
 
+            lastFilteredRecordIds = filtered.map(r => String(r.id));
+            updateBulkDeleteToolbar();
+
             document.getElementById('table-counter-badge').textContent = `Mostrando ${filtered.length} de ${situacionesData.length} registros`;
 
             const careerPill = document.getElementById('active-career-count-pill');
@@ -2265,6 +2347,11 @@
                     critica: 'bg-rose-50 text-rose-800 border-rose-200'
                 };
                 const safeId = escapeHtml(rec.id);
+                const isChecked = selectedRecordIds.has(String(rec.id)) ? 'checked' : '';
+                const checkboxHtml = sessionRole === 'viewer'
+                    ? `<span class="text-slate-300">—</span>`
+                    : `<input type="checkbox" ${isChecked} onchange="toggleRecordSelection('${safeId}', this.checked)" title="Seleccionar registro"
+                        class="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer">`;
                 const highlightClass = recentlyUpdatedRecordIds.has(String(rec.id)) ? 'row-live-updated' : '';
                 const liveEditorDraft = activeRemoteLiveDrafts.get(String(rec.id));
                 const liveEditorBadge = liveEditorDraft
@@ -2282,6 +2369,7 @@
                         </button>`;
                 return `
                     <tr class="hover:bg-slate-50/90 transition-colors align-top ${highlightClass}">
+                        <td class="py-3.5 px-3 text-center no-print">${checkboxHtml}</td>
                         <td class="py-3.5 px-4 text-center font-semibold text-slate-500">${idx + 1}</td>
                         <td class="py-3.5 px-4 font-mono font-bold text-indigo-700 text-xs">${escapeHtml(rec.matricula)}</td>
                         <td class="py-3.5 px-4 text-xs font-medium text-slate-700">${escapeHtml(rec.licenciatura)}</td>
@@ -2516,12 +2604,69 @@
                 `Se eliminará permanentemente el registro de ${label} en todos los dispositivos.`,
                 async () => {
                     deletedRecordIds.add(String(recordId));
+                    selectedRecordIds.delete(String(recordId));
                     situacionesData = situacionesData.filter(r => String(r.id) !== String(recordId));
                     commitGlobalMutation(`Registro eliminado (${label})`);
                     if (isFirebaseReady && currentUserAuth) {
                         deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas', String(recordId))).catch(() => {});
                     }
                     showToast("Registro eliminado y sincronizado globalmente.", "success");
+                }
+            );
+        };
+
+        window.confirmDeleteSelectedRecords = function() {
+            if (sessionRole === 'viewer') {
+                showToast("Tu permiso actual no permite eliminar registros.", "error");
+                return;
+            }
+            const idsToDelete = Array.from(selectedRecordIds);
+            if (idsToDelete.length === 0) return;
+
+            openConfirmDialog(
+                `¿Eliminar ${idsToDelete.length} registro(s) seleccionado(s)?`,
+                `Se eliminarán permanentemente los ${idsToDelete.length} registros marcados en todos los dispositivos conectados.`,
+                async () => {
+                    const idSet = new Set(idsToDelete);
+                    idsToDelete.forEach(id => {
+                        deletedRecordIds.add(id);
+                        selectedRecordIds.delete(id);
+                        if (isFirebaseReady && currentUserAuth) {
+                            deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas', id)).catch(() => {});
+                        }
+                    });
+                    situacionesData = situacionesData.filter(r => !idSet.has(String(r.id)));
+                    commitGlobalMutation(`${idsToDelete.length} registro(s) eliminados`);
+                    showToast(`${idsToDelete.length} registro(s) eliminados y sincronizados.`, "success");
+                }
+            );
+        };
+
+        window.confirmDeleteAllRecords = function() {
+            if (sessionRole === 'viewer') {
+                showToast("Tu permiso actual no permite eliminar registros.", "error");
+                return;
+            }
+            if (situacionesData.length === 0) {
+                showToast("No hay registros para eliminar.", "info");
+                return;
+            }
+            const totalCount = situacionesData.length;
+            openConfirmDialog(
+                `¿Borrar TODOS los registros (${totalCount})?`,
+                `Esta acción vaciará por completo la tabla de situaciones atípicas (${totalCount} registros) para todos los usuarios.`,
+                async () => {
+                    const allIds = situacionesData.map(r => String(r.id));
+                    allIds.forEach(id => {
+                        deletedRecordIds.add(id);
+                        if (isFirebaseReady && currentUserAuth) {
+                            deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas', id)).catch(() => {});
+                        }
+                    });
+                    selectedRecordIds.clear();
+                    situacionesData = [];
+                    commitGlobalMutation(`Todos los registros eliminados (${totalCount})`);
+                    showToast(`Se eliminaron los ${totalCount} registros y se sincronizó en vivo.`, "success");
                 }
             );
         };
@@ -3388,38 +3533,77 @@
                 const rawHeaders = parsedRows[0];
                 const normHeaders = rawHeaders.map(normalizeHeaderKey);
 
-                const findCol = (keywords, fallbackIdx) => {
-                    const idx = normHeaders.findIndex(h => keywords.some(k => h.includes(k)));
-                    return idx !== -1 ? idx : fallbackIdx;
+                const findCol = (keywords) => {
+                    return normHeaders.findIndex(h => keywords.some(k => h === k || h.includes(k)));
                 };
 
                 const hasNoCol = normHeaders[0] === 'no' || normHeaders[0] === 'num' || normHeaders[0] === 'numero' || normHeaders[0] === 'id';
-                const offset = hasNoCol ? 1 : 0;
+                const hasExplicitHeaders = findCol(['matricula', 'cuenta', 'alumno', 'nombre', 'incidencia']) !== -1;
 
-                const idxMatricula = findCol(['matricula', 'cuenta', 'control'], offset);
-                const idxLicenciatura = findCol(['licenciatura', 'carrera', 'programa'], offset + 1);
-                const idxAlumno = findCol(['alumno', 'nombre', 'estudiante'], offset + 2);
-                const idxGrupo = findCol(['grupo', 'salon'], offset + 3);
-                const idxEstado = findCol(['estado', 'estatus', 'situacion'], offset + 4);
-                const idxIncidencia = findCol(['incidencia', 'problema', 'motivo'], idxEstado === offset + 4 ? offset + 5 : offset + 4);
-                const idxAccion = findCol(['accion', 'tramite', 'gestion'], idxIncidencia + 1);
-                const idxComentario = findCol(['comentario', 'solucion', 'observacion'], idxAccion + 1);
+                let idxMatricula = findCol(['matricula', 'cuenta', 'control']);
+                let idxLicenciatura = findCol(['licenciatura', 'carrera', 'programa']);
+                let idxAlumno = findCol(['nombredelalumno', 'alumno', 'nombre', 'estudiante']);
+                let idxGrupo = findCol(['grupo', 'salon']);
+                let idxEstado = findCol(['estado', 'estatus', 'situacion']);
+                let idxIncidencia = findCol(['incidencia', 'problema', 'motivo']);
+                let idxAccion = findCol(['accionrealizada', 'accion', 'tramite', 'gestion']);
+                let idxComentario = findCol(['comentariodesolucion', 'comentario', 'solucion', 'observacion']);
+
+                // Orden posicional inteligente según si el CSV trae columna NO. o ESTADO
+                const startRow = hasExplicitHeaders ? 1 : 0;
+                if (!hasExplicitHeaders) {
+                    const sampleCols = parsedRows[0] || [];
+                    const firstIsNum = /^\d+$/.test((sampleCols[0] || '').trim());
+                    const off = firstIsNum ? 1 : 0;
+                    const totalCols = sampleCols.length - off;
+                    idxMatricula = off;
+                    idxLicenciatura = off + 1;
+                    idxAlumno = off + 2;
+                    idxGrupo = off + 3;
+                    if (totalCols >= 8) {
+                        idxEstado = off + 4;
+                        idxIncidencia = off + 5;
+                        idxAccion = off + 6;
+                        idxComentario = off + 7;
+                    } else {
+                        idxEstado = -1;
+                        idxIncidencia = off + 4;
+                        idxAccion = off + 5;
+                        idxComentario = off + 6;
+                    }
+                } else {
+                    // Completar índices faltantes respetando el orden estándar de columnas
+                    const off = hasNoCol ? 1 : 0;
+                    if (idxMatricula === -1) idxMatricula = off;
+                    if (idxLicenciatura === -1) idxLicenciatura = off + 1;
+                    if (idxAlumno === -1) idxAlumno = off + 2;
+                    if (idxGrupo === -1) idxGrupo = off + 3;
+                    const hasEstadoCol = idxEstado !== -1;
+                    const baseAfterGroup = hasEstadoCol ? off + 5 : off + 4;
+                    if (idxIncidencia === -1) idxIncidencia = baseAfterGroup;
+                    if (idxAccion === -1) idxAccion = baseAfterGroup + 1;
+                    if (idxComentario === -1) idxComentario = baseAfterGroup + 2;
+                }
 
                 let addedCount = 0;
                 let updatedCount = 0;
                 const nowBase = Date.now();
                 const existingCareersLower = new Set(getAllCareerNames().map(c => c.toLowerCase()));
+                const importedRecordsBatch = [];
 
-                for (let r = 1; r < parsedRows.length; r++) {
+                for (let r = startRow; r < parsedRows.length; r++) {
                     const cols = parsedRows[r];
-                    const matricula = (cols[idxMatricula] || '').trim().toUpperCase();
-                    const licenciatura = (cols[idxLicenciatura] || '').trim();
-                    const alumno = (cols[idxAlumno] || '').trim().toUpperCase();
-                    const grupo = (cols[idxGrupo] || '').trim().toUpperCase();
-                    const estado = normalizeImportedStatus(cols[idxEstado] || 'pendiente');
-                    const incidencia = (cols[idxIncidencia] || '').trim();
-                    const accion = (cols[idxAccion] || '').trim();
-                    const comentario = (cols[idxComentario] || '').trim();
+                    const getVal = (colIdx) => (colIdx >= 0 && colIdx < cols.length ? String(cols[colIdx] || '').trim() : '');
+
+                    const matricula = getVal(idxMatricula).toUpperCase();
+                    const licenciatura = getVal(idxLicenciatura);
+                    const alumno = getVal(idxAlumno).toUpperCase();
+                    const grupo = getVal(idxGrupo).toUpperCase();
+                    const rawEstado = idxEstado >= 0 ? getVal(idxEstado) : 'pendiente';
+                    const estado = normalizeImportedStatus(rawEstado || 'pendiente');
+                    const incidencia = getVal(idxIncidencia);
+                    const accion = getVal(idxAccion);
+                    const comentario = getVal(idxComentario);
 
                     if (!matricula && !alumno) continue;
 
@@ -3461,13 +3645,18 @@
                         situacionesData[existingIdx] = payload;
                         updatedCount++;
                     } else {
-                        situacionesData.unshift(payload);
+                        importedRecordsBatch.push(payload);
                         addedCount++;
                     }
 
                     if (isFirebaseReady && currentUserAuth) {
                         setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas', recordId), payload).catch(() => {});
                     }
+                }
+
+                // Mantener exactamente el orden de filas del archivo CSV importado
+                if (importedRecordsBatch.length > 0) {
+                    situacionesData = [...importedRecordsBatch, ...situacionesData];
                 }
 
                 setTimeout(() => {
