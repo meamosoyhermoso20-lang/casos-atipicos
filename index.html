@@ -2884,9 +2884,10 @@
                     <tr class="hover:bg-slate-50">
                         <td class="py-2.5 px-4 font-medium text-slate-800">${escapeHtml(name)}</td>
                         <td class="py-2.5 px-4 text-right">
-                            <button type="button" onclick="confirmDeleteCareerByName('${encodedName}')" title="Eliminar licenciatura"
-                                class="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer">
+                            <button type="button" onclick="confirmDeleteCareerByName('${encodedName}')" title="Borrar licenciatura ahora"
+                                class="inline-flex items-center gap-1 px-2.5 py-1 text-rose-600 hover:text-white bg-rose-50 hover:bg-rose-600 border border-rose-200 hover:border-rose-600 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer">
                                 <i data-lucide="trash-2" class="w-3.5 h-3.5 pointer-events-none"></i>
+                                <span>Borrar</span>
                             </button>
                         </td>
                     </tr>
@@ -2926,21 +2927,15 @@
         window.confirmDeleteCareerByName = function(encodedName) {
             const name = decodeURIComponent(encodedName || '').trim();
             if (!name) return;
-            openConfirmDialog(
-                "¿Eliminar licenciatura del catálogo?",
-                `Se quitará "${name}" del catálogo en todos los dispositivos conectados.`,
-                async () => {
-                    const normalizedKey = name.toLowerCase();
-                    deletedCareerNames.add(normalizedKey);
-                    const remaining = getAllCareerNames().filter(c => c.trim().toLowerCase() !== normalizedKey);
-                    systemCareersData = remaining.map((itemName, idx) => ({
-                        id: 'car-' + Date.now() + '-' + idx,
-                        name: itemName
-                    }));
-                    commitGlobalMutation(`Licenciatura eliminada (${name})`);
-                    showToast("Licenciatura eliminada y sincronizada para todos.", "success");
-                }
-            );
+            const normalizedKey = name.toLowerCase();
+            deletedCareerNames.add(normalizedKey);
+            const remaining = getAllCareerNames().filter(c => c.trim().toLowerCase() !== normalizedKey);
+            systemCareersData = remaining.map((itemName, idx) => ({
+                id: 'car-' + Date.now() + '-' + idx,
+                name: itemName
+            }));
+            commitGlobalMutation(`Licenciatura eliminada (${name})`);
+            showToast(`Licenciatura "${name}" borrada y sincronizada en tiempo real.`, "success");
         };
         window.confirmDeleteCareer = window.confirmDeleteCareerByName;
 
