@@ -3414,14 +3414,22 @@
         };
 
         window.exportToCSV = function() {
-            const headers = ["NO.", "MATRÍCULA", "LICENCIATURA", "NOMBRE DEL ALUMNO", "GRUPO", "ESTADO", "INCIDENCIA", "ACCIÓN REALIZADA", "COMENTARIO DE SOLUCIÓN"];
+            const headers = [
+                "NO.",
+                "MATRÍCULA",
+                "LICENCIATURA",
+                "NOMBRE DEL ALUMNO",
+                "GRUPO",
+                "INCIDENCIA",
+                "ACCIÓN REALIZADA",
+                "COMENTARIO DE SOLUCIÓN DE LA SITUACIÓN ATÍPICA"
+            ];
             const rows = situacionesData.map((r, i) => [
                 i + 1,
                 r.matricula || '',
                 r.licenciatura || '',
                 r.alumno || '',
                 r.grupo || '',
-                r.estado || 'pendiente',
                 (r.incidencia || '').replace(/\r?\n/g, ' '),
                 (r.accion || '').replace(/\r?\n/g, ' '),
                 (r.comentario || '').replace(/\r?\n/g, ' ')
@@ -3435,13 +3443,13 @@
             link.href = URL.createObjectURL(blob);
             link.download = 'situaciones_atipicas_control_escolar.csv';
             link.click();
-            showToast("Archivo CSV exportado correctamente.", "success");
+            showToast("Archivo CSV exportado con el orden exacto de columnas.", "success");
         };
 
-        // ==================== IMPORTACIÓN MASIVA DE ARCHIVO CSV ====================
+        // ==================== IMPORTACIÓN MASIVA DE ARCHIVO EXCEL / CSV ====================
         window.triggerCSVImport = function() {
             if (sessionRole === 'viewer') {
-                showToast("Tu permiso actual no permite importar registros.", "error");
+                showToast("Tu permiso actual solo permite actualizar estados.", "error");
                 return;
             }
             const input = document.getElementById('csv-import-input');
@@ -3571,102 +3579,45 @@
                 const rawHeaders = hasExplicitHeaders ? parsedRows[headerRowIdx] : [];
                 const normHeaders = rawHeaders.map(normalizeHeaderKey);
 
-                const usedHeaderIndexes = new Set();
-                const findExactOrSafeCol = (exactKeys, partialKeys = []) => {
-                    for (const k of exactKeys) {
-                        const idx = normHeaders.findIndex((h, i) => !usedHeaderIndexes.has(i) && h === k);
-                        if (idx !== -1) {
-                            usedHeaderIndexes.add(idx);
-                            return idx;
-                        }
-                    }
-                    for (const k of partialKeys) {
-                        const idx = normHeaders.findIndex((h, i) => !usedHeaderIndexes.has(i) && h.includes(k));
-                        if (idx !== -1) {
-                            usedHeaderIndexes.add(idx);
-                            return idx;
-                        }
-                    }
-                    return -1;
-                };
-
-                // Reservar columnas de forma exclusiva y en orden estricto para evitar cruces o repetición de datos
-                const idxNo = findExactOrSafeCol(['no', 'num', 'numero', 'id', 'folio']);
-                let idxComentario = findExactOrSafeCol(
-                    ['comentariodesoluciondelasituacionatipica', 'comentariodesolucion', 'comentario', 'observaciones', 'observacion', 'seguimiento'],
-                    ['comentario', 'solucion', 'observacion']
-                );
-                let idxMatricula = findExactOrSafeCol(
-                    ['matricula', 'numerodecuenta', 'cuenta', 'numerodecontrol'],
-                    ['matricula', 'cuenta', 'control']
-                );
-                let idxLicenciatura = findExactOrSafeCol(
-                    ['licenciatura', 'carrera', 'programaacademico', 'programa'],
-                    ['licenciatura', 'carrera', 'programa']
-                );
-
-                // Detectar si el archivo trae columnas separadas para Apellido Paterno, Materno y Nombre(s)
-                const idxApPaterno = findExactOrSafeCol(['apellidopaterno', 'paterno', 'primerapellido']);
-                const idxApMaterno = findExactOrSafeCol(['apellidomaterno', 'materno', 'segundoapellido']);
-                let idxAlumno = findExactOrSafeCol(
-                    ['nombredelalumno', 'nombrecompleto', 'alumno', 'estudiante', 'nombres', 'nombre'],
-                    ['alumno', 'estudiante', 'nombre']
-                );
-
-                let idxGrupo = findExactOrSafeCol(
-                    ['grupo', 'salon', 'grado', 'cuatrimestre', 'semestre'],
-                    ['grupo', 'salon']
-                );
-                let idxEstado = findExactOrSafeCol(
-                    ['estado', 'estatus', 'status'],
-                    ['estado', 'estatus']
-                );
-                let idxIncidencia = findExactOrSafeCol(
-                    ['incidenciadetectada', 'incidencia', 'problematica', 'situacionatipica', 'motivo', 'caso'],
-                    ['incidencia', 'problematica', 'motivo']
-                );
-                let idxAccion = findExactOrSafeCol(
-                    ['accionrealizada', 'accionesrealizadas', 'accion', 'tramite', 'gestion'],
-                    ['accion', 'tramite', 'gestion']
-                );
-
                 const startRow = hasExplicitHeaders ? headerRowIdx + 1 : 0;
+                const firstDataRow = parsedRows[startRow] || [];
 
-                if (!hasExplicitHeaders) {
-                    const sampleCols = parsedRows[0] || [];
-                    const firstIsNum = /^\d+$/.test((sampleCols[0] || '').trim());
-                    const off = firstIsNum ? 1 : 0;
-                    const totalCols = sampleCols.length - off;
-                    idxMatricula = off;
-                    idxLicenciatura = off + 1;
-                    idxAlumno = off + 2;
-                    idxGrupo = off + 3;
-                    if (totalCols >= 8) {
-                        idxEstado = off + 4;
-                        idxIncidencia = off + 5;
-                        idxAccion = off + 6;
-                        idxComentario = off + 7;
+                // Detectar la columna inicial de datos (si la primera columna es "NO." o un número consecutivo 1, 2, 3...)
+                let firstColOffset = 0;
+                if (hasExplicitHeaders) {
+                    const noHeaderIdx = normHeaders.findIndex(h => ['no', 'num', 'numero', 'id', 'folio'].includes(h));
+                    const matHeaderIdx = normHeaders.findIndex(h => h.includes('matricula') || h.includes('cuenta') || h.includes('control'));
+                    if (matHeaderIdx !== -1) {
+                        firstColOffset = matHeaderIdx;
+                    } else if (noHeaderIdx !== -1) {
+                        firstColOffset = noHeaderIdx + 1;
                     } else {
-                        idxEstado = -1;
-                        idxIncidencia = off + 4;
-                        idxAccion = off + 5;
-                        idxComentario = off + 6;
+                        const firstNonEmpty = normHeaders.findIndex(h => h !== '');
+                        firstColOffset = firstNonEmpty >= 0 ? firstNonEmpty : 0;
                     }
                 } else {
-                    // Asignar cualquier columna faltante solo entre columnas vacías/no asignadas, en orden estricto
-                    const remainingCols = normHeaders
-                        .map((_, idx) => idx)
-                        .filter(idx => !usedHeaderIndexes.has(idx));
-                    const takeNextUnused = () => (remainingCols.length > 0 ? remainingCols.shift() : -1);
-
-                    if (idxMatricula === -1) idxMatricula = takeNextUnused();
-                    if (idxLicenciatura === -1) idxLicenciatura = takeNextUnused();
-                    if (idxAlumno === -1) idxAlumno = takeNextUnused();
-                    if (idxGrupo === -1) idxGrupo = takeNextUnused();
-                    if (idxIncidencia === -1) idxIncidencia = takeNextUnused();
-                    if (idxAccion === -1) idxAccion = takeNextUnused();
-                    if (idxComentario === -1) idxComentario = takeNextUnused();
+                    const firstNonEmptyCellIdx = firstDataRow.findIndex(c => String(c || '').trim() !== '');
+                    const baseIdx = firstNonEmptyCellIdx >= 0 ? firstNonEmptyCellIdx : 0;
+                    const firstVal = String(firstDataRow[baseIdx] || '').trim();
+                    firstColOffset = /^\d{1,4}$/.test(firstVal) ? baseIdx + 1 : baseIdx;
                 }
+
+                // Orden estricto columna por columna igual al encabezado de la página:
+                // [NO.] -> [MATRÍCULA] -> [LICENCIATURA] -> [NOMBRE DEL ALUMNO] -> [GRUPO] -> (opcional ESTADO) -> [INCIDENCIA] -> [ACCIÓN REALIZADA] -> [COMENTARIO DE SOLUCIÓN]
+                const idxNo = firstColOffset > 0 ? firstColOffset - 1 : -1;
+                const idxMatricula = firstColOffset;
+                const idxLicenciatura = firstColOffset + 1;
+                const idxAlumno = firstColOffset + 2;
+                const idxGrupo = firstColOffset + 3;
+
+                // Verificar si el archivo incluye una columna intermedia explícita de ESTADO entre GRUPO e INCIDENCIA
+                const headerAfterGrupo = normHeaders[firstColOffset + 4] || '';
+                const hasExplicitStatusCol = ['estado', 'estatus', 'status'].includes(headerAfterGrupo);
+
+                const idxEstado = hasExplicitStatusCol ? firstColOffset + 4 : -1;
+                const idxIncidencia = hasExplicitStatusCol ? firstColOffset + 5 : firstColOffset + 4;
+                const idxAccion = hasExplicitStatusCol ? firstColOffset + 6 : firstColOffset + 5;
+                const idxComentario = hasExplicitStatusCol ? firstColOffset + 7 : firstColOffset + 6;
 
                 let addedCount = 0;
                 let updatedCount = 0;
@@ -3675,17 +3626,19 @@
                 const importedRecordsBatch = [];
                 const seenKeysInSameFile = new Set();
 
-                // Memoria de arrastre solo para celdas combinadas de Licenciatura en Excel (cuando una carrera abarca varias filas seguidas)
+                // Memoria de arrastre solo para celdas combinadas de Licenciatura en Excel
                 let lastSeenLicenciatura = '';
 
                 for (let r = startRow; r < parsedRows.length; r++) {
                     const cols = parsedRows[r];
                     const getVal = (colIdx) => (colIdx >= 0 && colIdx < cols.length ? String(cols[colIdx] || '').replace(/\s+/g, ' ').trim() : '');
 
+                    const rawOrderNum = idxNo >= 0 ? parseInt(getVal(idxNo), 10) : NaN;
+                    const sortOrder = !Number.isNaN(rawOrderNum) ? rawOrderNum : (r - startRow + 1);
+
                     const matricula = getVal(idxMatricula).toUpperCase();
                     let licenciatura = getVal(idxLicenciatura);
-                    const nameParts = [getVal(idxApPaterno), getVal(idxApMaterno), getVal(idxAlumno)].filter(Boolean);
-                    const alumno = nameParts.join(' ').toUpperCase();
+                    const alumno = getVal(idxAlumno).toUpperCase();
                     const grupo = getVal(idxGrupo).toUpperCase();
                     const rawEstado = idxEstado >= 0 ? getVal(idxEstado) : '';
                     const estado = normalizeImportedStatus(rawEstado || 'pendiente');
@@ -3693,8 +3646,8 @@
                     const accion = getVal(idxAccion);
                     const comentario = getVal(idxComentario);
 
-                    // Ignorar filas vacías o repeticiones de encabezados intercalados en el formato
-                    if (!matricula && !alumno) continue;
+                    // Ignorar filas vacías o repeticiones de encabezados intercalados
+                    if (!matricula && !alumno && !incidencia) continue;
                     if (normalizeHeaderKey(matricula) === 'matricula' || normalizeHeaderKey(alumno) === 'nombredelalumno') continue;
 
                     if (licenciatura) {
@@ -3722,13 +3675,14 @@
 
                     const recordId = existingIdx !== -1
                         ? String(situacionesData[existingIdx].id)
-                        : ('sit-' + nowBase + '-' + r + '-' + Math.random().toString(36).slice(2, 5));
+                        : ('sit-' + nowBase + '-' + String(r).padStart(4, '0') + '-' + Math.random().toString(36).slice(2, 5));
 
                     deletedRecordIds.delete(recordId);
                     recentlyUpdatedRecordIds.add(recordId);
 
                     const payload = {
                         id: recordId,
+                        sortOrder,
                         matricula: matricula || 'SIN-MAT',
                         licenciatura: licenciatura || 'Sin Licenciatura',
                         alumno: alumno || 'SIN NOMBRE',
@@ -3753,8 +3707,11 @@
                     }
                 }
 
+                // Ordenar las filas importadas según su número de orden original (1, 2, 3...)
+                importedRecordsBatch.sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+
                 if (importedRecordsBatch.length > 0) {
-                    situacionesData = [...importedRecordsBatch, ...situacionesData];
+                    situacionesData = [...situacionesData, ...importedRecordsBatch];
                 }
 
                 setTimeout(() => {
