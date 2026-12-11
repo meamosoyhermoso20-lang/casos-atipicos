@@ -12,6 +12,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <!-- Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- SheetJS para lectura exacta de archivos Excel (.xlsx, .xls) y CSV institucionales -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <style>
         body {
             font-family: 'Inter', sans-serif;
@@ -249,10 +251,10 @@
                         <i data-lucide="trash" class="w-4 h-4"></i>
                         <span>Borrar Todos</span>
                     </button>
-                    <input type="file" id="csv-import-input" accept=".csv,text/csv" onchange="handleCSVImport(event)" class="hidden">
+                    <input type="file" id="csv-import-input" accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" onchange="handleCSVImport(event)" class="hidden">
                     <button type="button" id="btn-import-csv" onclick="triggerCSVImport()" class="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-sm font-medium transition-all flex items-center gap-2">
                         <i data-lucide="upload" class="w-4 h-4 text-indigo-600"></i>
-                        <span>Importar CSV</span>
+                        <span>Importar Excel / CSV</span>
                     </button>
                     <button onclick="exportToCSV()" class="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-sm font-medium transition-all flex items-center gap-2">
                         <i data-lucide="download" class="w-4 h-4 text-slate-500"></i>
@@ -3451,10 +3453,13 @@
 
         function parseCSVText(text) {
             const cleanText = String(text || '').replace(/^\uFEFF/, '');
-            const firstLine = cleanText.split(/\r?\n/)[0] || '';
-            const commaCount = (firstLine.match(/,/g) || []).length;
-            const semiCount = (firstLine.match(/;/g) || []).length;
-            const delimiter = semiCount > commaCount ? ';' : ',';
+            const sampleLines = cleanText.split(/\r?\n/).slice(0, 12).join('\n');
+            const commaCount = (sampleLines.match(/,/g) || []).length;
+            const semiCount = (sampleLines.match(/;/g) || []).length;
+            const tabCount = (sampleLines.match(/\t/g) || []).length;
+            let delimiter = ',';
+            if (tabCount > commaCount && tabCount > semiCount) delimiter = '\t';
+            else if (semiCount > commaCount) delimiter = ';';
 
             const rows = [];
             let row = [];
@@ -3507,9 +3512,28 @@
 
         function normalizeImportedStatus(rawStatus) {
             const s = normalizeHeaderKey(rawStatus);
-            if (s.includes('resuelto') || s.includes('solucionado') || s.includes('concluido')) return 'resuelto';
-            if (s.includes('critica') || s.includes('critico') || s.includes('urgente')) return 'critica';
+            if (s.includes('resuelto') || s.includes('solucionado') || s.includes('concluido') || s.includes('atendido') || s === 'si') return 'resuelto';
+            if (s.includes('critica') || s.includes('critico') || s.includes('urgente') || s.includes('baja')) return 'critica';
             return 'pendiente';
+        }
+
+        function detectHeaderRowIndex(rows) {
+            const headerKeywords = ['matricula', 'licenciatura', 'carrera', 'alumno', 'nombre', 'grupo', 'incidencia', 'accion', 'comentario', 'solucion'];
+            let bestRowIdx = 0;
+            let bestScore = 0;
+            const limit = Math.min(rows.length, 15);
+            for (let r = 0; r < limit; r++) {
+                const cells = (rows[r] || []).map(normalizeHeaderKey);
+                let score = 0;
+                cells.forEach(c => {
+                    if (c && headerKeywords.some(k => c.includes(k))) score++;
+                });
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestRowIdx = r;
+                }
+            }
+            return bestScore >= 2 ? bestRowIdx : -1;
         }
 
         window.handleCSVImport = async function(event) {
@@ -3518,22 +3542,35 @@
 
             try {
                 const buffer = await file.arrayBuffer();
-                let decoded = new TextDecoder('utf-8').decode(buffer);
-                // Si el CSV viene codificado en Windows-1252/Latin1 desde Excel en español, reintentar decodificación
-                if (decoded.includes('\uFFFD')) {
-                    decoded = new TextDecoder('iso-8859-1').decode(buffer);
+                const fileNameLower = (file.name || '').toLowerCase();
+                let parsedRows = [];
+
+                // Si es Excel (.xlsx / .xls) y SheetJS está cargado, leer hoja respetando columnas exactas
+                if ((fileNameLower.endsWith('.xlsx') || fileNameLower.endsWith('.xls')) && typeof XLSX !== 'undefined') {
+                    const workbook = XLSX.read(buffer, { type: 'array' });
+                    const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+                    parsedRows = XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: '' })
+                        .map(row => row.map(cell => String(cell ?? '').trim()))
+                        .filter(row => row.some(cell => cell !== ''));
+                } else {
+                    let decoded = new TextDecoder('utf-8').decode(buffer);
+                    if (decoded.includes('\uFFFD')) {
+                        decoded = new TextDecoder('iso-8859-1').decode(buffer);
+                    }
+                    parsedRows = parseCSVText(decoded);
                 }
 
-                const parsedRows = parseCSVText(decoded);
-                if (parsedRows.length < 2) {
-                    showToast("El archivo CSV está vacío o no contiene filas de datos.", "error");
+                if (parsedRows.length === 0) {
+                    showToast("El archivo está vacío o no contiene filas de datos.", "error");
                     return;
                 }
 
-                const rawHeaders = parsedRows[0];
+                // Detectar automáticamente en qué fila están los encabezados reales (ignorando títulos superiores de formato)
+                const headerRowIdx = detectHeaderRowIndex(parsedRows);
+                const hasExplicitHeaders = headerRowIdx !== -1;
+                const rawHeaders = hasExplicitHeaders ? parsedRows[headerRowIdx] : [];
                 const normHeaders = rawHeaders.map(normalizeHeaderKey);
 
-                // Buscar columna evitando colisiones (ej. "comentario de solucion de la situacion atipica" no debe confundirse con "situacion/estado")
                 const usedHeaderIndexes = new Set();
                 const findExactOrSafeCol = (exactKeys, partialKeys = []) => {
                     for (const k of exactKeys) {
@@ -3553,10 +3590,10 @@
                     return -1;
                 };
 
-                // Primero reservar NO. y COMENTARIO para evitar que palabras como "situacion" o "nombre" se crucen
+                // Reservar columnas de forma exclusiva y en orden estricto para evitar cruces o repetición de datos
                 const idxNo = findExactOrSafeCol(['no', 'num', 'numero', 'id', 'folio']);
                 let idxComentario = findExactOrSafeCol(
-                    ['comentariodesoluciondelasituacionatipica', 'comentariodesolucion', 'comentario', 'observaciones', 'observacion'],
+                    ['comentariodesoluciondelasituacionatipica', 'comentariodesolucion', 'comentario', 'observaciones', 'observacion', 'seguimiento'],
                     ['comentario', 'solucion', 'observacion']
                 );
                 let idxMatricula = findExactOrSafeCol(
@@ -3567,12 +3604,17 @@
                     ['licenciatura', 'carrera', 'programaacademico', 'programa'],
                     ['licenciatura', 'carrera', 'programa']
                 );
+
+                // Detectar si el archivo trae columnas separadas para Apellido Paterno, Materno y Nombre(s)
+                const idxApPaterno = findExactOrSafeCol(['apellidopaterno', 'paterno', 'primerapellido']);
+                const idxApMaterno = findExactOrSafeCol(['apellidomaterno', 'materno', 'segundoapellido']);
                 let idxAlumno = findExactOrSafeCol(
-                    ['nombredelalumno', 'nombrecompleto', 'alumno', 'estudiante'],
+                    ['nombredelalumno', 'nombrecompleto', 'alumno', 'estudiante', 'nombres', 'nombre'],
                     ['alumno', 'estudiante', 'nombre']
                 );
+
                 let idxGrupo = findExactOrSafeCol(
-                    ['grupo', 'salon', 'grado'],
+                    ['grupo', 'salon', 'grado', 'cuatrimestre', 'semestre'],
                     ['grupo', 'salon']
                 );
                 let idxEstado = findExactOrSafeCol(
@@ -3580,7 +3622,7 @@
                     ['estado', 'estatus']
                 );
                 let idxIncidencia = findExactOrSafeCol(
-                    ['incidenciadetectada', 'incidencia', 'problematica', 'motivo'],
+                    ['incidenciadetectada', 'incidencia', 'problematica', 'situacionatipica', 'motivo', 'caso'],
                     ['incidencia', 'problematica', 'motivo']
                 );
                 let idxAccion = findExactOrSafeCol(
@@ -3588,8 +3630,7 @@
                     ['accion', 'tramite', 'gestion']
                 );
 
-                const hasExplicitHeaders = idxMatricula !== -1 || idxAlumno !== -1 || idxIncidencia !== -1;
-                const startRow = hasExplicitHeaders ? 1 : 0;
+                const startRow = hasExplicitHeaders ? headerRowIdx + 1 : 0;
 
                 if (!hasExplicitHeaders) {
                     const sampleCols = parsedRows[0] || [];
@@ -3612,7 +3653,7 @@
                         idxComentario = off + 6;
                     }
                 } else {
-                    // Asignar cualquier columna faltante solo entre las columnas aún no asignadas, en orden izquierda -> derecha
+                    // Asignar cualquier columna faltante solo entre columnas vacías/no asignadas, en orden estricto
                     const remainingCols = normHeaders
                         .map((_, idx) => idx)
                         .filter(idx => !usedHeaderIndexes.has(idx));
@@ -3634,13 +3675,17 @@
                 const importedRecordsBatch = [];
                 const seenKeysInSameFile = new Set();
 
+                // Memoria de arrastre solo para celdas combinadas de Licenciatura en Excel (cuando una carrera abarca varias filas seguidas)
+                let lastSeenLicenciatura = '';
+
                 for (let r = startRow; r < parsedRows.length; r++) {
                     const cols = parsedRows[r];
-                    const getVal = (colIdx) => (colIdx >= 0 && colIdx < cols.length ? String(cols[colIdx] || '').trim() : '');
+                    const getVal = (colIdx) => (colIdx >= 0 && colIdx < cols.length ? String(cols[colIdx] || '').replace(/\s+/g, ' ').trim() : '');
 
                     const matricula = getVal(idxMatricula).toUpperCase();
-                    const licenciatura = getVal(idxLicenciatura);
-                    const alumno = getVal(idxAlumno).toUpperCase();
+                    let licenciatura = getVal(idxLicenciatura);
+                    const nameParts = [getVal(idxApPaterno), getVal(idxApMaterno), getVal(idxAlumno)].filter(Boolean);
+                    const alumno = nameParts.join(' ').toUpperCase();
                     const grupo = getVal(idxGrupo).toUpperCase();
                     const rawEstado = idxEstado >= 0 ? getVal(idxEstado) : '';
                     const estado = normalizeImportedStatus(rawEstado || 'pendiente');
@@ -3648,9 +3693,16 @@
                     const accion = getVal(idxAccion);
                     const comentario = getVal(idxComentario);
 
+                    // Ignorar filas vacías o repeticiones de encabezados intercalados en el formato
                     if (!matricula && !alumno) continue;
+                    if (normalizeHeaderKey(matricula) === 'matricula' || normalizeHeaderKey(alumno) === 'nombredelalumno') continue;
 
-                    // Deduplicación estricta dentro del mismo CSV y contra registros existentes
+                    if (licenciatura) {
+                        lastSeenLicenciatura = licenciatura;
+                    } else if (lastSeenLicenciatura && (matricula || alumno)) {
+                        licenciatura = lastSeenLicenciatura;
+                    }
+
                     const dedupKey = `${matricula}|${alumno}|${incidencia.toLowerCase()}`;
                     if (seenKeysInSameFile.has(dedupKey)) continue;
                     seenKeysInSameFile.add(dedupKey);
@@ -3661,7 +3713,6 @@
                         systemCareersData.push({ id: 'car-' + nowBase + '-' + r, name: licenciatura });
                     }
 
-                    // Actualizar si ya existe (por matrícula+alumno+incidencia, o por matrícula+alumno cuando no había incidencia previa)
                     const existingIdx = situacionesData.findIndex(item => {
                         const sameMat = matricula && String(item.matricula || '').trim().toUpperCase() === matricula;
                         const sameAlu = alumno && String(item.alumno || '').trim().toUpperCase() === alumno;
@@ -3683,8 +3734,8 @@
                         alumno: alumno || 'SIN NOMBRE',
                         grupo: grupo || 'S/G',
                         estado,
-                        incidencia: incidencia || 'Importado desde CSV',
-                        accion: accion || 'Pendiente de registro de acción',
+                        incidencia: incidencia || 'Sin incidencia especificada',
+                        accion: accion || 'Sin acción registrada',
                         comentario,
                         updatedAt: nowBase + r
                     };
@@ -3702,7 +3753,6 @@
                     }
                 }
 
-                // Mantener exactamente el orden de filas del archivo CSV importado
                 if (importedRecordsBatch.length > 0) {
                     situacionesData = [...importedRecordsBatch, ...situacionesData];
                 }
@@ -3713,15 +3763,15 @@
                 }, 2800);
 
                 if (addedCount === 0 && updatedCount === 0) {
-                    showToast("No se encontraron registros válidos en el CSV.", "error");
+                    showToast("No se encontraron registros válidos en el archivo.", "error");
                     return;
                 }
 
-                commitGlobalMutation(`Importación CSV (${addedCount} nuevos, ${updatedCount} actualizados)`);
-                showToast(`CSV importado: ${addedCount} nuevos y ${updatedCount} actualizados en tiempo real.`, "success");
+                commitGlobalMutation(`Importación de base (${addedCount} nuevos, ${updatedCount} actualizados)`);
+                showToast(`Base importada: ${addedCount} nuevos y ${updatedCount} actualizados en tiempo real.`, "success");
             } catch (err) {
-                console.error("Error importando CSV:", err);
-                showToast("Error al leer el archivo CSV. Verifica el formato.", "error");
+                console.error("Error importando archivo:", err);
+                showToast("Error al leer el archivo. Verifica que sea Excel (.xlsx/.xls) o CSV válido.", "error");
             } finally {
                 if (event.target) event.target.value = '';
             }
