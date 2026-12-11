@@ -251,7 +251,7 @@
                         <i data-lucide="trash-2" class="w-4 h-4"></i>
                         <span id="btn-delete-selected-label">Borrar Seleccionados (0)</span>
                     </button>
-                    <button type="button" id="btn-delete-all" onclick="confirmDeleteAllRecords()" class="px-3.5 py-2 bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 rounded-xl text-sm font-medium transition-all flex items-center gap-2">
+                    <button type="button" id="btn-delete-all" onclick="confirmDeleteAllRecords()" class="hidden px-3.5 py-2 bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 rounded-xl text-sm font-medium transition-all items-center gap-2">
                         <i data-lucide="trash" class="w-4 h-4"></i>
                         <span>Borrar Todos</span>
                     </button>
@@ -2242,7 +2242,6 @@
                 if (sessionRole === 'viewer') {
                     newRecBtn.classList.add('hidden');
                     if (importCsvBtn) importCsvBtn.classList.add('hidden');
-                    if (deleteAllBtn) deleteAllBtn.classList.add('hidden');
                     selectedRecordIds.clear();
                     updateBulkDeleteToolbar();
                     const recModal = document.getElementById('record-modal');
@@ -2253,7 +2252,15 @@
                 } else {
                     newRecBtn.classList.remove('hidden');
                     if (importCsvBtn) importCsvBtn.classList.remove('hidden');
-                    if (deleteAllBtn) deleteAllBtn.classList.remove('hidden');
+                }
+            }
+            if (deleteAllBtn) {
+                if (sessionRole === 'admin' && situacionesData.length > 0) {
+                    deleteAllBtn.classList.remove('hidden');
+                    deleteAllBtn.classList.add('flex');
+                } else {
+                    deleteAllBtn.classList.add('hidden');
+                    deleteAllBtn.classList.remove('flex');
                 }
             }
             renderTable();
@@ -2858,10 +2865,12 @@
             }
 
             if (btnAll) {
-                if (situacionesData.length === 0 || sessionRole === 'viewer') {
+                if (situacionesData.length === 0 || sessionRole !== 'admin') {
                     btnAll.classList.add('hidden');
+                    btnAll.classList.remove('flex');
                 } else {
                     btnAll.classList.remove('hidden');
+                    btnAll.classList.add('flex');
                 }
             }
 
@@ -3317,8 +3326,8 @@
         };
 
         window.confirmDeleteAllRecords = function() {
-            if (sessionRole === 'viewer') {
-                showToast("Tu permiso actual no permite eliminar registros.", "error");
+            if (sessionRole !== 'admin') {
+                showToast("Solo el Administrador tiene permiso para borrar todos los registros.", "error");
                 return;
             }
             if (situacionesData.length === 0) {
