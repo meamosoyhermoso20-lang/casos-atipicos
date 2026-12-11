@@ -301,7 +301,7 @@
                     </div>
                     <div class="flex items-center gap-2 shrink-0">
                         <span id="realtime-latency-badge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-sky-100 text-sky-800 font-mono font-bold text-[10px]">
-                            ⚡ &lt;150ms
+                            ⚡ Instantáneo
                         </span>
                         <span id="realtime-catalog-badge" class="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 font-semibold text-[10px]">
                             0 Licenciaturas • 0 Usuarios
@@ -743,14 +743,14 @@
         import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
         const ADMIN_PASSWORD = "12";
-        const PUBLIC_LIVE_BUS_TOPIC = "control-escolar-atipicas-live-bus-meamosoyhermoso20-lang-v5";
+        const PUBLIC_LIVE_BUS_TOPIC = "control-escolar-atipicas-live-bus-meamosoyhermoso20-lang-v6";
         const CLIENT_SESSION_ID = "cli-" + Math.random().toString(36).slice(2, 10) + "-" + Date.now().toString(36);
 
         let fastWebSocket = null;
         let fastWsReconnectTimer = null;
         let processedEventIds = new Set();
         let lastSyncLatencyMs = 0;
-
+        let outboxPendingSignals = [];
         let db = null;
         let auth = null;
         let currentUserAuth = null;
@@ -985,14 +985,36 @@
 
         function sendFastSignalOverAllChannels(payloadObj) {
             const serialized = JSON.stringify(payloadObj);
-            if (fastWebSocket && fastWebSocket.readyState === WebSocket.OPEN) {
-                try { fastWebSocket.send(serialized); } catch (e) {}
+            // 1. BroadcastChannel + localStorage event: sincronización < 5ms entre pestañas/ventanas del mismo navegador
+            if (localBroadcastChannel) {
+                try { localBroadcastChannel.postMessage({ type: 'FAST_BUS_SIGNAL', signal: payloadObj }); } catch (e) {}
             }
+            try {
+                localStorage.setItem('CE_INSTANT_SIGNAL_PULSE_V6', serialized);
+            } catch (e) {}
+
+            // 2. WebSocket persistente bidireccional: sincronización instantánea entre todos los equipos en red
+            if (fastWebSocket && fastWebSocket.readyState === WebSocket.OPEN) {
+                try {
+                    fastWebSocket.send(serialized);
+                } catch (e) {
+                    outboxPendingSignals.push(serialized);
+                }
+            } else {
+                outboxPendingSignals.push(serialized);
+                if (outboxPendingSignals.length > 30) outboxPendingSignals.shift();
+                if (!fastWebSocket || fastWebSocket.readyState === WebSocket.CLOSED) {
+                    connectPersistentWebSocketBus();
+                }
+            }
+
+            // 3. HTTP Push paralelo con keepalive para respaldo inmediato en la nube
             fetchWithTimeout(`https://ntfy.sh/${encodeURIComponent(PUBLIC_LIVE_BUS_TOPIC)}`, {
                 method: 'POST',
-                headers: { 'Title': 'ControlEscolarFastSync', 'Priority': 'urgent' },
+                keepalive: true,
+                headers: { 'Title': 'ControlEscolarInstantSync', 'Priority': 'urgent' },
                 body: serialized
-            }, 1800).catch(() => {});
+            }, 1600).catch(() => {});
         }
 
         function applyRemoteLiveFieldDraft(draft) {
@@ -1084,17 +1106,14 @@
                     accion: document.getElementById('field-accion')?.value || '',
                     comentario: document.getElementById('field-comentario')?.value || ''
                 };
-                if (localBroadcastChannel) {
-                    try { localBroadcastChannel.postMessage({ type: 'LIVE_FIELD_DRAFT', draft }); } catch (e) {}
-                }
                 sendFastSignalOverAllChannels({
-                    eventId: `draft-${CLIENT_SESSION_ID}-${Date.now()}`,
+                    eventId: `draft-${CLIENT_SESSION_ID}-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
                     sender: CLIENT_SESSION_ID,
                     sentAt: Date.now(),
                     type: 'LIVE_FIELD_DRAFT',
                     draft
                 });
-            }, 85);
+            }, 25);
         };
 
         function applyRemoteSelectionState(signal) {
@@ -1115,18 +1134,8 @@
         function broadcastLiveSelectionChange() {
             const idsArr = Array.from(selectedRecordIds);
             const author = sessionUser?.fullname || 'Usuario';
-            if (localBroadcastChannel) {
-                try {
-                    localBroadcastChannel.postMessage({
-                        type: 'LIVE_SELECTION_SYNC',
-                        sender: CLIENT_SESSION_ID,
-                        by: author,
-                        selectedIds: idsArr
-                    });
-                } catch (e) {}
-            }
             sendFastSignalOverAllChannels({
-                eventId: `sel-${CLIENT_SESSION_ID}-${Date.now()}`,
+                eventId: `sel-${CLIENT_SESSION_ID}-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
                 sender: CLIENT_SESSION_ID,
                 sentAt: Date.now(),
                 type: 'LIVE_SELECTION_SYNC',
@@ -1664,6 +1673,11 @@
                 return;
             }
 
+            if (signal.type === 'LIVE_VIEW_STATE_SYNC') {
+                applyRemoteViewStateSync(signal);
+                return;
+            }
+
             const sigRev = Number(signal.revision || signal.deployedVersion || 0);
             const sigTs = Number(signal.updatedAt || 0);
             const isNewerSignal = sigRev > currentStateRevision || sigTs > lastAppliedUpdatedAt;
@@ -1721,7 +1735,11 @@
                 const wsUrl = `wss://ntfy.sh/${encodeURIComponent(PUBLIC_LIVE_BUS_TOPIC)}/ws?since=5s`;
                 fastWebSocket = new WebSocket(wsUrl);
                 fastWebSocket.onopen = () => {
-                    updateServerLiveBadge(true, `WebSocket En Vivo v${deployedVersionNumber} • Todos sincronizados`, 15);
+                    updateServerLiveBadge(true, `WebSocket Instantáneo v${deployedVersionNumber} • Todas las páginas sincronizadas`, 8);
+                    while (outboxPendingSignals.length > 0 && fastWebSocket.readyState === WebSocket.OPEN) {
+                        const pendingMsg = outboxPendingSignals.shift();
+                        try { fastWebSocket.send(pendingMsg); } catch (e) { break; }
+                    }
                 };
                 fastWebSocket.onmessage = async (ev) => {
                     try {
@@ -1734,7 +1752,7 @@
                     } catch (e) {}
                 };
                 fastWebSocket.onclose = () => {
-                    fastWsReconnectTimer = setTimeout(connectPersistentWebSocketBus, 800);
+                    fastWsReconnectTimer = setTimeout(connectPersistentWebSocketBus, 350);
                 };
                 fastWebSocket.onerror = () => {
                     try { fastWebSocket.close(); } catch (e) {}
@@ -2061,22 +2079,34 @@
 
             try {
                 if ('BroadcastChannel' in window) {
-                    localBroadcastChannel = new BroadcastChannel('control_escolar_sync_global_v3');
-                    localBroadcastChannel.onmessage = (ev) => {
-                        if (ev.data && ev.data.type === 'LIVE_FIELD_DRAFT' && ev.data.draft) {
+                    localBroadcastChannel = new BroadcastChannel('control_escolar_sync_global_v6');
+                    localBroadcastChannel.onmessage = async (ev) => {
+                        if (!ev.data) return;
+                        if (ev.data.type === 'FAST_BUS_SIGNAL' && ev.data.signal) {
+                            await processIncomingBusSignal(ev.data.signal);
+                            return;
+                        }
+                        if (ev.data.type === 'LIVE_FIELD_DRAFT' && ev.data.draft) {
                             applyRemoteLiveFieldDraft(ev.data.draft);
                             return;
                         }
-                        if (ev.data && ev.data.type === 'LIVE_SELECTION_SYNC') {
+                        if (ev.data.type === 'LIVE_SELECTION_SYNC') {
                             applyRemoteSelectionState(ev.data);
                             return;
                         }
-                        if (ev.data && ev.data.type === 'STATE_SYNC' && ev.data.snap) {
-                            applyIncomingStateSnapshot(ev.data.snap, "Sincronizado entre pestañas", Boolean(sessionUser));
+                        if (ev.data.type === 'STATE_SYNC' && ev.data.snap) {
+                            applyIncomingStateSnapshot(ev.data.snap, "Sincronizado al instante entre ventanas", Boolean(sessionUser));
                         }
                     };
                 }
-                window.addEventListener('storage', (ev) => {
+                window.addEventListener('storage', async (ev) => {
+                    if (ev.key === 'CE_INSTANT_SIGNAL_PULSE_V6' && ev.newValue) {
+                        try {
+                            const sig = JSON.parse(ev.newValue);
+                            await processIncomingBusSignal(sig);
+                        } catch (e) {}
+                        return;
+                    }
                     if (ev.key === 'CE_GLOBAL_STATE_SNAPSHOT_V3' && ev.newValue) {
                         try {
                             const parsed = JSON.parse(ev.newValue);
@@ -2125,7 +2155,7 @@
 
             await Promise.race([
                 Promise.allSettled([busHistoryPromise, ghPromise, firestoreHydratedPromise]),
-                new Promise(r => setTimeout(r, 3200))
+                new Promise(r => setTimeout(r, 2800))
             ]);
             persistStateSnapshotLocally(false);
             updateLoginGlobalSyncStatus(false);
@@ -2206,6 +2236,57 @@
             }
         };
 
+        function broadcastLiveViewState() {
+            const searchVal = document.getElementById('search-input')?.value || '';
+            const licVal = document.getElementById('filter-licenciatura')?.value || '';
+            const grpVal = document.getElementById('filter-grupo')?.value || '';
+            sendFastSignalOverAllChannels({
+                eventId: `view-${CLIENT_SESSION_ID}-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+                sender: CLIENT_SESSION_ID,
+                sentAt: Date.now(),
+                type: 'LIVE_VIEW_STATE_SYNC',
+                by: sessionUser?.fullname || 'Usuario',
+                statusFilter: activeStatusFilter,
+                searchQuery: searchVal,
+                licFilter: licVal,
+                grpFilter: grpVal
+            });
+        }
+
+        function applyRemoteViewStateSync(signal) {
+            if (!signal || signal.sender === CLIENT_SESSION_ID) return;
+            const searchEl = document.getElementById('search-input');
+            const licEl = document.getElementById('filter-licenciatura');
+            const grpEl = document.getElementById('filter-grupo');
+            const clearBtn = document.getElementById('btn-clear-search');
+
+            if (searchEl && document.activeElement !== searchEl && signal.searchQuery !== undefined) {
+                searchEl.value = signal.searchQuery;
+                if (clearBtn) {
+                    clearBtn.classList.toggle('hidden', !signal.searchQuery.trim());
+                }
+            }
+            if (licEl && document.activeElement !== licEl && signal.licFilter !== undefined) {
+                licEl.value = signal.licFilter;
+            }
+            if (grpEl && document.activeElement !== grpEl && signal.grpFilter !== undefined) {
+                grpEl.value = signal.grpFilter;
+            }
+            if (signal.statusFilter && signal.statusFilter !== activeStatusFilter) {
+                activeStatusFilter = signal.statusFilter;
+                ['all', 'resuelto', 'pendiente', 'critica'].forEach(key => {
+                    const card = document.getElementById('kpi-card-' + key);
+                    if (!card) return;
+                    card.className = key === activeStatusFilter
+                        ? "bg-white p-4 rounded-2xl border-2 border-indigo-500 ring-2 ring-indigo-500/15 shadow-sm flex items-center justify-between cursor-pointer hover:shadow-md transition-all select-none"
+                        : "bg-white p-4 rounded-2xl border-2 border-slate-200/80 shadow-sm flex items-center justify-between cursor-pointer hover:border-indigo-300 hover:shadow-md transition-all select-none";
+                });
+            }
+            updateResetFiltersVisibility();
+            renderTable();
+            updateServerLiveBadge(true, `Vista sincronizada en vivo por ${signal.by || 'Usuario'}`, 10);
+        }
+
         function updateResetFiltersVisibility() {
             const btn = document.getElementById('btn-reset-all-filters');
             if (!btn) return;
@@ -2234,7 +2315,7 @@
             setStatusFilter('all');
         };
 
-        function setStatusFilter(status) {
+        function setStatusFilter(status, silentBroadcast = false) {
             activeStatusFilter = status;
             ['all', 'resuelto', 'pendiente', 'critica'].forEach(key => {
                 const card = document.getElementById('kpi-card-' + key);
@@ -2247,12 +2328,14 @@
             });
             updateResetFiltersVisibility();
             renderTable();
+            if (!silentBroadcast) broadcastLiveViewState();
         }
         window.setStatusFilter = setStatusFilter;
 
         window.handleFilterChange = function() {
             updateResetFiltersVisibility();
             renderTable();
+            broadcastLiveViewState();
         };
 
         window.handleSearchInput = function() {
@@ -2267,6 +2350,7 @@
             }
             updateResetFiltersVisibility();
             renderTable();
+            broadcastLiveViewState();
         };
 
         window.clearSearchInput = function() {
@@ -2279,6 +2363,7 @@
             if (clearBtn) clearBtn.classList.add('hidden');
             updateResetFiltersVisibility();
             renderTable();
+            broadcastLiveViewState();
         };
 
         function normalizeSearchText(str) {
