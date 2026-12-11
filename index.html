@@ -746,6 +746,7 @@
         let systemCareersData = [];
         let deletedRecordIds = new Set();
         let deletedUserIds = new Set();
+        let deletedCareerNames = new Set();
         let githubConfig = null;
         let isFirebaseReady = false;
         let activeStatusFilter = 'all';
@@ -1149,7 +1150,7 @@
             if (EMBEDDED_INITIAL_SNAPSHOT) {
                 applyIncomingStateSnapshot(EMBEDDED_INITIAL_SNAPSHOT, "Snapshot incrustado");
             }
-            if (systemCareersData.length === 0) {
+            if (systemCareersData.length === 0 && deletedCareerNames.size === 0) {
                 systemCareersData = DEFAULT_CAREERS.map((name, i) => ({ id: 'def-' + i, name }));
             }
             if (situacionesData.length === 0 && !githubConfig && typeof __firebase_config === 'undefined') {
@@ -1168,7 +1169,8 @@
                     usuariosOperativos: systemUsersData,
                     licenciaturas: systemCareersData,
                     deletedRecordIds: Array.from(deletedRecordIds),
-                    deletedUserIds: Array.from(deletedUserIds)
+                    deletedUserIds: Array.from(deletedUserIds),
+                    deletedCareerNames: Array.from(deletedCareerNames)
                 };
                 try {
                     localStorage.setItem('CE_GLOBAL_STATE_SNAPSHOT_V3', JSON.stringify(snap));
@@ -1298,6 +1300,9 @@
             if (Array.isArray(snap.deletedUserIds)) {
                 snap.deletedUserIds.forEach(id => deletedUserIds.add(String(id)));
             }
+            if (Array.isArray(snap.deletedCareerNames)) {
+                snap.deletedCareerNames.forEach(name => deletedCareerNames.add(String(name).toLowerCase()));
+            }
 
             // Fusión anti-regresión por registro: conservar siempre la versión más reciente de cada fila y respetar eliminaciones
             if (Array.isArray(snap.situaciones)) {
@@ -1356,9 +1361,18 @@
             }
 
             if (Array.isArray(snap.licenciaturas)) {
-                systemCareersData = snap.licenciaturas.map((item, idx) =>
-                    typeof item === 'string' ? { id: 'car-' + idx, name: item } : item
-                );
+                const seenCareers = new Set();
+                const normalizedCareers = [];
+                snap.licenciaturas.forEach((item, idx) => {
+                    const name = (typeof item === 'string' ? item : item?.name || '').trim();
+                    const id = typeof item === 'string' ? ('car-' + idx) : (item?.id || ('car-' + idx));
+                    if (!name) return;
+                    const key = name.toLowerCase();
+                    if (deletedCareerNames.has(key) || seenCareers.has(key)) return;
+                    seenCareers.add(key);
+                    normalizedCareers.push({ id, name });
+                });
+                systemCareersData = normalizedCareers;
             }
 
             if (incomingRev > currentStateRevision) {
@@ -1374,16 +1388,29 @@
                 deployedVersionNumber = incomingVer;
             }
 
-            // Sincronizar sesión activa sin expulsar innecesariamente si el usuario conectado sigue existiendo o actualizando su perfil
+            // Sincronizar sesión activa y permisos en vivo si el usuario conectado fue modificado o eliminado por el Administrador
             if (sessionUser && sessionRole !== 'admin') {
                 const updatedMe = systemUsersData.find(u => String(u.id) === String(sessionUser.id));
                 if (updatedMe) {
+                    const prevRole = sessionRole;
+                    const prevName = sessionUser.fullname;
                     sessionUser = updatedMe;
                     sessionRole = updatedMe.role || 'editor';
                     saveActiveSessionPersistence();
                     ensureGithubTokenAvailable();
                     const nameEl = document.getElementById('current-user-name');
+                    const roleEl = document.getElementById('current-user-role');
+                    const roleLabels = {
+                        admin: 'Administrador • Acceso Total',
+                        editor: 'Editor Operativo',
+                        viewer: 'Operador de Estado'
+                    };
                     if (nameEl) nameEl.textContent = sessionUser.fullname || 'Usuario';
+                    if (roleEl) roleEl.textContent = roleLabels[sessionRole] || 'Operador';
+                    applyRolePermissionsToUI();
+                    if (prevRole !== sessionRole || prevName !== sessionUser.fullname) {
+                        showToast(`Tus permisos se actualizaron en vivo: ${roleLabels[sessionRole] || sessionRole}`, "info");
+                    }
                 } else if (systemUsersData.length > 0 && Array.isArray(snap.deletedUserIds) && snap.deletedUserIds.includes(String(sessionUser.id))) {
                     showToast("Tu usuario fue revocado por el Administrador.", "error");
                     window.logout();
@@ -1396,11 +1423,7 @@
             updateLoginGlobalSyncStatus(false);
             updateLicenciaturaFilter();
             updateGrupoFilter();
-            const modalEl = document.getElementById('record-modal');
-            const modalOpen = modalEl && !modalEl.classList.contains('hidden');
-            if (!modalOpen) {
-                updateRecordCareerSelect('');
-            }
+            updateRecordCareerSelect('');
             updateDashboardStats();
             renderTable();
             renderUsersTable();
@@ -1871,10 +1894,12 @@
 
         function getAllCareerNames() {
             const set = new Set();
-            DEFAULT_CAREERS.forEach(c => set.add(c));
+            DEFAULT_CAREERS.forEach(c => {
+                if (!deletedCareerNames.has(c.toLowerCase())) set.add(c);
+            });
             systemCareersData.forEach(c => {
-                const name = typeof c === 'string' ? c : c.name;
-                if (name) set.add(name);
+                const name = (typeof c === 'string' ? c : c.name || '').trim();
+                if (name && !deletedCareerNames.has(name.toLowerCase())) set.add(name);
             });
             situacionesData.forEach(r => {
                 if (r.licenciatura) set.add(r.licenciatura);
@@ -1965,6 +1990,7 @@
                     licenciaturas: systemCareersData,
                     deletedRecordIds: Array.from(deletedRecordIds),
                     deletedUserIds: Array.from(deletedUserIds),
+                    deletedCareerNames: Array.from(deletedCareerNames),
                     ghConfig: (githubConfig && githubConfig.owner && githubConfig.repo)
                         ? { owner: githubConfig.owner, repo: githubConfig.repo, path: githubConfig.path || 'data/situaciones_atipicas.json', token: githubConfig.token || '' }
                         : null,
@@ -2000,6 +2026,29 @@
             }
         };
 
+        function applyRolePermissionsToUI() {
+            const adminBtn = document.getElementById('btn-open-admin-panel');
+            const newRecBtn = document.getElementById('btn-new-record');
+            if (sessionRole === 'admin') {
+                if (adminBtn) {
+                    adminBtn.classList.remove('hidden');
+                    adminBtn.classList.add('inline-flex');
+                }
+            } else if (adminBtn) {
+                adminBtn.classList.add('hidden');
+                adminBtn.classList.remove('inline-flex');
+            }
+
+            if (newRecBtn) {
+                if (sessionRole === 'viewer') {
+                    newRecBtn.classList.add('hidden');
+                } else {
+                    newRecBtn.classList.remove('hidden');
+                }
+            }
+            renderTable();
+        }
+
         async function enterApplication(isAutoRestore = false) {
             saveActiveSessionPersistence();
             document.getElementById('login-screen').classList.add('hidden');
@@ -2013,17 +2062,7 @@
             };
             document.getElementById('current-user-role').textContent = roleLabels[sessionRole] || 'Operador';
 
-            const adminBtn = document.getElementById('btn-open-admin-panel');
-            const newRecBtn = document.getElementById('btn-new-record');
-            if (sessionRole === 'admin') {
-                adminBtn.classList.remove('hidden');
-                adminBtn.classList.add('inline-flex');
-            } else {
-                adminBtn.classList.add('hidden');
-                adminBtn.classList.remove('inline-flex');
-            }
-
-            newRecBtn.classList.remove('hidden');
+            applyRolePermissionsToUI();
             ensureGithubTokenAvailable();
 
             updateLicenciaturaFilter();
@@ -2234,6 +2273,7 @@
                 licenciaturas: systemCareersData,
                 deletedRecordIds: Array.from(deletedRecordIds),
                 deletedUserIds: Array.from(deletedUserIds),
+                deletedCareerNames: Array.from(deletedCareerNames),
                 ghConfig: (githubConfig && githubConfig.owner && githubConfig.repo)
                     ? { owner: githubConfig.owner, repo: githubConfig.repo, path: githubConfig.path || 'data/situaciones_atipicas.json', token: githubConfig.token || '' }
                     : null,
@@ -2244,10 +2284,7 @@
             updateLoginGlobalSyncStatus(false);
             updateLicenciaturaFilter();
             updateGrupoFilter();
-            const modalOpen = !document.getElementById('record-modal')?.classList.contains('hidden');
-            if (!modalOpen) {
-                updateRecordCareerSelect('');
-            }
+            updateRecordCareerSelect('');
             updateDashboardStats();
             renderTable();
             renderUsersTable();
@@ -2345,6 +2382,7 @@
             }
 
             if (licSelect === '__custom__' && licCustom) {
+                deletedCareerNames.delete(licCustom.toLowerCase());
                 const exists = systemCareersData.some(c => (typeof c === 'string' ? c : c.name).toLowerCase() === licCustom.toLowerCase());
                 if (!exists) {
                     systemCareersData.push({ id: 'car-' + Date.now(), name: licCustom });
@@ -2594,6 +2632,7 @@
             e.preventDefault();
             const name = document.getElementById('sys-career-name').value.trim();
             if (!name) return;
+            deletedCareerNames.delete(name.toLowerCase());
             const exists = systemCareersData.some(c => (typeof c === 'string' ? c : c.name).toLowerCase() === name.toLowerCase());
             if (exists) {
                 showToast("Esa licenciatura ya está registrada.", "error");
@@ -2602,7 +2641,7 @@
             systemCareersData.push({ id: 'car-' + Date.now(), name });
             document.getElementById('career-admin-form').reset();
             commitGlobalMutation(`Nueva licenciatura (${name})`);
-            showToast("Licenciatura agregada y sincronizada.", "success");
+            showToast("Licenciatura agregada y sincronizada en tiempo real.", "success");
         };
 
         window.confirmDeleteCareer = function(id) {
@@ -2610,11 +2649,12 @@
             const name = target ? (typeof target === 'string' ? target : target.name) : id;
             openConfirmDialog(
                 "¿Eliminar licenciatura del catálogo?",
-                `Se quitará "${name}" del catálogo de nuevas capturas.`,
+                `Se quitará "${name}" del catálogo en todos los dispositivos conectados.`,
                 async () => {
+                    if (name) deletedCareerNames.add(String(name).toLowerCase());
                     systemCareersData = systemCareersData.filter(c => String(typeof c === 'string' ? c : c.id) !== String(id));
                     commitGlobalMutation(`Licenciatura eliminada (${name})`);
-                    showToast("Licenciatura eliminada del catálogo.", "success");
+                    showToast("Licenciatura eliminada y sincronizada para todos.", "success");
                 }
             );
         };
@@ -2691,6 +2731,7 @@
                             usuariosOperativos: syncedUsers,
                             deletedRecordIds: Array.from(deletedRecordIds),
                             deletedUserIds: Array.from(deletedUserIds),
+                            deletedCareerNames: Array.from(deletedCareerNames),
                             ghConfig: { owner, repo, path: cleanPath, token }
                         };
 
@@ -2791,7 +2832,8 @@
                 usuariosOperativos: systemUsersData,
                 licenciaturas: systemCareersData.map(c => typeof c === 'string' ? c : c.name),
                 deletedRecordIds: Array.from(deletedRecordIds),
-                deletedUserIds: Array.from(deletedUserIds)
+                deletedUserIds: Array.from(deletedUserIds),
+                deletedCareerNames: Array.from(deletedCareerNames)
             };
 
             let rawHtml = BASE_HTML_TEMPLATE;
