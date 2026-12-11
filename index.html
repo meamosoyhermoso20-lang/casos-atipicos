@@ -70,8 +70,8 @@
             </div>
 
             <div class="p-8">
-                <!-- Formulario Único de Acceso por Código -->
-                <form id="form-login-unified" onsubmit="handleUnifiedLogin(event)" class="space-y-4">
+                    <!-- Formulario Único de Acceso por Código -->
+                <form id="form-login-unified" onsubmit="handleUnifiedLogin(event); return false;" class="space-y-4">
                     <div>
                         <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1.5">Código de Acceso</label>
                         <div class="relative">
@@ -87,7 +87,7 @@
                         </div>
                         <p class="text-[11px] text-slate-400 mt-1.5">El sistema identificará automáticamente su perfil y permisos asignados.</p>
                     </div>
-                    <button type="submit" id="btn-login-submit" class="w-full py-3 px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl text-sm shadow-md shadow-indigo-600/20 transition-all flex items-center justify-center gap-2">
+                    <button type="submit" id="btn-login-submit" onclick="if(!document.getElementById('form-login-unified').checkValidity()) return; handleUnifiedLogin(event);" class="w-full py-3 px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl text-sm shadow-md shadow-indigo-600/20 transition-all flex items-center justify-center gap-2">
                         <i data-lucide="log-in" class="w-4 h-4"></i>
                         <span id="btn-login-submit-text">Ingresar a mi Perfil</span>
                     </button>
@@ -2210,103 +2210,102 @@
             await window.forceGlobalServerSync(false);
         };
 
-        async function initAppStorage() {
-            loadSavedGithubConfigLocal();
-            loadLocalStateSnapshot();
-            updateGithubConfigUI();
-            updateLoginGlobalSyncStatus(true);
+        function applyRolePermissionsToUI() {
+            const adminBtn = document.getElementById('btn-open-admin-panel');
+            const newRecBtn = document.getElementById('btn-new-record');
+            const importCsvBtn = document.getElementById('btn-import-csv');
+            const deleteAllBtn = document.getElementById('btn-delete-all');
+            const roleLabels = {
+                admin: 'Administrador • Acceso Total',
+                editor: 'Editor Operativo',
+                viewer: 'Operador de Estado'
+            };
+            const roleEl = document.getElementById('current-user-role');
+            if (roleEl && sessionRole) {
+                roleEl.textContent = roleLabels[sessionRole] || 'Operador';
+            }
 
-            try {
-                if ('BroadcastChannel' in window) {
-                    localBroadcastChannel = new BroadcastChannel('control_escolar_sync_global_v6');
-                    localBroadcastChannel.onmessage = (ev) => {
-                        if (ev.data && ev.data.type === 'FAST_BUS_SIGNAL' && ev.data.signal) {
-                            processIncomingBusSignal(ev.data.signal);
-                            return;
-                        }
-                        if (ev.data && ev.data.type === 'STATE_SYNC' && ev.data.snap) {
-                            applyIncomingStateSnapshot(ev.data.snap, "Sincronizado entre pestañas", Boolean(sessionUser));
-                        }
-                    };
+            if (sessionRole === 'admin') {
+                if (adminBtn) {
+                    adminBtn.classList.remove('hidden');
+                    adminBtn.classList.add('inline-flex');
                 }
-                window.addEventListener('storage', (ev) => {
-                    if (ev.key === 'CE_INSTANT_SIGNAL_PULSE_V6' && ev.newValue) {
-                        try {
-                            const signal = JSON.parse(ev.newValue);
-                            processIncomingBusSignal(signal);
-                        } catch (e) {}
-                        return;
-                    }
-                    if (ev.key === 'CE_GLOBAL_STATE_SNAPSHOT_V3' && ev.newValue) {
-                        try {
-                            const parsed = JSON.parse(ev.newValue);
-                            applyIncomingStateSnapshot(parsed, "Sincronizado en navegador", Boolean(sessionUser));
-                        } catch (e) {}
-                    }
-                });
-            } catch (e) {}
+            } else {
+                if (adminBtn) {
+                    adminBtn.classList.add('hidden');
+                    adminBtn.classList.remove('inline-flex');
+                }
+                closeAdminModal();
+            }
 
-            startRealtimePushStream();
-            const initialBusPromise = pollRealtimeBusFallback('12h');
-            const ghPromise = fetchLatestFromGithubQuietly();
-            syncUrlHashWithGithubConfig();
-
-            let firestoreHydratedPromise = Promise.resolve();
-            try {
-                if (typeof __firebase_config !== 'undefined' && __firebase_config) {
-                    const firebaseConfig = JSON.parse(__firebase_config);
-                    const app = initializeApp(firebaseConfig);
-                    auth = getAuth(app);
-                    db = getFirestore(app);
-
-                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-                        await signInWithCustomToken(auth, __initial_auth_token);
-                    } else {
-                        await signInAnonymously(auth);
+            if (newRecBtn) {
+                if (sessionRole === 'viewer') {
+                    newRecBtn.classList.add('hidden');
+                    if (importCsvBtn) importCsvBtn.classList.add('hidden');
+                    if (deleteAllBtn) deleteAllBtn.classList.add('hidden');
+                    selectedRecordIds.clear();
+                    updateBulkDeleteToolbar();
+                    const recModal = document.getElementById('record-modal');
+                    const recId = document.getElementById('record-id')?.value;
+                    if (recModal && !recModal.classList.contains('hidden') && !recId) {
+                        closeRecordModal();
                     }
-                    firestoreHydratedPromise = new Promise((resolve) => {
-                        onAuthStateChanged(auth, async (user) => {
-                            currentUserAuth = user;
-                            if (user) {
-                                isFirebaseReady = true;
-                                updateServerLiveBadge(true, `Versión Actual v${deployedVersionNumber} • Consolidada`);
-                                setupRealtimeListeners();
-                                await window.forceGlobalServerSync(true);
-                            }
-                            resolve();
-                        });
-                    });
                 } else {
-                    updateServerLiveBadge(true, `Versión Actual v${deployedVersionNumber} • Consolidada`);
+                    newRecBtn.classList.remove('hidden');
+                    if (importCsvBtn) importCsvBtn.classList.remove('hidden');
+                    if (deleteAllBtn) deleteAllBtn.classList.remove('hidden');
                 }
-            } catch (err) {
-                updateServerLiveBadge(true, `Versión Actual v${deployedVersionNumber} • Respaldo Activo`);
             }
-
-            await Promise.race([
-                Promise.allSettled([initialBusPromise, ghPromise, firestoreHydratedPromise]),
-                new Promise(r => setTimeout(r, 2800))
-            ]);
-            persistStateSnapshotLocally(false);
-            updateLoginGlobalSyncStatus(false);
-            updateLicenciaturaFilter();
-            updateGrupoFilter();
-            updateRecordCareerSelect();
-            updateDashboardStats();
             renderTable();
-            renderUsersTable();
-            renderCareersTable();
-            updateCatalogAndPermissionsBadge();
-            startRealtimeGlobalSync();
-
-            if (restoreActiveSessionIfPresent()) {
-                await enterApplication(true);
-            }
         }
-        window.initAppStorage = initAppStorage;
+
+        async function enterApplication(isAutoRestore = false) {
+            saveActiveSessionPersistence();
+            const loginScreen = document.getElementById('login-screen');
+            const appScreen = document.getElementById('app-screen');
+            if (loginScreen) loginScreen.classList.add('hidden');
+            if (appScreen) appScreen.classList.remove('hidden');
+
+            const userNameEl = document.getElementById('current-user-name');
+            if (userNameEl) userNameEl.textContent = sessionUser?.fullname || 'Usuario';
+            const roleLabels = {
+                admin: 'Administrador • Acceso Total',
+                editor: 'Editor Operativo',
+                viewer: 'Operador de Estado'
+            };
+            const userRoleEl = document.getElementById('current-user-role');
+            if (userRoleEl) userRoleEl.textContent = roleLabels[sessionRole] || 'Operador';
+
+            try {
+                applyRolePermissionsToUI();
+                ensureGithubTokenAvailable();
+                updateLicenciaturaFilter();
+                updateGrupoFilter();
+                updateRecordCareerSelect();
+                updateDashboardStats();
+                renderTable();
+                if (window.lucide) window.lucide.createIcons();
+            } catch (uiErr) {
+                console.warn("Aviso al renderizar vista inicial:", uiErr);
+            }
+
+            if (!isAutoRestore) {
+                showToast(`Bienvenido, ${sessionUser?.fullname || 'Usuario'} • Sincronización continua activa`, "success");
+            }
+
+            updateServerLiveBadge(true, "Sincronizando cambios en vivo...");
+            window.forceGlobalServerSync(true).then(() => {
+                updateLicenciaturaFilter();
+                updateGrupoFilter();
+                updateRecordCareerSelect();
+                updateDashboardStats();
+                renderTable();
+                if (window.lucide) window.lucide.createIcons();
+            }).catch(() => {});
+        }
 
         window.handleUnifiedLogin = async function(e) {
-            e.preventDefault();
+            if (e && typeof e.preventDefault === 'function') e.preventDefault();
             const codeInput = document.getElementById('access-code');
             const submitBtn = document.getElementById('btn-login-submit');
             const submitText = document.getElementById('btn-login-submit-text');
@@ -2332,11 +2331,17 @@
                 updateLoginGlobalSyncStatus(true);
 
                 try {
-                    await window.forceGlobalServerSync(true);
+                    await Promise.race([
+                        window.forceGlobalServerSync(true),
+                        new Promise(r => setTimeout(r, 2200))
+                    ]);
                     matched = findMatchingUser();
 
                     if (!matched && isFirebaseReady && db && currentUserAuth) {
-                        const usersSnap = await getDocs(collection(db, 'artifacts', appId, 'public', 'data', 'usuarios_sistema'));
+                        const usersSnap = await Promise.race([
+                            getDocs(collection(db, 'artifacts', appId, 'public', 'data', 'usuarios_sistema')),
+                            new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 1800))
+                        ]);
                         usersSnap.forEach(docItem => {
                             const uData = { id: docItem.id, ...docItem.data() };
                             if (!deletedUserIds.has(String(uData.id)) && !systemUsersData.some(x => String(x.id) === String(uData.id))) {
@@ -2345,6 +2350,8 @@
                         });
                         matched = findMatchingUser();
                     }
+                } catch (syncErr) {
+                    console.warn("Aviso verificando usuario remoto:", syncErr);
                 } finally {
                     if (submitBtn) submitBtn.disabled = false;
                     if (submitText) submitText.textContent = "Ingresar a mi Perfil";
@@ -4384,6 +4391,98 @@
                 if (event.target) event.target.value = '';
             }
         };
+
+        async function initAppStorage() {
+            loadSavedGithubConfigLocal();
+            loadLocalStateSnapshot();
+            updateGithubConfigUI();
+            updateLoginGlobalSyncStatus(true);
+
+            try {
+                if ('BroadcastChannel' in window) {
+                    localBroadcastChannel = new BroadcastChannel('control_escolar_sync_global_v6');
+                    localBroadcastChannel.onmessage = (ev) => {
+                        if (ev.data && ev.data.type === 'FAST_BUS_SIGNAL' && ev.data.signal) {
+                            processIncomingBusSignal(ev.data.signal);
+                            return;
+                        }
+                        if (ev.data && ev.data.type === 'STATE_SYNC' && ev.data.snap) {
+                            applyIncomingStateSnapshot(ev.data.snap, "Sincronizado entre pestañas", Boolean(sessionUser));
+                        }
+                    };
+                }
+                window.addEventListener('storage', (ev) => {
+                    if (ev.key === 'CE_INSTANT_SIGNAL_PULSE_V6' && ev.newValue) {
+                        try {
+                            const sig = JSON.parse(ev.newValue);
+                            processIncomingBusSignal(sig);
+                        } catch (e) {}
+                    } else if (ev.key === 'CE_GLOBAL_STATE_SNAPSHOT_V3' && ev.newValue) {
+                        try {
+                            const parsed = JSON.parse(ev.newValue);
+                            applyIncomingStateSnapshot(parsed, "Sincronizado en navegador", Boolean(sessionUser));
+                        } catch (e) {}
+                    }
+                });
+            } catch (e) {}
+
+            startRealtimePushStream();
+            const ghPromise = fetchLatestFromGithubQuietly();
+            syncUrlHashWithGithubConfig();
+
+            let firestoreHydratedPromise = Promise.resolve();
+            try {
+                if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+                    const firebaseConfig = JSON.parse(__firebase_config);
+                    const app = initializeApp(firebaseConfig);
+                    auth = getAuth(app);
+                    db = getFirestore(app);
+
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        await signInWithCustomToken(auth, __initial_auth_token);
+                    } else {
+                        await signInAnonymously(auth);
+                    }
+                    firestoreHydratedPromise = new Promise((resolve) => {
+                        onAuthStateChanged(auth, async (user) => {
+                            currentUserAuth = user;
+                            if (user) {
+                                isFirebaseReady = true;
+                                updateServerLiveBadge(true, `Versión Desplegada v${deployedVersionNumber} • Consolidada`);
+                                setupRealtimeListeners();
+                                await window.forceGlobalServerSync(true);
+                            }
+                            resolve();
+                        });
+                    });
+                } else {
+                    updateServerLiveBadge(true, `Versión Desplegada v${deployedVersionNumber} • Consolidada`);
+                }
+            } catch (err) {
+                updateServerLiveBadge(true, `Versión Desplegada v${deployedVersionNumber} • Respaldo Activo`);
+            }
+
+            await Promise.race([
+                Promise.allSettled([ghPromise, firestoreHydratedPromise]),
+                new Promise(r => setTimeout(r, 1500))
+            ]);
+            persistStateSnapshotLocally(false);
+            updateLoginGlobalSyncStatus(false);
+            updateLicenciaturaFilter();
+            updateGrupoFilter();
+            updateRecordCareerSelect();
+            updateDashboardStats();
+            renderTable();
+            renderUsersTable();
+            renderCareersTable();
+            updateCatalogAndPermissionsBadge();
+            startRealtimeGlobalSync();
+
+            if (restoreActiveSessionIfPresent()) {
+                await enterApplication(true);
+            }
+        }
+        window.initAppStorage = initAppStorage;
 
         window.addEventListener('DOMContentLoaded', () => {
             if (window.lucide) window.lucide.createIcons();
