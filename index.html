@@ -796,6 +796,9 @@
         let liveDraftBroadcastTimer = null;
         let lastAppliedLiveDraftTs = 0;
         let activeRemoteLiveDrafts = new Map();
+        let lastBusPollMessageId = '';
+        let liveHeartbeatTimer = null;
+        let connectedPeersMap = new Map();
         const CLEAN_INITIAL_HTML = document.documentElement.outerHTML;
         const BASE_HTML_TEMPLATE = "<!DOCTYPE html>\n" + CLEAN_INITIAL_HTML;
         let isInitialHydrationDone = false;
@@ -860,6 +863,26 @@
             }
         }
 
+        function updateLoginGlobalSyncStatus(syncing = false) {
+            const title = document.getElementById('login-sync-title');
+            const sub = document.getElementById('login-sync-subtitle');
+            const dot = document.getElementById('login-sync-dot');
+            if (dot) {
+                dot.className = syncing
+                    ? "w-2.5 h-2.5 rounded-full bg-indigo-500 animate-ping shrink-0"
+                    : "w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0";
+            }
+            if (!title || !sub) return;
+            const repoLabel = `${githubConfig?.owner || DEFAULT_REPO_OWNER}/${githubConfig?.repo || DEFAULT_REPO_NAME}`;
+            if (syncing) {
+                title.textContent = `Sincronizando ${repoLabel}...`;
+                sub.textContent = "Obteniendo usuarios, licenciaturas y última versión...";
+            } else {
+                title.textContent = `Sincronizado • Versión v${deployedVersionNumber}`;
+                sub.textContent = `${systemUsersData.length} perfil(es) y ${situacionesData.length} registro(s) listos en tiempo real`;
+            }
+        }
+
         function recordDeployAuditEntry(version, reason, author, channel, latencyMs = null) {
             const timeStr = new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
             const speedStr = latencyMs !== null ? ` • ${latencyMs}ms` : '';
@@ -906,55 +929,6 @@
         }
 
         // ==================== MALLA EN TIEMPO REAL GLOBAL (SSE + BUS) ====================
-        function startRealtimePushStream() {
-            try {
-                if (liveEventSource) {
-                    try { liveEventSource.close(); } catch (e) {}
-                }
-                const sseUrl = `https://ntfy.sh/${encodeURIComponent(PUBLIC_LIVE_BUS_TOPIC)}/sse`;
-                liveEventSource = new EventSource(sseUrl);
-                liveEventSource.onmessage = async (event) => {
-                    try {
-                        const wrapper = JSON.parse(event.data);
-                        if (!wrapper || !wrapper.message) return;
-                        const signal = JSON.parse(wrapper.message);
-                        if (!signal || signal.sender === CLIENT_SESSION_ID) return;
-
-                        if (signal.type === 'LIVE_FIELD_DRAFT' && signal.draft) {
-                            applyRemoteLiveFieldDraft(signal.draft);
-                            return;
-                        }
-
-                        // Si viene una versión más reciente desde otro usuario, aplicar metadatos y traer de inmediato la base completa
-                        const sigRev = Number(signal.revision || signal.deployedVersion || 0);
-                        const sigTs = Number(signal.updatedAt || 0);
-                        if (sigRev > currentStateRevision || sigTs > lastAppliedUpdatedAt) {
-                            updateServerLiveBadge(true, `Recibiendo actualización en vivo (${signal.reason || 'Cambio remoto'})...`);
-                        }
-
-                        if (signal.snapshot) {
-                            applyIncomingStateSnapshot(signal.snapshot, `En vivo • ${signal.reason || 'Movimiento remoto'}`, Boolean(sessionUser));
-                        }
-
-                        // Si el paquete SSE era compacto (por ejemplo tras importar CSV masivo), descargar de inmediato todos los registros
-                        if (signal.requiresFullPull || !signal.snapshot || !Array.isArray(signal.snapshot.situaciones)) {
-                            lastGithubApiEtag = null;
-                            await window.forceGlobalServerSync(true);
-                        }
-                    } catch (e) {}
-                };
-                liveEventSource.onerror = () => {
-                    setTimeout(() => {
-                        if (!liveEventSource || liveEventSource.readyState === EventSource.CLOSED) {
-                            startRealtimePushStream();
-                        }
-                    }, 1500);
-                };
-            } catch (e) {
-                console.warn("Aviso iniciando canal SSE en vivo:", e);
-            }
-        }
-
         function applyRemoteLiveFieldDraft(draft) {
             if (!draft || !draft.updatedAt || draft.updatedAt <= lastAppliedLiveDraftTs) return;
             lastAppliedLiveDraftTs = draft.updatedAt;
@@ -1502,21 +1476,121 @@
             if (!badge) return;
             const totalCareers = getAllCareerNames().length;
             const totalUsers = systemUsersData.length;
-            badge.textContent = `${totalCareers} Licenciaturas • ${totalUsers} Usuarios`;
+            const now = Date.now();
+            connectedPeersMap.forEach((ts, peerId) => {
+                if (now - ts > 25000) connectedPeersMap.delete(peerId);
+            });
+            const activePeersCount = connectedPeersMap.size + 1;
+            badge.textContent = `${activePeersCount} En Línea • ${totalCareers} Licenciaturas • ${totalUsers} Usuarios`;
+        }
+        // ==================== MALLA EN TIEMPO REAL GLOBAL (SSE + POLLING + BUS) ====================
+        async function processIncomingBusSignal(signal) {
+            if (!signal || typeof signal !== 'object') return;
+            if (signal.sender) {
+                connectedPeersMap.set(signal.sender, Date.now());
+                updateCatalogAndPermissionsBadge();
+            }
+            if (signal.sender === CLIENT_SESSION_ID) return;
+
+            if (signal.type === 'PEER_HEARTBEAT') {
+                return;
+            }
+
+            if (signal.type === 'LIVE_FIELD_DRAFT' && signal.draft) {
+                applyRemoteLiveFieldDraft(signal.draft);
+                return;
+            }
+
+            const sigRev = Number(signal.revision || signal.deployedVersion || 0);
+            const sigTs = Number(signal.updatedAt || 0);
+            const isNewerSignal = sigRev > currentStateRevision || sigTs > lastAppliedUpdatedAt;
+
+            if (isNewerSignal) {
+                updateServerLiveBadge(true, `Recibiendo actualización en vivo (${signal.reason || 'Cambio remoto'})...`);
+            }
+
+            if (signal.snapshot) {
+                applyIncomingStateSnapshot(signal.snapshot, `En vivo • ${signal.reason || 'Movimiento remoto'}`, Boolean(sessionUser));
+            }
+
+            if (isNewerSignal && (signal.requiresFullPull || !signal.snapshot || !Array.isArray(signal.snapshot.situaciones))) {
+                lastGithubApiEtag = null;
+                await window.forceGlobalServerSync(true);
+            }
         }
 
-        function updateLoginGlobalSyncStatus(syncing = false) {
-            const title = document.getElementById('login-sync-title');
-            const sub = document.getElementById('login-sync-subtitle');
-            if (!title || !sub) return;
-            const repoLabel = `${githubConfig?.owner || DEFAULT_REPO_OWNER}/${githubConfig?.repo || DEFAULT_REPO_NAME}`;
-            if (syncing) {
-                title.textContent = `Sincronizando con ${repoLabel}...`;
-                sub.textContent = "Cargando perfiles y registros en tiempo real...";
-            } else {
-                title.textContent = `Conectado en vivo • v${deployedVersionNumber}`;
-                sub.textContent = `${systemUsersData.length} perfil(es) y ${situacionesData.length} registro(s) activos`;
+        async function pollRealtimeBusFallback() {
+            try {
+                const sinceParam = lastBusPollMessageId ? `&since=${encodeURIComponent(lastBusPollMessageId)}` : '&since=15s';
+                const pollUrl = `https://ntfy.sh/${encodeURIComponent(PUBLIC_LIVE_BUS_TOPIC)}/json?poll=1${sinceParam}&_t=${Date.now()}`;
+                const resp = await fetchWithTimeout(pollUrl, { cache: 'no-store' }, 2200);
+                if (!resp.ok) return;
+                const rawText = await resp.text();
+                if (!rawText) return;
+                const lines = rawText.trim().split('\n');
+                for (const line of lines) {
+                    if (!line.trim()) continue;
+                    try {
+                        const wrapper = JSON.parse(line);
+                        if (wrapper && wrapper.id) lastBusPollMessageId = wrapper.id;
+                        if (wrapper && wrapper.message) {
+                            const signal = JSON.parse(wrapper.message);
+                            await processIncomingBusSignal(signal);
+                        }
+                    } catch (parseErr) {}
+                }
+            } catch (e) {}
+        }
+
+        function startRealtimePushStream() {
+            try {
+                if (liveEventSource) {
+                    try { liveEventSource.close(); } catch (e) {}
+                }
+                const sseUrl = `https://ntfy.sh/${encodeURIComponent(PUBLIC_LIVE_BUS_TOPIC)}/sse?since=10s`;
+                liveEventSource = new EventSource(sseUrl);
+                liveEventSource.onopen = () => {
+                    updateServerLiveBadge(true, `Conectado en vivo v${deployedVersionNumber} • Todos sincronizados`);
+                };
+                liveEventSource.onmessage = async (event) => {
+                    try {
+                        const wrapper = JSON.parse(event.data);
+                        if (!wrapper) return;
+                        if (wrapper.id) lastBusPollMessageId = wrapper.id;
+                        if (!wrapper.message) return;
+                        const signal = JSON.parse(wrapper.message);
+                        await processIncomingBusSignal(signal);
+                    } catch (e) {}
+                };
+                liveEventSource.onerror = () => {
+                    updateServerLiveBadge(false, `Reconectando canal en vivo v${deployedVersionNumber}...`);
+                    setTimeout(() => {
+                        if (!liveEventSource || liveEventSource.readyState === EventSource.CLOSED) {
+                            startRealtimePushStream();
+                        }
+                    }, 1200);
+                };
+            } catch (e) {
+                console.warn("Aviso iniciando canal SSE en vivo:", e);
             }
+
+            if (liveHeartbeatTimer) clearInterval(liveHeartbeatTimer);
+            const sendHeartbeat = () => {
+                if (document.hidden) return;
+                fetchWithTimeout(`https://ntfy.sh/${encodeURIComponent(PUBLIC_LIVE_BUS_TOPIC)}`, {
+                    method: 'POST',
+                    headers: { 'Title': 'ControlEscolarHeartbeat', 'Priority': 'low' },
+                    body: JSON.stringify({
+                        sender: CLIENT_SESSION_ID,
+                        type: 'PEER_HEARTBEAT',
+                        user: sessionUser?.fullname || 'Invitado',
+                        revision: currentStateRevision,
+                        updatedAt: lastAppliedUpdatedAt
+                    })
+                }, 1500).catch(() => {});
+            };
+            sendHeartbeat();
+            liveHeartbeatTimer = setInterval(sendHeartbeat, 9000);
         }
 
         async function fetchWithTimeout(url, options = {}, timeoutMs = 3000) {
@@ -1595,11 +1669,14 @@
             const runSyncCycle = async () => {
                 if (isSyncingNow && (Date.now() - syncStartedAt < 1800)) return;
                 // Evitar leer caché atrasada inmediatamente después de guardar un cambio propio
-                if (Date.now() - lastLocalMutationAt < 1800) return;
+                if (Date.now() - lastLocalMutationAt < 1600) return;
                 isSyncingNow = true;
                 syncStartedAt = Date.now();
                 try {
-                    const tasks = [fetchLatestFromGithubQuietly()];
+                    const tasks = [
+                        pollRealtimeBusFallback(),
+                        fetchLatestFromGithubQuietly()
+                    ];
                     if (isFirebaseReady && db && currentUserAuth) {
                         tasks.push((async () => {
                             const liveSnap = await getDocs(collection(db, 'artifacts', appId, 'public', 'data', 'configuracion_sistema'));
@@ -1619,11 +1696,19 @@
                 }
             };
 
-            realtimePollTimer = setInterval(runSyncCycle, 850);
+            realtimePollTimer = setInterval(runSyncCycle, 900);
             window.addEventListener('focus', runSyncCycle);
-            window.addEventListener('online', runSyncCycle);
+            window.addEventListener('online', () => {
+                startRealtimePushStream();
+                runSyncCycle();
+            });
             document.addEventListener('visibilitychange', () => {
-                if (!document.hidden) runSyncCycle();
+                if (!document.hidden) {
+                    if (!liveEventSource || liveEventSource.readyState === EventSource.CLOSED) {
+                        startRealtimePushStream();
+                    }
+                    runSyncCycle();
+                }
             });
         }
 
