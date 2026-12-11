@@ -142,18 +142,11 @@
                     <!-- Controles de Usuario y Administrador -->
                     <div class="flex items-center gap-2 sm:gap-3">
                         <!-- Indicador de Conexión al Servidor y Sincronización Global Activa -->
-                        <div id="live-sync-pill" title="Última versión consolidada en vivo; ningún cambio se revierte"
+                        <div id="live-sync-pill" title="Última versión consolidada en vivo; sincronizada con el Administrador"
                             class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 max-w-[260px] sm:max-w-md select-none">
                             <span id="live-sync-dot" class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
-                            <span id="live-sync-text" class="truncate">Versión Actual v<span id="header-deploy-version">1</span> • Guardado consolidado</span>
+                            <span id="live-sync-text" class="truncate">Versión Actual v<span id="header-deploy-version">1</span> • Sincronizado</span>
                         </div>
-
-                        <!-- Botón Enlace en Vivo para todos los usuarios y administradores -->
-                        <button type="button" onclick="copyGlobalShareLink()" title="Copiar enlace sincronizado en tiempo real para todos los usuarios y administradores"
-                            class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 text-xs font-semibold transition-all">
-                            <i data-lucide="share-2" class="w-3.5 h-3.5"></i>
-                            <span class="hidden lg:inline">Enlace en Vivo</span>
-                        </button>
 
                         <!-- Botón Panel Administrador (Solo visible para Admin) -->
                         <button id="btn-open-admin-panel" onclick="openAdminModal()" class="hidden items-center gap-2 px-3.5 py-2 rounded-xl bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200 text-xs sm:text-sm font-semibold transition-all">
@@ -286,9 +279,12 @@
                 <div id="realtime-activity-bar" class="bg-indigo-50/70 border-b border-indigo-100 px-6 py-2 flex items-center justify-between gap-2 text-[11px] text-indigo-900 no-print">
                     <div class="flex items-center gap-2 min-w-0">
                         <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping shrink-0"></span>
-                        <span id="realtime-activity-text" class="truncate font-medium">Sesión continua activa • Cualquier movimiento de cualquier usuario aparece aquí al instante sin salir</span>
+                        <span id="realtime-activity-text" class="truncate font-medium">Sincronización total activa • Registros, licenciaturas y permisos idénticos al Administrador en tiempo real</span>
                     </div>
                     <div class="flex items-center gap-2 shrink-0">
+                        <span id="realtime-catalog-badge" class="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 font-semibold text-[10px]">
+                            0 Licenciaturas • 0 Usuarios
+                        </span>
                         <span class="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-semibold text-[10px]">
                             Auto-Sync Activo
                         </span>
@@ -1011,8 +1007,27 @@
 
         async function publishRealtimeBusSignal(reason, snapObj) {
             try {
-                const serializedSnap = JSON.stringify(snapObj);
-                // Enviar estado completo en tiempo real para que todos los usuarios conectados lo reciban al instante
+                // Enviar paquete ligero con metadatos de versión, licenciaturas y permisos para entrega inmediata < 300ms
+                const compactCatalogSnap = {
+                    mutationId: snapObj.mutationId,
+                    updatedAt: snapObj.updatedAt || Date.now(),
+                    revision: snapObj.revision,
+                    deployedVersion: snapObj.deployedVersion,
+                    reason: reason || 'Actualización',
+                    updatedBy: snapObj.updatedBy || 'Administrador',
+                    licenciaturas: snapObj.licenciaturas || [],
+                    deletedCareerNames: snapObj.deletedCareerNames || [],
+                    usuariosOperativos: (snapObj.usuariosOperativos || []).map(u => ({
+                        id: u.id,
+                        fullname: u.fullname,
+                        password: u.password,
+                        role: u.role,
+                        updatedAt: u.updatedAt || 0
+                    })),
+                    deletedUserIds: snapObj.deletedUserIds || [],
+                    deletedRecordIds: snapObj.deletedRecordIds || []
+                };
+                const fullSerialized = JSON.stringify(snapObj);
                 const payloadObj = {
                     sender: CLIENT_SESSION_ID,
                     mutationId: snapObj.mutationId,
@@ -1021,7 +1036,7 @@
                     reason: reason || 'Actualización',
                     updatedBy: snapObj.updatedBy || 'Usuario',
                     updatedAt: snapObj.updatedAt || Date.now(),
-                    snapshot: serializedSnap.length < 3800 ? snapObj : null
+                    snapshot: fullSerialized.length < 3600 ? snapObj : compactCatalogSnap
                 };
                 await fetchWithTimeout(`https://ntfy.sh/${encodeURIComponent(PUBLIC_LIVE_BUS_TOPIC)}`, {
                     method: 'POST',
@@ -1198,7 +1213,8 @@
                     ud: snap.usuariosOperativos || [],
                     cd: snap.licenciaturas || [],
                     dr: snap.deletedRecordIds || [],
-                    du: snap.deletedUserIds || []
+                    du: snap.deletedUserIds || [],
+                    dc: snap.deletedCareerNames || []
                 });
             } catch (e) {
                 return String(Date.now());
@@ -1411,7 +1427,7 @@
                     if (prevRole !== sessionRole || prevName !== sessionUser.fullname) {
                         showToast(`Tus permisos se actualizaron en vivo: ${roleLabels[sessionRole] || sessionRole}`, "info");
                     }
-                } else if (systemUsersData.length > 0 && Array.isArray(snap.deletedUserIds) && snap.deletedUserIds.includes(String(sessionUser.id))) {
+                } else if (Array.isArray(snap.deletedUserIds) && snap.deletedUserIds.includes(String(sessionUser.id))) {
                     showToast("Tu usuario fue revocado por el Administrador.", "error");
                     window.logout();
                     return true;
@@ -1428,6 +1444,7 @@
             renderTable();
             renderUsersTable();
             renderCareersTable();
+            updateCatalogAndPermissionsBadge();
             const authorBadge = snap.updatedBy ? ` • Por: ${snap.updatedBy}` : '';
             updateServerLiveBadge(true, `En Vivo v${deployedVersionNumber} • ${snap.reason || sourceLabel}${authorBadge}`);
             recordDeployAuditEntry(deployedVersionNumber, snap.reason || sourceLabel, snap.updatedBy || 'Remoto', sourceLabel);
@@ -1437,6 +1454,14 @@
                 showToast(`Actualización en vivo${author}: ${snap.reason}`, "info");
             }
             return true;
+        }
+
+        function updateCatalogAndPermissionsBadge() {
+            const badge = document.getElementById('realtime-catalog-badge');
+            if (!badge) return;
+            const totalCareers = getAllCareerNames().length;
+            const totalUsers = systemUsersData.length;
+            badge.textContent = `${totalCareers} Licenciaturas • ${totalUsers} Usuarios`;
         }
 
         function updateLoginGlobalSyncStatus(syncing = false) {
@@ -1655,6 +1680,16 @@
                     if (changed) {
                         updateLoginGlobalSyncStatus(false);
                         renderUsersTable();
+                        updateCatalogAndPermissionsBadge();
+                        if (sessionUser && sessionRole !== 'admin') {
+                            const updatedMe = systemUsersData.find(u => String(u.id) === String(sessionUser.id));
+                            if (updatedMe) {
+                                sessionUser = updatedMe;
+                                sessionRole = updatedMe.role || 'editor';
+                                saveActiveSessionPersistence();
+                                applyRolePermissionsToUI();
+                            }
+                        }
                     }
                 }, () => {});
             } catch (e) {
@@ -1791,6 +1826,7 @@
             renderTable();
             renderUsersTable();
             renderCareersTable();
+            updateCatalogAndPermissionsBadge();
             startRealtimeGlobalSync();
 
             // Mantener la sesión activa automáticamente con la última versión consolidada
@@ -2029,19 +2065,39 @@
         function applyRolePermissionsToUI() {
             const adminBtn = document.getElementById('btn-open-admin-panel');
             const newRecBtn = document.getElementById('btn-new-record');
+            const roleLabels = {
+                admin: 'Administrador • Acceso Total',
+                editor: 'Editor Operativo',
+                viewer: 'Operador de Estado'
+            };
+            const roleEl = document.getElementById('current-user-role');
+            if (roleEl && sessionRole) {
+                roleEl.textContent = roleLabels[sessionRole] || 'Operador';
+            }
+
             if (sessionRole === 'admin') {
                 if (adminBtn) {
                     adminBtn.classList.remove('hidden');
                     adminBtn.classList.add('inline-flex');
                 }
-            } else if (adminBtn) {
-                adminBtn.classList.add('hidden');
-                adminBtn.classList.remove('inline-flex');
+            } else {
+                if (adminBtn) {
+                    adminBtn.classList.add('hidden');
+                    adminBtn.classList.remove('inline-flex');
+                }
+                // Si el usuario dejó de ser administrador, cerrar el panel admin si estuviera abierto
+                closeAdminModal();
             }
 
             if (newRecBtn) {
                 if (sessionRole === 'viewer') {
                     newRecBtn.classList.add('hidden');
+                    // Si el operador solo tiene permiso de estado, cerrar modal de creación si estaba creando
+                    const recModal = document.getElementById('record-modal');
+                    const recId = document.getElementById('record-id')?.value;
+                    if (recModal && !recModal.classList.contains('hidden') && !recId) {
+                        closeRecordModal();
+                    }
                 } else {
                     newRecBtn.classList.remove('hidden');
                 }
@@ -2203,9 +2259,16 @@
                 const safeId = escapeHtml(rec.id);
                 const highlightClass = recentlyUpdatedRecordIds.has(String(rec.id)) ? 'row-live-updated' : '';
                 const liveEditorDraft = activeRemoteLiveDrafts.get(String(rec.id));
-                const liveEditorBadge = liveEditorDraft
-                    ? `<span class="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-100 text-indigo-800 border border-indigo-200"><span class="w-1.5 h-1.5 rounded-full bg-indigo-600 animate-ping"></span>Editando: ${escapeHtml(liveEditorDraft.by || 'Usuario')}</span>`
-                    : '';
+                const editBtnHtml = sessionRole === 'viewer'
+                    ? `<span class="inline-flex items-center px-2 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-medium" title="Tu permiso actual permite actualizar estados">Solo Estado</span>`
+                    : `<button type="button" data-action="edit-record" data-id="${safeId}" onclick="openRecordModal('${safeId}')" title="Modificar registro"
+                            class="inline-flex items-center justify-center p-2 text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors cursor-pointer">
+                            <i data-lucide="pencil" class="w-4 h-4 pointer-events-none"></i>
+                        </button>
+                        <button type="button" data-action="delete-record" data-id="${safeId}" onclick="confirmDeleteRecord('${safeId}')" title="Eliminar registro"
+                            class="inline-flex items-center justify-center p-2 text-slate-600 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer">
+                            <i data-lucide="trash-2" class="w-4 h-4 pointer-events-none"></i>
+                        </button>`;
                 return `
                     <tr class="hover:bg-slate-50/90 transition-colors align-top ${highlightClass}">
                         <td class="py-3.5 px-4 text-center font-semibold text-slate-500">${idx + 1}</td>
@@ -2229,14 +2292,7 @@
                             </select>
                         </td>
                         <td class="py-3.5 px-4 text-right no-print whitespace-nowrap">
-                            <button type="button" data-action="edit-record" data-id="${safeId}" onclick="openRecordModal('${safeId}')" title="Modificar registro"
-                                class="inline-flex items-center justify-center p-2 text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors cursor-pointer">
-                                <i data-lucide="pencil" class="w-4 h-4 pointer-events-none"></i>
-                            </button>
-                            <button type="button" data-action="delete-record" data-id="${safeId}" onclick="confirmDeleteRecord('${safeId}')" title="Eliminar registro"
-                                class="inline-flex items-center justify-center p-2 text-slate-600 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer">
-                                <i data-lucide="trash-2" class="w-4 h-4 pointer-events-none"></i>
-                            </button>
+                            ${editBtnHtml}
                         </td>
                     </tr>
                 `;
@@ -2289,6 +2345,7 @@
             renderTable();
             renderUsersTable();
             renderCareersTable();
+            updateCatalogAndPermissionsBadge();
             updateServerLiveBadge(true, `En Vivo v${deployedVersionNumber} • ${reason} (${authorName})`);
             recordDeployAuditEntry(deployedVersionNumber, reason, authorName, 'Live Mesh Instantáneo', 0);
 
@@ -2315,6 +2372,10 @@
         };
 
         window.openRecordModal = function(recordId = null) {
+            if (sessionRole === 'viewer') {
+                showToast("Tu perfil tiene permiso de Operador de Estado (puedes actualizar estados directamente en la tabla).", "info");
+                return;
+            }
             const modal = document.getElementById('record-modal');
             const form = document.getElementById('record-form');
             const title = document.getElementById('record-modal-title');
@@ -2364,6 +2425,11 @@
 
         window.saveRecord = async function(e) {
             e.preventDefault();
+            if (sessionRole === 'viewer') {
+                showToast("Tu permiso actual solo permite actualizar estados.", "error");
+                closeRecordModal();
+                return;
+            }
             const existingId = document.getElementById('record-id').value.trim();
             const matricula = document.getElementById('field-matricula').value.trim().toUpperCase();
             const alumno = document.getElementById('field-alumno').value.trim().toUpperCase();
@@ -2428,6 +2494,10 @@
         };
 
         window.confirmDeleteRecord = function(recordId) {
+            if (sessionRole === 'viewer') {
+                showToast("Tu permiso actual no permite eliminar registros.", "error");
+                return;
+            }
             const rec = situacionesData.find(r => String(r.id) === String(recordId));
             const label = rec ? `${rec.alumno} (${rec.matricula})` : recordId;
             openConfirmDialog(
@@ -2633,15 +2703,15 @@
             const name = document.getElementById('sys-career-name').value.trim();
             if (!name) return;
             deletedCareerNames.delete(name.toLowerCase());
-            const exists = systemCareersData.some(c => (typeof c === 'string' ? c : c.name).toLowerCase() === name.toLowerCase());
+            const exists = getAllCareerNames().some(c => c.toLowerCase() === name.toLowerCase());
             if (exists) {
-                showToast("Esa licenciatura ya está registrada.", "error");
+                showToast("Esa licenciatura ya está registrada en el catálogo.", "error");
                 return;
             }
             systemCareersData.push({ id: 'car-' + Date.now(), name });
             document.getElementById('career-admin-form').reset();
             commitGlobalMutation(`Nueva licenciatura (${name})`);
-            showToast("Licenciatura agregada y sincronizada en tiempo real.", "success");
+            showToast("Licenciatura agregada y sincronizada en tiempo real para todos.", "success");
         };
 
         window.confirmDeleteCareer = function(id) {
