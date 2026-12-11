@@ -3514,20 +3514,25 @@
             if (!tbody) return;
 
             const unifiedNames = getAllCareerNames();
-            if (badge) badge.textContent = `${unifiedNames.length} licenciatura(s)`;
+            const allEntries = systemCareersData.length > 0
+                ? systemCareersData.map(c => typeof c === 'string' ? { id: 'car-' + c, name: c } : c)
+                : unifiedNames.map((name, idx) => ({ id: 'car-def-' + idx, name }));
+            if (badge) badge.textContent = `${allEntries.length} licenciatura(s)`;
 
-            if (unifiedNames.length === 0) {
+            if (allEntries.length === 0) {
                 tbody.innerHTML = `<tr><td colspan="2" class="py-6 text-center text-slate-400">No hay licenciaturas registradas.</td></tr>`;
                 return;
             }
 
-            tbody.innerHTML = unifiedNames.map((name) => {
+            tbody.innerHTML = allEntries.map((item) => {
+                const name = item.name || '';
+                const encodedId = encodeURIComponent(item.id || name);
                 const encodedName = encodeURIComponent(name);
                 return `
                     <tr class="hover:bg-slate-50">
                         <td class="py-2.5 px-4 font-medium text-slate-800">${escapeHtml(name)}</td>
                         <td class="py-2.5 px-4 text-right">
-                            <button type="button" onclick="confirmDeleteCareerByName('${encodedName}')" title="Borrar licenciatura ahora"
+                            <button type="button" onclick="confirmDeleteCareerEntry('${encodedId}', '${encodedName}')" title="Borrar licenciatura ahora"
                                 class="inline-flex items-center gap-1 px-2.5 py-1 text-rose-600 hover:text-white bg-rose-50 hover:bg-rose-600 border border-rose-200 hover:border-rose-600 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer">
                                 <i data-lucide="trash-2" class="w-3.5 h-3.5 pointer-events-none"></i>
                                 <span>Borrar</span>
@@ -3548,36 +3553,54 @@
             const normalizedKey = name.toLowerCase();
             deletedCareerNames.delete(normalizedKey);
 
-            const exists = getAllCareerNames().some(c => c.trim().toLowerCase() === normalizedKey);
-            if (exists) {
-                showToast("Esa licenciatura ya está registrada en el catálogo.", "error");
-                return;
+            if (systemCareersData.length === 0) {
+                systemCareersData = getAllCareerNames().map((itemName, idx) => ({
+                    id: 'car-' + Date.now() + '-' + idx,
+                    name: itemName
+                }));
             }
 
-            const currentNames = getAllCareerNames();
-            currentNames.push(name);
-            systemCareersData = currentNames.map((itemName, idx) => ({
-                id: 'car-' + Date.now() + '-' + idx,
-                name: itemName
-            }));
+            systemCareersData.push({
+                id: 'car-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+                name: name
+            });
 
             document.getElementById('career-admin-form').reset();
-            commitGlobalMutation(`Nueva licenciatura (${name})`);
-            showToast("Licenciatura agregada y sincronizada en tiempo real para todos.", "success");
+            commitGlobalMutation(`Licenciatura agregada (${name})`);
+            showToast(`Licenciatura "${name}" agregada y sincronizada en tiempo real.`, "success");
         };
 
-        window.confirmDeleteCareerByName = function(encodedName) {
+        window.confirmDeleteCareerEntry = function(encodedId, encodedName) {
+            const targetId = decodeURIComponent(encodedId || '').trim();
             const name = decodeURIComponent(encodedName || '').trim();
             if (!name) return;
             const normalizedKey = name.toLowerCase();
-            deletedCareerNames.add(normalizedKey);
-            const remaining = getAllCareerNames().filter(c => c.trim().toLowerCase() !== normalizedKey);
-            systemCareersData = remaining.map((itemName, idx) => ({
-                id: 'car-' + Date.now() + '-' + idx,
-                name: itemName
-            }));
+
+            if (systemCareersData.length === 0) {
+                systemCareersData = getAllCareerNames().map((itemName, idx) => ({
+                    id: 'car-def-' + idx,
+                    name: itemName
+                }));
+            }
+
+            const idx = systemCareersData.findIndex(c => String(c.id) === targetId);
+            if (idx !== -1) {
+                systemCareersData.splice(idx, 1);
+            } else {
+                const nameIdx = systemCareersData.findIndex(c => String(c.name || '').trim().toLowerCase() === normalizedKey);
+                if (nameIdx !== -1) systemCareersData.splice(nameIdx, 1);
+            }
+
+            const stillExists = systemCareersData.some(c => String(c.name || '').trim().toLowerCase() === normalizedKey);
+            if (!stillExists) {
+                deletedCareerNames.add(normalizedKey);
+            }
+
             commitGlobalMutation(`Licenciatura eliminada (${name})`);
             showToast(`Licenciatura "${name}" borrada y sincronizada en tiempo real.`, "success");
+        };
+        window.confirmDeleteCareerByName = function(encodedName) {
+            window.confirmDeleteCareerEntry('', encodedName);
         };
         window.confirmDeleteCareer = window.confirmDeleteCareerByName;
 
