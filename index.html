@@ -142,10 +142,10 @@
                     <!-- Controles de Usuario y Administrador -->
                     <div class="flex items-center gap-2 sm:gap-3">
                         <!-- Indicador de Conexión al Servidor y Sincronización Global Activa -->
-                        <div id="live-sync-pill" title="Sincronización bidireccional en tiempo real activa para todos los usuarios conectados"
+                        <div id="live-sync-pill" title="Última versión consolidada en vivo; ningún cambio se revierte"
                             class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 max-w-[260px] sm:max-w-md select-none">
                             <span id="live-sync-dot" class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
-                            <span id="live-sync-text" class="truncate">En Vivo v<span id="header-deploy-version">1</span> • Todos sincronizados</span>
+                            <span id="live-sync-text" class="truncate">Versión Actual v<span id="header-deploy-version">1</span> • Guardado consolidado</span>
                         </div>
 
                         <!-- Botón Enlace en Vivo para todos los usuarios y administradores -->
@@ -286,12 +286,12 @@
                 <div id="realtime-activity-bar" class="bg-indigo-50/70 border-b border-indigo-100 px-6 py-2 flex items-center justify-between gap-2 text-[11px] text-indigo-900 no-print">
                     <div class="flex items-center gap-2 min-w-0">
                         <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping shrink-0"></span>
-                        <span id="realtime-activity-text" class="truncate font-medium">Sincronización global activa • Cualquier movimiento se despliega al instante en todos los usuarios</span>
+                        <span id="realtime-activity-text" class="truncate font-medium">Sesión continua activa • Cualquier movimiento de cualquier usuario aparece aquí al instante sin salir</span>
                     </div>
                     <div class="flex items-center gap-2 shrink-0">
-                        <button type="button" onclick="forceGlobalServerSync(false)" class="px-2 py-0.5 rounded bg-indigo-100 hover:bg-indigo-200 text-indigo-800 font-semibold text-[10px] transition-colors">
-                            Actualizar Ahora
-                        </button>
+                        <span class="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-semibold text-[10px]">
+                            Auto-Sync Activo
+                        </span>
                         <span id="realtime-last-time" class="text-[10px] font-mono text-indigo-600">En vivo</span>
                     </div>
                 </div>
@@ -895,16 +895,19 @@
                         const signal = JSON.parse(wrapper.message);
                         if (!signal || signal.sender === CLIENT_SESSION_ID) return;
 
-                        // Si el mensaje contiene el estado compacto completo, aplicarlo de inmediato (<150ms)
+                        // Aplicar inmediatamente el movimiento remoto sin cerrar sesión ni recargar
                         if (signal.snapshot) {
                             applyIncomingStateSnapshot(signal.snapshot, `En vivo • ${signal.reason || 'Movimiento remoto'}`, Boolean(sessionUser));
                         }
-                        // Además extraer desde GitHub/Servidor para garantizar consistencia total
                         await window.forceGlobalServerSync(true);
                     } catch (e) {}
                 };
                 liveEventSource.onerror = () => {
-                    // EventSource se reconecta automáticamente por especificación
+                    setTimeout(() => {
+                        if (!liveEventSource || liveEventSource.readyState === EventSource.CLOSED) {
+                            startRealtimePushStream();
+                        }
+                    }, 1500);
                 };
             } catch (e) {
                 console.warn("Aviso iniciando canal SSE en vivo:", e);
@@ -914,7 +917,7 @@
         async function publishRealtimeBusSignal(reason, snapObj) {
             try {
                 const serializedSnap = JSON.stringify(snapObj);
-                // Enviar estado completo si cabe en el paquete de tiempo real (<3.5KB) o pulso ligero si es muy grande
+                // Enviar estado completo en tiempo real para que todos los usuarios conectados lo reciban al instante
                 const payloadObj = {
                     sender: CLIENT_SESSION_ID,
                     mutationId: snapObj.mutationId,
@@ -923,7 +926,7 @@
                     reason: reason || 'Actualización',
                     updatedBy: snapObj.updatedBy || 'Usuario',
                     updatedAt: snapObj.updatedAt || Date.now(),
-                    snapshot: serializedSnap.length < 3500 ? snapObj : null
+                    snapshot: serializedSnap.length < 3800 ? snapObj : null
                 };
                 await fetchWithTimeout(`https://ntfy.sh/${encodeURIComponent(PUBLIC_LIVE_BUS_TOPIC)}`, {
                     method: 'POST',
@@ -934,6 +937,34 @@
                     body: JSON.stringify(payloadObj)
                 }, 2000);
             } catch (e) {}
+        }
+
+        function saveActiveSessionPersistence() {
+            try {
+                if (sessionRole && sessionUser) {
+                    localStorage.setItem('CE_ACTIVE_SESSION_V3', JSON.stringify({
+                        role: sessionRole,
+                        user: sessionUser,
+                        savedAt: Date.now()
+                    }));
+                } else {
+                    localStorage.removeItem('CE_ACTIVE_SESSION_V3');
+                }
+            } catch (e) {}
+        }
+
+        function restoreActiveSessionIfPresent() {
+            try {
+                const raw = localStorage.getItem('CE_ACTIVE_SESSION_V3');
+                if (!raw) return false;
+                const parsed = JSON.parse(raw);
+                if (parsed && parsed.role && parsed.user) {
+                    sessionRole = parsed.role;
+                    sessionUser = parsed.user;
+                    return true;
+                }
+            } catch (e) {}
+            return false;
         }
 
         function loadSavedGithubConfigLocal() {
@@ -1140,15 +1171,23 @@
                 return false;
             }
 
+            // Bloqueo estricto anti-regresión: nunca aceptar estados con revisión o sello temporal inferior al consolidado
+            if (currentStateRevision > 0 && incomingRev > 0 && incomingRev < currentStateRevision) {
+                return false;
+            }
+            if (deployedVersionNumber > 1 && incomingVer > 0 && incomingVer < deployedVersionNumber) {
+                return false;
+            }
+            if (lastAppliedUpdatedAt > 0 && incomingUpdatedAt > 0 && incomingUpdatedAt < lastAppliedUpdatedAt) {
+                return false;
+            }
+
             const isNewerTimestamp = incomingUpdatedAt > 0 && incomingUpdatedAt > lastAppliedUpdatedAt;
             const isHigherVersion = incomingVer > deployedVersionNumber || incomingRev > currentStateRevision;
             const isInitialLoad = !isInitialHydrationDone && (Array.isArray(snap.situaciones) || Array.isArray(snap.usuariosOperativos));
 
             if (!isInitialLoad && !isNewerTimestamp && !isHigherVersion) {
-                if (currentStateRevision > 0 && incomingRev > 0 && incomingRev < currentStateRevision) {
-                    return false;
-                }
-                if (Date.now() - lastLocalMutationAt < 1500 && !incomingMutationId) {
+                if (Date.now() - lastLocalMutationAt < 4000) {
                     return false;
                 }
             }
@@ -1166,24 +1205,62 @@
                 snap.deletedUserIds.forEach(id => deletedUserIds.add(String(id)));
             }
 
-            // Detectar filas modificadas o agregadas para resaltarlas visualmente en todos los usuarios
-            const prevMap = new Map(situacionesData.map(r => [String(r.id), JSON.stringify(r)]));
+            // Fusión anti-regresión por registro: conservar siempre la versión más reciente de cada fila y respetar eliminaciones
             if (Array.isArray(snap.situaciones)) {
-                const nextSituaciones = snap.situaciones.filter(r => !deletedRecordIds.has(String(r.id)));
-                nextSituaciones.forEach(r => {
-                    const prevJson = prevMap.get(String(r.id));
-                    if (!prevJson || prevJson !== JSON.stringify(r)) {
-                        recentlyUpdatedRecordIds.add(String(r.id));
-                        setTimeout(() => recentlyUpdatedRecordIds.delete(String(r.id)), 2600);
+                const localMap = new Map(situacionesData.map(r => [String(r.id), r]));
+                const mergedMap = new Map();
+
+                snap.situaciones.forEach(remoteRec => {
+                    const idStr = String(remoteRec.id);
+                    if (deletedRecordIds.has(idStr)) return;
+                    const localRec = localMap.get(idStr);
+                    if (!localRec) {
+                        mergedMap.set(idStr, remoteRec);
+                        recentlyUpdatedRecordIds.add(idStr);
+                        setTimeout(() => recentlyUpdatedRecordIds.delete(idStr), 2600);
+                    } else {
+                        const localTs = Number(localRec.updatedAt || 0);
+                        const remoteTs = Number(remoteRec.updatedAt || 0);
+                        const winner = (remoteTs >= localTs || isHigherVersion) ? remoteRec : localRec;
+                        if (JSON.stringify(winner) !== JSON.stringify(localRec)) {
+                            recentlyUpdatedRecordIds.add(idStr);
+                            setTimeout(() => recentlyUpdatedRecordIds.delete(idStr), 2600);
+                        }
+                        mergedMap.set(idStr, winner);
                     }
                 });
-                situacionesData = nextSituaciones;
+
+                // Mantener registros locales creados recientemente que aún no aparecen en una fuente atrasada
+                if (!isHigherVersion) {
+                    localMap.forEach((localRec, idStr) => {
+                        if (!deletedRecordIds.has(idStr) && !mergedMap.has(idStr)) {
+                            if (Number(localRec.updatedAt || 0) >= incomingUpdatedAt) {
+                                mergedMap.set(idStr, localRec);
+                            }
+                        }
+                    });
+                }
+
+                situacionesData = Array.from(mergedMap.values());
             }
 
             if (Array.isArray(snap.usuariosOperativos)) {
-                systemUsersData = snap.usuariosOperativos.filter(u => !deletedUserIds.has(String(u.id)));
+                const localUserMap = new Map(systemUsersData.map(u => [String(u.id), u]));
+                const mergedUsers = new Map();
+                snap.usuariosOperativos.forEach(remoteUser => {
+                    const idStr = String(remoteUser.id);
+                    if (deletedUserIds.has(idStr)) return;
+                    const localUser = localUserMap.get(idStr);
+                    if (!localUser || Number(remoteUser.updatedAt || 0) >= Number(localUser.updatedAt || 0) || isHigherVersion) {
+                        mergedUsers.set(idStr, remoteUser);
+                    } else {
+                        mergedUsers.set(idStr, localUser);
+                    }
+                });
+                systemUsersData = Array.from(mergedUsers.values());
                 ensureGithubTokenAvailable();
             }
+
             if (Array.isArray(snap.licenciaturas)) {
                 systemCareersData = snap.licenciaturas.map((item, idx) =>
                     typeof item === 'string' ? { id: 'car-' + idx, name: item } : item
@@ -1203,23 +1280,25 @@
                 deployedVersionNumber = incomingVer;
             }
 
-            // Sincronizar sesión activa si el usuario conectado fue modificado o eliminado por el Administrador
+            // Sincronizar sesión activa sin expulsar innecesariamente si el usuario conectado sigue existiendo o actualizando su perfil
             if (sessionUser && sessionRole !== 'admin') {
-                const updatedMe = systemUsersData.find(u => u.id === sessionUser.id);
-                if (!updatedMe) {
-                    showToast("Tu usuario fue actualizado o revocado por el Administrador.", "error");
-                    window.logout();
-                    return true;
-                } else {
+                const updatedMe = systemUsersData.find(u => String(u.id) === String(sessionUser.id));
+                if (updatedMe) {
                     sessionUser = updatedMe;
                     sessionRole = updatedMe.role || 'editor';
+                    saveActiveSessionPersistence();
                     ensureGithubTokenAvailable();
                     const nameEl = document.getElementById('current-user-name');
                     if (nameEl) nameEl.textContent = sessionUser.fullname || 'Usuario';
+                } else if (systemUsersData.length > 0 && Array.isArray(snap.deletedUserIds) && snap.deletedUserIds.includes(String(sessionUser.id))) {
+                    showToast("Tu usuario fue revocado por el Administrador.", "error");
+                    window.logout();
+                    return true;
                 }
             }
 
             lastAppliedFingerprint = nextFingerprint;
+            persistStateSnapshotLocally(false);
             updateLoginGlobalSyncStatus(false);
             updateLicenciaturaFilter();
             updateGrupoFilter();
@@ -1331,9 +1410,9 @@
         function startRealtimeGlobalSync() {
             if (realtimePollTimer) clearInterval(realtimePollTimer);
             const runSyncCycle = async () => {
-                const isEditingInModal = !document.getElementById('record-modal')?.classList.contains('hidden');
-                if (isEditingInModal) return;
-                if (isSyncingNow && (Date.now() - syncStartedAt < 2500)) return;
+                if (isSyncingNow && (Date.now() - syncStartedAt < 1800)) return;
+                // Evitar leer caché atrasada de CDN inmediatamente después de guardar un cambio propio
+                if (Date.now() - lastLocalMutationAt < 2500) return;
                 isSyncingNow = true;
                 syncStartedAt = Date.now();
                 try {
@@ -1357,8 +1436,7 @@
                 }
             };
 
-            // Polling continuo cada 1.2s como respaldo de la malla SSE en tiempo real
-            realtimePollTimer = setInterval(runSyncCycle, 1200);
+            realtimePollTimer = setInterval(runSyncCycle, 900);
             window.addEventListener('focus', runSyncCycle);
             window.addEventListener('online', runSyncCycle);
             document.addEventListener('visibilitychange', () => {
@@ -1545,6 +1623,7 @@
             const ghPromise = fetchLatestFromGithubQuietly();
             syncUrlHashWithGithubConfig();
 
+            let firestoreHydratedPromise = Promise.resolve();
             try {
                 if (typeof __firebase_config !== 'undefined' && __firebase_config) {
                     const firebaseConfig = JSON.parse(__firebase_config);
@@ -1557,24 +1636,32 @@
                     } else {
                         await signInAnonymously(auth);
                     }
-                    onAuthStateChanged(auth, async (user) => {
-                        currentUserAuth = user;
-                        if (user) {
-                            isFirebaseReady = true;
-                            updateServerLiveBadge(true, `En Vivo v${deployedVersionNumber} • Todos sincronizados`);
-                            setupRealtimeListeners();
-                            await window.forceGlobalServerSync(true);
-                        }
+                    firestoreHydratedPromise = new Promise((resolve) => {
+                        onAuthStateChanged(auth, async (user) => {
+                            currentUserAuth = user;
+                            if (user) {
+                                isFirebaseReady = true;
+                                updateServerLiveBadge(true, `Versión Actual v${deployedVersionNumber} • Consolidada`);
+                                setupRealtimeListeners();
+                                await window.forceGlobalServerSync(true);
+                            }
+                            resolve();
+                        });
                     });
                 } else {
-                    updateServerLiveBadge(true, `En Vivo v${deployedVersionNumber} • Todos sincronizados`);
+                    updateServerLiveBadge(true, `Versión Actual v${deployedVersionNumber} • Consolidada`);
                 }
             } catch (err) {
                 console.warn("Aviso inicializando servidor Firebase:", err);
-                updateServerLiveBadge(true, `En Vivo v${deployedVersionNumber} • Modo Respaldo Activo`);
+                updateServerLiveBadge(true, `Versión Actual v${deployedVersionNumber} • Respaldo Activo`);
             }
 
-            await Promise.race([ghPromise, new Promise(r => setTimeout(r, 2000))]);
+            // Esperar la hidratación más reciente del servidor y GitHub antes de habilitar la vista inicial
+            await Promise.race([
+                Promise.allSettled([ghPromise, firestoreHydratedPromise]),
+                new Promise(r => setTimeout(r, 3000))
+            ]);
+            persistStateSnapshotLocally(false);
             updateLoginGlobalSyncStatus(false);
             updateLicenciaturaFilter();
             updateGrupoFilter();
@@ -1584,6 +1671,11 @@
             renderUsersTable();
             renderCareersTable();
             startRealtimeGlobalSync();
+
+            // Mantener la sesión activa automáticamente con la última versión consolidada
+            if (restoreActiveSessionIfPresent()) {
+                await enterApplication(true);
+            }
         }
         window.initAppStorage = initAppStorage;
 
@@ -1810,7 +1902,8 @@
             }
         };
 
-        async function enterApplication() {
+        async function enterApplication(isAutoRestore = false) {
+            saveActiveSessionPersistence();
             document.getElementById('login-screen').classList.add('hidden');
             document.getElementById('app-screen').classList.remove('hidden');
 
@@ -1835,7 +1928,6 @@
             newRecBtn.classList.remove('hidden');
             ensureGithubTokenAvailable();
 
-            // Renderizar inmediatamente el estado actual mientras se obtiene la última versión remota
             updateLicenciaturaFilter();
             updateGrupoFilter();
             updateRecordCareerSelect();
@@ -1843,7 +1935,7 @@
             renderTable();
             if (window.lucide) window.lucide.createIcons();
 
-            updateServerLiveBadge(true, "Descargando última versión actualizada...");
+            updateServerLiveBadge(true, "Sincronizando cambios en vivo...");
             await window.forceGlobalServerSync(true);
 
             updateLicenciaturaFilter();
@@ -1852,7 +1944,9 @@
             updateDashboardStats();
             renderTable();
             if (window.lucide) window.lucide.createIcons();
-            showToast(`Bienvenido, ${sessionUser.fullname} • Datos actualizados (v${deployedVersionNumber})`, "success");
+            if (!isAutoRestore) {
+                showToast(`Bienvenido, ${sessionUser.fullname} • Sincronización continua activa`, "success");
+            }
         }
 
         window.logout = async function() {
@@ -1863,16 +1957,15 @@
 
             try {
                 const closingAuthor = sessionUser?.fullname || 'Usuario';
-                showToast("Guardando y sincronizando todos los cambios antes de cerrar sesión...", "info");
+                showToast("Guardando y sincronizando todos los cambios...", "info");
 
-                // 1. Persistir localmente y difundir a todas las pestañas y canal SSE en tiempo real
                 persistStateSnapshotLocally(true);
                 const closingSnap = {
                     mutationId: lastAppliedMutationId || `${Date.now()}-logout`,
                     updatedAt: Math.max(Date.now(), lastAppliedUpdatedAt + 1),
                     revision: currentStateRevision,
                     deployedVersion: deployedVersionNumber,
-                    reason: `Cierre de sesión (${closingAuthor})`,
+                    reason: `Sincronización (${closingAuthor})`,
                     updatedBy: closingAuthor,
                     situaciones: situacionesData,
                     usuariosOperativos: systemUsersData,
@@ -1885,9 +1978,9 @@
                 };
 
                 await Promise.allSettled([
-                    publishRealtimeBusSignal(`Cierre de sesión (${closingAuthor})`, closingSnap),
-                    broadcastServerMutationPulse(`Cierre de sesión (${closingAuthor})`, closingSnap.mutationId, null),
-                    isPushingGithub ? githubPushQueue : pushSnapshotToGithub(`Cierre de sesión (${closingAuthor})`)
+                    publishRealtimeBusSignal(`Sincronización (${closingAuthor})`, closingSnap),
+                    broadcastServerMutationPulse(`Sincronización (${closingAuthor})`, closingSnap.mutationId, null),
+                    isPushingGithub ? githubPushQueue : pushSnapshotToGithub(`Sincronización (${closingAuthor})`)
                 ]);
             } catch (err) {
                 console.warn("Aviso al guardar en cierre de sesión:", err);
@@ -1896,6 +1989,7 @@
                 if (logoutLabel) logoutLabel.textContent = "Salir";
                 sessionRole = null;
                 sessionUser = null;
+                saveActiveSessionPersistence();
                 document.getElementById('access-code').value = '';
                 document.getElementById('app-screen').classList.add('hidden');
                 document.getElementById('login-screen').classList.remove('hidden');
