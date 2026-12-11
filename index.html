@@ -217,6 +217,40 @@
                 </div>
             </div>
 
+            <!-- Tarjeta Dedicada: Legalización de Certificado (Debajo de Situación Crítica) -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 no-print">
+                <div id="kpi-card-legalizacion" onclick="setStatusFilter('legalizacion')" title="Clic para filtrar alumnos que requieren legalización de certificado"
+                    class="lg:col-span-12 bg-white p-4 rounded-2xl border-2 border-slate-200/80 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4 cursor-pointer hover:border-purple-300 hover:shadow-md transition-all select-none">
+                    <div class="flex items-center gap-4">
+                        <div class="w-12 h-12 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
+                            <i data-lucide="stamp" class="w-6 h-6"></i>
+                        </div>
+                        <div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <p class="text-xs font-bold text-slate-600 uppercase tracking-wider">Legalización de Certificado (Veracruz, Puebla u Otra Entidad)</p>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-purple-50 text-purple-700 border border-purple-200">Seguimiento Independiente</span>
+                            </div>
+                            <div class="flex flex-wrap items-baseline gap-3 mt-1">
+                                <p id="stat-legalizacion" class="text-2xl font-bold text-purple-700">0</p>
+                                <p id="stat-legalizacion-breakdown" class="text-xs text-slate-500 font-medium">Veracruz: 0 • Puebla: 0 • Otra entidad: 0</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2" onclick="event.stopPropagation()">
+                        <button type="button" onclick="setStatusFilter('legalizacion')"
+                            class="px-3.5 py-2 bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5">
+                            <i data-lucide="filter" class="w-3.5 h-3.5"></i>
+                            <span>Ver Solo Legalizaciones</span>
+                        </button>
+                        <button type="button" onclick="exportLegalizacionCSV()"
+                            class="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-semibold shadow-sm shadow-purple-600/20 transition-all flex items-center gap-1.5">
+                            <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                            <span>Exportar Solo Legalización (CSV)</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
             <!-- Barra de Herramientas y Filtros -->
             <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col lg:flex-row gap-4 justify-between items-stretch lg:items-center no-print">
                 <div class="flex flex-col sm:flex-row gap-3 flex-1">
@@ -409,6 +443,18 @@
                             <option value="resuelto">✅ Resuelto (Concluido)</option>
                             <option value="critica">🚨 Situación Crítica (Atención urgente)</option>
                         </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Legalización de Certificado (Entidad)</label>
+                        <select id="field-legalizacion-entidad" onchange="handleLegalizacionEntidadChange(this); broadcastLiveFormFields();"
+                            class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:bg-white">
+                            <option value="">No requiere legalización</option>
+                            <option value="Veracruz">📜 Veracruz</option>
+                            <option value="Puebla">📜 Puebla</option>
+                            <option value="Otra entidad">📜 Otra entidad (especificar)...</option>
+                        </select>
+                        <input type="text" id="field-legalizacion-otra" oninput="broadcastLiveFormFields()" placeholder="Escriba el nombre de la entidad federativa..."
+                            class="hidden mt-2 w-full px-3.5 py-2 bg-white border border-purple-300 rounded-xl text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-purple-500">
                     </div>
                 </div>
 
@@ -2020,6 +2066,7 @@
                     licenciatura: draft.licenciatura !== undefined ? draft.licenciatura : situacionesData[idx].licenciatura,
                     grupo: draft.grupo !== undefined ? draft.grupo : situacionesData[idx].grupo,
                     estado: draft.estado !== undefined ? draft.estado : situacionesData[idx].estado,
+                    legalizacionEntidad: draft.legalizacionEntidad !== undefined ? draft.legalizacionEntidad : situacionesData[idx].legalizacionEntidad,
                     incidencia: draft.incidencia !== undefined ? draft.incidencia : situacionesData[idx].incidencia,
                     accion: draft.accion !== undefined ? draft.accion : situacionesData[idx].accion,
                     comentario: draft.comentario !== undefined ? draft.comentario : situacionesData[idx].comentario
@@ -2042,12 +2089,61 @@
                 setIfNotFocused('field-alumno', draft.alumno);
                 setIfNotFocused('field-grupo', draft.grupo);
                 setIfNotFocused('field-estado', draft.estado);
+                if (draft.legalizacionEntidad !== undefined) {
+                    const legSel = document.getElementById('field-legalizacion-entidad');
+                    const legOtra = document.getElementById('field-legalizacion-otra');
+                    if (legSel && legSel !== activeEl && legOtra !== activeEl) {
+                        setLegalizacionFields(draft.legalizacionEntidad);
+                    }
+                }
                 setIfNotFocused('field-incidencia', draft.incidencia);
                 setIfNotFocused('field-accion', draft.accion);
                 setIfNotFocused('field-comentario', draft.comentario);
             }
 
             updateServerLiveBadge(true, `Editando en vivo por ${draft.by || 'Usuario'} • Sin recargar`, 10);
+        }
+
+        window.handleLegalizacionEntidadChange = function(selectEl) {
+            const otraInput = document.getElementById('field-legalizacion-otra');
+            if (!otraInput || !selectEl) return;
+            if (selectEl.value === 'Otra entidad') {
+                otraInput.classList.remove('hidden');
+                otraInput.required = true;
+                otraInput.focus();
+            } else {
+                otraInput.classList.add('hidden');
+                otraInput.required = false;
+                otraInput.value = '';
+            }
+        };
+
+        function setLegalizacionFields(entidadVal) {
+            const legSel = document.getElementById('field-legalizacion-entidad');
+            const legOtra = document.getElementById('field-legalizacion-otra');
+            if (!legSel || !legOtra) return;
+            const cleanVal = String(entidadVal || '').trim();
+            if (!cleanVal) {
+                legSel.value = '';
+                legOtra.value = '';
+                legOtra.classList.add('hidden');
+                legOtra.required = false;
+            } else if (cleanVal.toLowerCase() === 'veracruz') {
+                legSel.value = 'Veracruz';
+                legOtra.value = '';
+                legOtra.classList.add('hidden');
+                legOtra.required = false;
+            } else if (cleanVal.toLowerCase() === 'puebla') {
+                legSel.value = 'Puebla';
+                legOtra.value = '';
+                legOtra.classList.add('hidden');
+                legOtra.required = false;
+            } else {
+                legSel.value = 'Otra entidad';
+                legOtra.value = cleanVal;
+                legOtra.classList.remove('hidden');
+                legOtra.required = true;
+            }
         }
 
         window.broadcastLiveFormFields = function() {
@@ -2069,6 +2165,9 @@
             liveDraftBroadcastTimer = setTimeout(() => {
                 const licSelect = document.getElementById('field-licenciatura')?.value || '';
                 const licCustom = document.getElementById('field-licenciatura-custom')?.value?.trim() || '';
+                const legSelect = document.getElementById('field-legalizacion-entidad')?.value || '';
+                const legOtra = document.getElementById('field-legalizacion-otra')?.value?.trim() || '';
+                const legalizacionEntidad = legSelect === 'Otra entidad' ? (legOtra || 'Otra entidad') : legSelect;
                 const draft = {
                     recordId,
                     isNew,
@@ -2079,6 +2178,7 @@
                     licenciatura: licSelect === '__custom__' ? licCustom : licSelect,
                     grupo: (document.getElementById('field-grupo')?.value || '').toUpperCase(),
                     estado: document.getElementById('field-estado')?.value || 'pendiente',
+                    legalizacionEntidad,
                     incidencia: document.getElementById('field-incidencia')?.value || '',
                     accion: document.getElementById('field-accion')?.value || '',
                     comentario: document.getElementById('field-comentario')?.value || ''
@@ -2561,6 +2661,12 @@
                         ? "bg-white p-4 rounded-2xl border-2 border-indigo-500 ring-2 ring-indigo-500/15 shadow-sm flex items-center justify-between cursor-pointer hover:shadow-md transition-all select-none"
                         : "bg-white p-4 rounded-2xl border-2 border-slate-200/80 shadow-sm flex items-center justify-between cursor-pointer hover:border-indigo-300 hover:shadow-md transition-all select-none";
                 });
+                const legCard = document.getElementById('kpi-card-legalizacion');
+                if (legCard) {
+                    legCard.className = activeStatusFilter === 'legalizacion'
+                        ? "lg:col-span-12 bg-white p-4 rounded-2xl border-2 border-purple-500 ring-2 ring-purple-500/15 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4 cursor-pointer hover:shadow-md transition-all select-none"
+                        : "lg:col-span-12 bg-white p-4 rounded-2xl border-2 border-slate-200/80 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4 cursor-pointer hover:border-purple-300 hover:shadow-md transition-all select-none";
+                }
             }
             updateResetFiltersVisibility();
             renderTable();
@@ -2606,6 +2712,12 @@
                     card.className = "bg-white p-4 rounded-2xl border-2 border-slate-200/80 shadow-sm flex items-center justify-between cursor-pointer hover:border-indigo-300 hover:shadow-md transition-all select-none";
                 }
             });
+            const legCard = document.getElementById('kpi-card-legalizacion');
+            if (legCard) {
+                legCard.className = status === 'legalizacion'
+                    ? "lg:col-span-12 bg-white p-4 rounded-2xl border-2 border-purple-500 ring-2 ring-purple-500/15 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4 cursor-pointer hover:shadow-md transition-all select-none"
+                    : "lg:col-span-12 bg-white p-4 rounded-2xl border-2 border-slate-200/80 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4 cursor-pointer hover:border-purple-300 hover:shadow-md transition-all select-none";
+            }
             updateResetFiltersVisibility();
             renderTable();
             if (!silentBroadcast) broadcastLiveViewState();
@@ -2660,11 +2772,19 @@
             const solved = situacionesData.filter(r => r.estado === 'resuelto').length;
             const pending = situacionesData.filter(r => !r.estado || r.estado === 'pendiente').length;
             const critical = situacionesData.filter(r => r.estado === 'critica').length;
+            const legRecords = situacionesData.filter(r => String(r.legalizacionEntidad || '').trim() !== '');
+            const veracruzCount = legRecords.filter(r => String(r.legalizacionEntidad || '').trim().toLowerCase() === 'veracruz').length;
+            const pueblaCount = legRecords.filter(r => String(r.legalizacionEntidad || '').trim().toLowerCase() === 'puebla').length;
+            const otraCount = legRecords.length - veracruzCount - pueblaCount;
 
             document.getElementById('stat-total').textContent = total;
             document.getElementById('stat-solved').textContent = solved;
             document.getElementById('stat-pending').textContent = pending;
             document.getElementById('stat-critical').textContent = critical;
+            const legStatEl = document.getElementById('stat-legalizacion');
+            const legBreakEl = document.getElementById('stat-legalizacion-breakdown');
+            if (legStatEl) legStatEl.textContent = legRecords.length;
+            if (legBreakEl) legBreakEl.textContent = `Veracruz: ${veracruzCount} • Puebla: ${pueblaCount} • Otra entidad: ${otraCount}`;
         }
 
         function getAllCareerNames() {
@@ -2918,7 +3038,9 @@
             const grpFilter = document.getElementById('filter-grupo')?.value || '';
 
             const filtered = situacionesData.filter(item => {
-                if (activeStatusFilter !== 'all') {
+                if (activeStatusFilter === 'legalizacion') {
+                    if (String(item.legalizacionEntidad || '').trim() === '') return false;
+                } else if (activeStatusFilter !== 'all') {
                     const st = item.estado || 'pendiente';
                     if (st !== activeStatusFilter) return false;
                 }
@@ -2930,6 +3052,7 @@
                         item.alumno,
                         item.licenciatura,
                         item.grupo,
+                        item.legalizacionEntidad,
                         item.incidencia,
                         item.accion,
                         item.comentario
@@ -3016,6 +3139,10 @@
                 const liveSelectionBadge = remoteSelectors.length > 0
                     ? `<span class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold"><span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>Seleccionado por: ${escapeHtml(remoteSelectors.join(', '))}</span>`
                     : '';
+                const legVal = String(rec.legalizacionEntidad || '').trim();
+                const legalizacionBadgeHtml = legVal
+                    ? `<div class="mt-1.5"><span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-purple-50 text-purple-800 border border-purple-200 text-[10px] font-bold">📜 Legalización: ${escapeHtml(legVal)}</span></div>`
+                    : '';
                 const editBtnHtml = sessionRole === 'viewer'
                     ? `<span class="inline-flex items-center px-2 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-medium" title="Tu permiso actual permite actualizar estados">Solo Estado</span>`
                     : `<button type="button" data-action="edit-record" data-id="${safeId}" onclick="openRecordModal('${safeId}')" title="Modificar registro"
@@ -3032,7 +3159,7 @@
                         <td class="py-3.5 px-4 text-center font-semibold text-slate-500">${idx + 1}</td>
                         <td class="py-3.5 px-4 font-mono font-bold text-indigo-700 text-xs">${escapeHtml(rec.matricula)}</td>
                         <td class="py-3.5 px-4 text-xs font-medium text-slate-700">${escapeHtml(rec.licenciatura)}</td>
-                        <td class="py-3.5 px-4 font-semibold text-slate-900 text-xs"><div>${escapeHtml(rec.alumno)}</div>${liveEditorBadge}${liveSelectionBadge}</td>
+                        <td class="py-3.5 px-4 font-semibold text-slate-900 text-xs"><div>${escapeHtml(rec.alumno)}</div>${legalizacionBadgeHtml}${liveEditorBadge}${liveSelectionBadge}</td>
                         <td class="py-3.5 px-4 text-center">
                             <span class="inline-flex px-2.5 py-0.5 rounded-lg bg-slate-100 text-slate-700 font-mono text-xs font-semibold">
                                 ${escapeHtml(rec.grupo)}
@@ -3161,6 +3288,7 @@
                 customInput.required = false;
                 customInput.value = '';
             }
+            setLegalizacionFields('');
 
             if (recordId) {
                 const rec = situacionesData.find(r => String(r.id) === String(recordId));
@@ -3172,6 +3300,7 @@
                 updateRecordCareerSelect(rec.licenciatura || '');
                 document.getElementById('field-grupo').value = rec.grupo || '';
                 document.getElementById('field-estado').value = rec.estado || 'pendiente';
+                setLegalizacionFields(rec.legalizacionEntidad || '');
                 document.getElementById('field-incidencia').value = rec.incidencia || '';
                 document.getElementById('field-accion').value = rec.accion || '';
                 document.getElementById('field-comentario').value = rec.comentario || '';
@@ -3179,6 +3308,7 @@
                 title.textContent = "Registrar Nueva Situación Atípica";
                 recordIdInput.value = '';
                 updateRecordCareerSelect('');
+                setLegalizacionFields('');
             }
             modal.classList.remove('hidden');
             if (window.lucide) window.lucide.createIcons();
@@ -3213,12 +3343,19 @@
             const licenciatura = licSelect === '__custom__' ? licCustom : licSelect;
             const grupo = document.getElementById('field-grupo').value.trim().toUpperCase();
             const estado = document.getElementById('field-estado').value || 'pendiente';
+            const legSelect = document.getElementById('field-legalizacion-entidad')?.value || '';
+            const legOtra = document.getElementById('field-legalizacion-otra')?.value?.trim() || '';
+            const legalizacionEntidad = legSelect === 'Otra entidad' ? legOtra : legSelect;
             const incidencia = document.getElementById('field-incidencia').value.trim();
             const accion = document.getElementById('field-accion').value.trim();
             const comentario = document.getElementById('field-comentario').value.trim();
 
             if (!licenciatura) {
                 showToast("Por favor seleccione o escriba una licenciatura.", "error");
+                return;
+            }
+            if (legSelect === 'Otra entidad' && !legOtra) {
+                showToast("Especifique la entidad federativa para la legalización del certificado.", "error");
                 return;
             }
 
@@ -3242,6 +3379,7 @@
                 licenciatura,
                 grupo,
                 estado,
+                legalizacionEntidad,
                 incidencia,
                 accion,
                 comentario,
@@ -4124,6 +4262,7 @@
                 "NOMBRE DEL ALUMNO",
                 "GRUPO",
                 "ESTADO",
+                "LEGALIZACIÓN DE CERTIFICADO (ENTIDAD)",
                 "INCIDENCIA",
                 "ACCIÓN REALIZADA",
                 "COMENTARIO DE SOLUCIÓN DE LA SITUACIÓN ATÍPICA",
@@ -4138,6 +4277,7 @@
                 r.alumno ?? '',
                 r.grupo ?? '',
                 statusLabels[r.estado] || r.estado || 'En Seguimiento',
+                r.legalizacionEntidad || 'No requiere',
                 String(r.incidencia ?? '').replace(/\r?\n/g, ' '),
                 String(r.accion ?? '').replace(/\r?\n/g, ' '),
                 String(r.comentario ?? '').replace(/\r?\n/g, ' '),
@@ -4158,6 +4298,57 @@
             URL.revokeObjectURL(link.href);
 
             showToast(`Exportación completa: ${situacionesData.length} registro(s) exportados sin excepciones.`, "success");
+        };
+
+        window.exportLegalizacionCSV = function() {
+            const legRecords = situacionesData.filter(r => String(r.legalizacionEntidad || '').trim() !== '');
+            if (legRecords.length === 0) {
+                showToast("No hay alumnos registrados con solicitud de legalización de certificado.", "info");
+                return;
+            }
+
+            const statusLabels = {
+                pendiente: "En Seguimiento",
+                resuelto: "Resuelto",
+                critica: "Situación Crítica"
+            };
+
+            const headers = [
+                "NO.",
+                "MATRÍCULA",
+                "NOMBRE DEL ALUMNO",
+                "LICENCIATURA",
+                "GRUPO",
+                "ENTIDAD DE LEGALIZACIÓN",
+                "ESTADO DEL TRÁMITE",
+                "OBSERVACIONES / COMENTARIO"
+            ];
+
+            const rows = legRecords.map((r, i) => [
+                i + 1,
+                r.matricula ?? '',
+                r.alumno ?? '',
+                r.licenciatura ?? '',
+                r.grupo ?? '',
+                String(r.legalizacionEntidad || '').trim(),
+                statusLabels[r.estado] || r.estado || 'En Seguimiento',
+                String(r.comentario || r.accion || '').replace(/\r?\n/g, ' ')
+            ]);
+
+            const csvContent = "\uFEFF" + [headers, ...rows].map(row =>
+                row.map(cell => '"' + String(cell).replace(/"/g, '""') + '"').join(',')
+            ).join('\n');
+
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = `legalizacion_certificados_v${deployedVersionNumber}.csv`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(link.href);
+
+            showToast(`Exportados ${legRecords.length} alumno(s) para legalización de certificado.`, "success");
         };
 
         window.triggerCSVImport = function() {
