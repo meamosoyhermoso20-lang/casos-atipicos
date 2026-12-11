@@ -241,6 +241,11 @@
 
                 <!-- Botones de Acción -->
                 <div class="flex flex-wrap items-center gap-2.5">
+                    <input type="file" id="csv-import-input" accept=".csv,text/csv" onchange="handleCSVImport(event)" class="hidden">
+                    <button type="button" id="btn-import-csv" onclick="triggerCSVImport()" class="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-sm font-medium transition-all flex items-center gap-2">
+                        <i data-lucide="upload" class="w-4 h-4 text-indigo-600"></i>
+                        <span>Importar CSV</span>
+                    </button>
                     <button onclick="exportToCSV()" class="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-sm font-medium transition-all flex items-center gap-2">
                         <i data-lucide="download" class="w-4 h-4 text-slate-500"></i>
                         <span>Exportar Excel (CSV)</span>
@@ -2065,6 +2070,7 @@
         function applyRolePermissionsToUI() {
             const adminBtn = document.getElementById('btn-open-admin-panel');
             const newRecBtn = document.getElementById('btn-new-record');
+            const importCsvBtn = document.getElementById('btn-import-csv');
             const roleLabels = {
                 admin: 'Administrador • Acceso Total',
                 editor: 'Editor Operativo',
@@ -2092,6 +2098,7 @@
             if (newRecBtn) {
                 if (sessionRole === 'viewer') {
                     newRecBtn.classList.add('hidden');
+                    if (importCsvBtn) importCsvBtn.classList.add('hidden');
                     // Si el operador solo tiene permiso de estado, cerrar modal de creación si estaba creando
                     const recModal = document.getElementById('record-modal');
                     const recId = document.getElementById('record-id')?.value;
@@ -2100,6 +2107,7 @@
                     }
                 } else {
                     newRecBtn.classList.remove('hidden');
+                    if (importCsvBtn) importCsvBtn.classList.remove('hidden');
                 }
             }
             renderTable();
@@ -3281,6 +3289,205 @@
             link.download = 'situaciones_atipicas_control_escolar.csv';
             link.click();
             showToast("Archivo CSV exportado correctamente.", "success");
+        };
+
+        // ==================== IMPORTACIÓN MASIVA DE ARCHIVO CSV ====================
+        window.triggerCSVImport = function() {
+            if (sessionRole === 'viewer') {
+                showToast("Tu permiso actual no permite importar registros.", "error");
+                return;
+            }
+            const input = document.getElementById('csv-import-input');
+            if (input) {
+                input.value = '';
+                input.click();
+            }
+        };
+
+        function parseCSVText(text) {
+            const cleanText = String(text || '').replace(/^\uFEFF/, '');
+            const firstLine = cleanText.split(/\r?\n/)[0] || '';
+            const commaCount = (firstLine.match(/,/g) || []).length;
+            const semiCount = (firstLine.match(/;/g) || []).length;
+            const delimiter = semiCount > commaCount ? ';' : ',';
+
+            const rows = [];
+            let row = [];
+            let current = '';
+            let inQuotes = false;
+
+            for (let i = 0; i < cleanText.length; i++) {
+                const ch = cleanText[i];
+                const next = cleanText[i + 1];
+
+                if (inQuotes) {
+                    if (ch === '"' && next === '"') {
+                        current += '"';
+                        i++;
+                    } else if (ch === '"') {
+                        inQuotes = false;
+                    } else {
+                        current += ch;
+                    }
+                } else {
+                    if (ch === '"') {
+                        inQuotes = true;
+                    } else if (ch === delimiter) {
+                        row.push(current.trim());
+                        current = '';
+                    } else if (ch === '\n') {
+                        row.push(current.trim());
+                        if (row.some(cell => cell !== '')) rows.push(row);
+                        row = [];
+                        current = '';
+                    } else if (ch !== '\r') {
+                        current += ch;
+                    }
+                }
+            }
+            if (current !== '' || row.length > 0) {
+                row.push(current.trim());
+                if (row.some(cell => cell !== '')) rows.push(row);
+            }
+            return rows;
+        }
+
+        function normalizeHeaderKey(h) {
+            return String(h || '')
+                .toLowerCase()
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/[^a-z0-9]/g, '');
+        }
+
+        function normalizeImportedStatus(rawStatus) {
+            const s = normalizeHeaderKey(rawStatus);
+            if (s.includes('resuelto') || s.includes('solucionado') || s.includes('concluido')) return 'resuelto';
+            if (s.includes('critica') || s.includes('critico') || s.includes('urgente')) return 'critica';
+            return 'pendiente';
+        }
+
+        window.handleCSVImport = async function(event) {
+            const file = event.target?.files?.[0];
+            if (!file) return;
+
+            try {
+                const buffer = await file.arrayBuffer();
+                let decoded = new TextDecoder('utf-8').decode(buffer);
+                // Si el CSV viene codificado en Windows-1252/Latin1 desde Excel en español, reintentar decodificación
+                if (decoded.includes('\uFFFD')) {
+                    decoded = new TextDecoder('iso-8859-1').decode(buffer);
+                }
+
+                const parsedRows = parseCSVText(decoded);
+                if (parsedRows.length < 2) {
+                    showToast("El archivo CSV está vacío o no contiene filas de datos.", "error");
+                    return;
+                }
+
+                const rawHeaders = parsedRows[0];
+                const normHeaders = rawHeaders.map(normalizeHeaderKey);
+
+                const findCol = (keywords, fallbackIdx) => {
+                    const idx = normHeaders.findIndex(h => keywords.some(k => h.includes(k)));
+                    return idx !== -1 ? idx : fallbackIdx;
+                };
+
+                const hasNoCol = normHeaders[0] === 'no' || normHeaders[0] === 'num' || normHeaders[0] === 'numero' || normHeaders[0] === 'id';
+                const offset = hasNoCol ? 1 : 0;
+
+                const idxMatricula = findCol(['matricula', 'cuenta', 'control'], offset);
+                const idxLicenciatura = findCol(['licenciatura', 'carrera', 'programa'], offset + 1);
+                const idxAlumno = findCol(['alumno', 'nombre', 'estudiante'], offset + 2);
+                const idxGrupo = findCol(['grupo', 'salon'], offset + 3);
+                const idxEstado = findCol(['estado', 'estatus', 'situacion'], offset + 4);
+                const idxIncidencia = findCol(['incidencia', 'problema', 'motivo'], idxEstado === offset + 4 ? offset + 5 : offset + 4);
+                const idxAccion = findCol(['accion', 'tramite', 'gestion'], idxIncidencia + 1);
+                const idxComentario = findCol(['comentario', 'solucion', 'observacion'], idxAccion + 1);
+
+                let addedCount = 0;
+                let updatedCount = 0;
+                const nowBase = Date.now();
+                const existingCareersLower = new Set(getAllCareerNames().map(c => c.toLowerCase()));
+
+                for (let r = 1; r < parsedRows.length; r++) {
+                    const cols = parsedRows[r];
+                    const matricula = (cols[idxMatricula] || '').trim().toUpperCase();
+                    const licenciatura = (cols[idxLicenciatura] || '').trim();
+                    const alumno = (cols[idxAlumno] || '').trim().toUpperCase();
+                    const grupo = (cols[idxGrupo] || '').trim().toUpperCase();
+                    const estado = normalizeImportedStatus(cols[idxEstado] || 'pendiente');
+                    const incidencia = (cols[idxIncidencia] || '').trim();
+                    const accion = (cols[idxAccion] || '').trim();
+                    const comentario = (cols[idxComentario] || '').trim();
+
+                    if (!matricula && !alumno) continue;
+
+                    if (licenciatura && !existingCareersLower.has(licenciatura.toLowerCase())) {
+                        existingCareersLower.add(licenciatura.toLowerCase());
+                        deletedCareerNames.delete(licenciatura.toLowerCase());
+                        systemCareersData.push({ id: 'car-' + nowBase + '-' + r, name: licenciatura });
+                    }
+
+                    // Actualizar si coincide matrícula + alumno + incidencia, o crear nuevo registro
+                    const existingIdx = situacionesData.findIndex(item =>
+                        matricula &&
+                        String(item.matricula || '').trim().toUpperCase() === matricula &&
+                        String(item.alumno || '').trim().toUpperCase() === alumno &&
+                        String(item.incidencia || '').trim().toLowerCase() === incidencia.toLowerCase()
+                    );
+
+                    const recordId = existingIdx !== -1
+                        ? String(situacionesData[existingIdx].id)
+                        : ('sit-' + nowBase + '-' + r + '-' + Math.random().toString(36).slice(2, 5));
+
+                    deletedRecordIds.delete(recordId);
+                    recentlyUpdatedRecordIds.add(recordId);
+
+                    const payload = {
+                        id: recordId,
+                        matricula: matricula || 'SIN-MAT',
+                        licenciatura: licenciatura || 'Sin Licenciatura',
+                        alumno: alumno || 'SIN NOMBRE',
+                        grupo: grupo || 'S/G',
+                        estado,
+                        incidencia: incidencia || 'Importado desde CSV',
+                        accion: accion || 'Pendiente de registro de acción',
+                        comentario,
+                        updatedAt: nowBase + r
+                    };
+
+                    if (existingIdx !== -1) {
+                        situacionesData[existingIdx] = payload;
+                        updatedCount++;
+                    } else {
+                        situacionesData.unshift(payload);
+                        addedCount++;
+                    }
+
+                    if (isFirebaseReady && currentUserAuth) {
+                        setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas', recordId), payload).catch(() => {});
+                    }
+                }
+
+                setTimeout(() => {
+                    recentlyUpdatedRecordIds.clear();
+                    renderTable();
+                }, 2800);
+
+                if (addedCount === 0 && updatedCount === 0) {
+                    showToast("No se encontraron registros válidos en el CSV.", "error");
+                    return;
+                }
+
+                commitGlobalMutation(`Importación CSV (${addedCount} nuevos, ${updatedCount} actualizados)`);
+                showToast(`CSV importado: ${addedCount} nuevos y ${updatedCount} actualizados en tiempo real.`, "success");
+            } catch (err) {
+                console.error("Error importando CSV:", err);
+                showToast("Error al leer el archivo CSV. Verifica el formato.", "error");
+            } finally {
+                if (event.target) event.target.value = '';
+            }
         };
 
         function showToast(message, type = 'info') {
