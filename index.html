@@ -350,7 +350,7 @@
                         <span id="realtime-activity-text" class="truncate font-medium">Sincronización ultrarrápida en vivo • Todos los usuarios conectados en tiempo real</span>
                     </div>
                     <div class="flex items-center gap-2 shrink-0">
-                        <span id="realtime-channels-badge" title="Estado de canales reactivos en tiempo real (WebSockets + Base Reactiva)" class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-mono font-bold text-[10px]">
+                        <span id="realtime-channels-badge" onclick="forceGlobalServerSync(false)" title="Haz clic para inspeccionar o reconectar canales WebSockets y Base de Datos Reactiva" class="cursor-pointer inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 hover:bg-emerald-200 transition-colors font-mono font-bold text-[10px]">
                             WS+Cloud: Conectando...
                         </span>
                         <span id="realtime-latency-badge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-sky-100 text-sky-800 font-mono font-bold text-[10px]">
@@ -954,13 +954,17 @@
 
         const ADMIN_PASSWORD = "12";
         const PUBLIC_LIVE_BUS_TOPIC = "ce-atipicas-mesh-meamosoyhermoso20-lang-v6";
-        const MQTT_BROKER_WSS_URL = "wss://broker.emqx.io:8084/mqtt";
+        const MQTT_BROKER_WSS_URLS = [
+            "wss://broker.emqx.io:8084/mqtt",
+            "wss://broker.hivemq.com:8884/mqtt"
+        ];
         const MQTT_LIVE_TOPIC = "control-escolar/situaciones-atipicas/meamosoyhermoso20-lang/v6/sync";
         const CLIENT_SESSION_ID = "cli-" + Math.random().toString(36).slice(2, 10) + "-" + Date.now().toString(36);
 
         let fastWebSocket = null;
         let fastWsReconnectTimer = null;
         let mqttWebSocket = null;
+        let mqttBrokerIndex = 0;
         let mqttReconnectTimer = null;
         let mqttKeepAliveTimer = null;
         let mqttPacketIdCounter = 1;
@@ -1645,11 +1649,14 @@
             const mqttOk = mqttWebSocket && mqttWebSocket.readyState === WebSocket.OPEN;
             const ntfyOk = fastWebSocket && fastWebSocket.readyState === WebSocket.OPEN;
             const activeList = [];
-            if (isFirebaseReady) activeList.push('CloudDB');
-            if (mqttOk) activeList.push('MQTT-WS');
+            if (isFirebaseReady) activeList.push('Firestore-RT');
+            if (mqttOk) activeList.push('MQTT-WSS');
             if (ntfyOk) activeList.push('Ntfy-WS');
-            if (activeList.length === 0) activeList.push('Live-Mesh');
-            badge.textContent = activeList.join(' + ');
+            if (activeList.length === 0) activeList.push('Mesh-WS');
+            badge.textContent = `● ${activeList.join(' + ')}`;
+            badge.className = (mqttOk || ntfyOk || isFirebaseReady)
+                ? "cursor-pointer inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 hover:bg-emerald-200 transition-colors font-mono font-bold text-[10px]"
+                : "cursor-pointer inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-100 text-amber-800 hover:bg-amber-200 transition-colors font-mono font-bold text-[10px]";
         }
 
         function sendFastSignalOverAllChannels(payloadObj) {
@@ -1849,7 +1856,8 @@
         function connectMqttWebSocketBus() {
             try {
                 if (mqttWebSocket && (mqttWebSocket.readyState === WebSocket.OPEN || mqttWebSocket.readyState === WebSocket.CONNECTING)) return;
-                mqttWebSocket = new WebSocket(MQTT_BROKER_WSS_URL, ['mqtt']);
+                const brokerUrl = MQTT_BROKER_WSS_URLS[mqttBrokerIndex % MQTT_BROKER_WSS_URLS.length];
+                mqttWebSocket = new WebSocket(brokerUrl, ['mqtt']);
                 mqttWebSocket.binaryType = 'arraybuffer';
 
                 mqttWebSocket.onopen = () => {
@@ -1916,8 +1924,9 @@
 
                 mqttWebSocket.onclose = () => {
                     updateChannelsStatusBadge();
+                    mqttBrokerIndex = (mqttBrokerIndex + 1) % MQTT_BROKER_WSS_URLS.length;
                     if (mqttReconnectTimer) clearTimeout(mqttReconnectTimer);
-                    mqttReconnectTimer = setTimeout(connectMqttWebSocketBus, 1500);
+                    mqttReconnectTimer = setTimeout(connectMqttWebSocketBus, 1200);
                 };
                 mqttWebSocket.onerror = () => {
                     try { mqttWebSocket.close(); } catch (e) {}
@@ -2082,6 +2091,7 @@
         let unsubscribeLiveState = null;
         let unsubscribeGithubConfig = null;
         let unsubscribeRecordsCol = null;
+        let unsubscribeLegalizacionesCol = null;
         let unsubscribeUsersCol = null;
 
         function setupRealtimeListeners() {
@@ -2140,6 +2150,34 @@
                         updateGrupoFilter();
                         updateDashboardStats();
                         renderTable();
+                    }
+                }, () => {});
+
+                if (unsubscribeLegalizacionesCol) unsubscribeLegalizacionesCol();
+                const legColRef = collection(db, 'artifacts', appId, 'public', 'data', 'legalizaciones_certificado');
+                unsubscribeLegalizacionesCol = onSnapshot(legColRef, (querySnap) => {
+                    if (Date.now() - lastLocalMutationAt < 2500) return;
+                    let changed = false;
+                    querySnap.docChanges().forEach((change) => {
+                        const legData = { id: change.doc.id, ...change.doc.data() };
+                        if (change.type === 'removed' || deletedLegalizacionIds.has(String(legData.id))) {
+                            const prevLen = legalizacionesData.length;
+                            legalizacionesData = legalizacionesData.filter(r => String(r.id) !== String(legData.id));
+                            if (legalizacionesData.length !== prevLen) changed = true;
+                        } else {
+                            const idx = legalizacionesData.findIndex(r => String(r.id) === String(legData.id));
+                            if (idx === -1) {
+                                legalizacionesData.unshift(legData);
+                                changed = true;
+                            } else if ((legData.updatedAt || 0) > (legalizacionesData[idx].updatedAt || 0)) {
+                                legalizacionesData[idx] = legData;
+                                changed = true;
+                            }
+                        }
+                    });
+                    if (changed) {
+                        updateDashboardStats();
+                        renderLegalizacionTable();
                     }
                 }, () => {});
 
@@ -2823,6 +2861,9 @@
             closeLegalizacionModal();
             switchWorkspaceTab('legalizacion');
             commitGlobalMutation(existingId ? `Legalización actualizada (${alumno})` : `Alumno agregado a legalización (${alumno})`);
+            if (isFirebaseReady && currentUserAuth) {
+                setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'legalizaciones_certificado', legId), payload).catch(() => {});
+            }
             showToast(existingId ? "Registro de legalización actualizado." : "Alumno registrado en el padrón de legalización.", "success");
         };
 
@@ -2836,6 +2877,9 @@
                     deletedLegalizacionIds.add(String(legId));
                     legalizacionesData = legalizacionesData.filter(r => String(r.id) !== String(legId));
                     commitGlobalMutation(`Legalización eliminada (${label})`);
+                    if (isFirebaseReady && currentUserAuth) {
+                        deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'legalizaciones_certificado', String(legId))).catch(() => {});
+                    }
                     showToast("Alumno eliminado del padrón de legalización.", "success");
                 }
             );
@@ -3166,12 +3210,12 @@
             }
         }
 
-        window.logout = async function() {
-            const logoutBtn = document.getElementById('btn-logout');
-            const logoutLabel = document.getElementById('btn-logout-label');
-            if (logoutBtn) logoutBtn.disabled = true;
-            if (logoutLabel) logoutLabel.textContent = "Guardando...";
-
+        window.forceGlobalServerSync = async function(silent = false) {
+            if (!silent) updateServerLiveBadge(true, "Sincronizando con servidor...");
+            if (!mqttWebSocket || mqttWebSocket.readyState !== WebSocket.OPEN) connectMqttWebSocketBus();
+            if (!fastWebSocket || fastWebSocket.readyState !== WebSocket.OPEN) connectPersistentWebSocketBus();
+            updateChannelsStatusBadge();
+            let updated = false;
             try {
                 const closingAuthor = sessionUser?.fullname || 'Usuario';
                 persistStateSnapshotLocally(true);
