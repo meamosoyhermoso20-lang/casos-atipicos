@@ -2214,6 +2214,9 @@
 
         window.forceGlobalServerSync = async function(silent = false) {
             if (!silent) updateServerLiveBadge(true, "Sincronizando con servidor...");
+            if (!mqttWebSocket || mqttWebSocket.readyState !== WebSocket.OPEN) connectMqttWebSocketBus();
+            if (!fastWebSocket || fastWebSocket.readyState !== WebSocket.OPEN) connectPersistentWebSocketBus();
+            updateChannelsStatusBadge();
             let updated = false;
             try {
                 lastGithubApiEtag = null;
@@ -3209,37 +3212,6 @@
                 showToast(`Bienvenido, ${sessionUser.fullname} • Sincronización continua activa`, "success");
             }
         }
-
-        window.forceGlobalServerSync = async function(silent = false) {
-            if (!silent) updateServerLiveBadge(true, "Sincronizando con servidor...");
-            if (!mqttWebSocket || mqttWebSocket.readyState !== WebSocket.OPEN) connectMqttWebSocketBus();
-            if (!fastWebSocket || fastWebSocket.readyState !== WebSocket.OPEN) connectPersistentWebSocketBus();
-            updateChannelsStatusBadge();
-            let updated = false;
-            try {
-                lastGithubApiEtag = null;
-                sendFastSignalOverAllChannels({ sender: CLIENT_SESSION_ID, type: 'REQUEST_FULL_STATE_SYNC' });
-                const ghUpdated = await fetchLatestFromGithubQuietly();
-                if (ghUpdated) updated = true;
-
-                if (isFirebaseReady && db && currentUserAuth) {
-                    const liveSnap = await getDocs(collection(db, 'artifacts', appId, 'public', 'data', 'configuracion_sistema'));
-                    const liveDoc = liveSnap.docs.find(d => d.id === 'global_live_state');
-                    if (liveDoc) {
-                        const d = liveDoc.data();
-                        if (applyIncomingStateSnapshot(d, `CloudDB • ${d.reason || 'Sincronizado'}`, !silent && Boolean(sessionUser))) {
-                            updated = true;
-                        }
-                    }
-                }
-            } catch (e) {}
-            updateLoginGlobalSyncStatus(false);
-            updateServerLiveBadge(true, `En Vivo v${deployedVersionNumber} • Todos sincronizados`);
-            if (!silent) {
-                showToast(updated ? "Datos sincronizados en tiempo real." : "Ya tienes la versión más reciente.", updated ? "success" : "info");
-            }
-            return updated;
-        };
 
         window.logout = async function() {
             const logoutBtn = document.getElementById('btn-logout');
