@@ -1015,7 +1015,8 @@
         const PUBLIC_LIVE_BUS_TOPIC = "ce-atipicas-mesh-meamosoyhermoso20-lang-v6";
         const MQTT_BROKER_WSS_URLS = [
             "wss://broker.emqx.io:8084/mqtt",
-            "wss://broker.hivemq.com:8884/mqtt"
+            "wss://broker.hivemq.com:8884/mqtt",
+            "wss://test.mosquitto.org:8081/mqtt"
         ];
         const MQTT_LIVE_TOPIC = "control-escolar/situaciones-atipicas/meamosoyhermoso20-lang/v6/sync";
         const CLIENT_SESSION_ID = "cli-" + Math.random().toString(36).slice(2, 10) + "-" + Date.now().toString(36);
@@ -1783,19 +1784,23 @@
                 try { publishMqttMessage(MQTT_LIVE_TOPIC, serialized); } catch (e) {}
             } else {
                 mqttOutboxQueue.push(serialized);
-                if (mqttOutboxQueue.length > 20) mqttOutboxQueue.shift();
+                if (mqttOutboxQueue.length > 25) mqttOutboxQueue.shift();
+                connectMqttWebSocketBus();
             }
             if (fastWebSocket && fastWebSocket.readyState === WebSocket.OPEN) {
                 try { fastWebSocket.send(serialized); } catch (e) {}
+            } else {
+                connectPersistentWebSocketBus();
             }
             fetchWithTimeout(`https://ntfy.sh/${encodeURIComponent(PUBLIC_LIVE_BUS_TOPIC)}`, {
                 method: 'POST',
                 headers: { 'Title': 'ControlEscolarLiveSync', 'Priority': 'urgent' },
-                body: serialized
-            }, 1800).catch(() => {});
+                body: serialized,
+                keepalive: true
+            }, 1500).catch(() => {});
         }
 
-        function publishRealtimeBusSignal(reason, snapObj) {
+        function publishRealtimeBusSignal(reason, snapObj, deltaRecord = null, deltaLegalizacion = null) {
             const baseSignal = {
                 eventId: `${CLIENT_SESSION_ID}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
                 sender: CLIENT_SESSION_ID,
@@ -1808,8 +1813,20 @@
                 updatedAt: snapObj.updatedAt || Date.now()
             };
 
+            // Envío inmediato de paquete delta ultraligero (< 1KB) para reflejo en < 80ms
+            if (deltaRecord || deltaLegalizacion) {
+                sendFastSignalOverAllChannels({
+                    ...baseSignal,
+                    type: 'INSTANT_DELTA_SYNC',
+                    deltaRecord: deltaRecord || null,
+                    deltaLegalizacion: deltaLegalizacion || null,
+                    deletedRecordIds: (snapObj.deletedRecordIds || []).slice(-25),
+                    deletedLegalizacionIds: (snapObj.deletedLegalizacionIds || []).slice(-25)
+                });
+            }
+
             const fullJson = JSON.stringify({ ...baseSignal, snapshot: snapObj });
-            if (fullJson.length < 3200) {
+            if (fullJson.length < 3600) {
                 sendFastSignalOverAllChannels({ ...baseSignal, snapshot: snapObj });
                 return;
             }
@@ -1833,7 +1850,7 @@
             sendFastSignalOverAllChannels({ ...baseSignal, snapshot: metaSnap });
 
             const items = Array.isArray(snapObj.situaciones) ? snapObj.situaciones : [];
-            const chunkSize = 4;
+            const chunkSize = 8;
             const totalChunks = Math.max(1, Math.ceil(items.length / chunkSize));
             for (let c = 0; c < totalChunks; c++) {
                 sendFastSignalOverAllChannels({
@@ -1872,6 +1889,71 @@
             }
 
             if (signal.type === 'PEER_HEARTBEAT') return;
+
+            if (signal.type === 'INSTANT_DELTA_SYNC') {
+                let deltaApplied = false;
+                if (Array.isArray(signal.deletedRecordIds)) {
+                    signal.deletedRecordIds.forEach(id => {
+                        const idStr = String(id);
+                        deletedRecordIds.add(idStr);
+                        const prevLen = situacionesData.length;
+                        situacionesData = situacionesData.filter(r => String(r.id) !== idStr);
+                        if (situacionesData.length !== prevLen) deltaApplied = true;
+                    });
+                }
+                if (Array.isArray(signal.deletedLegalizacionIds)) {
+                    signal.deletedLegalizacionIds.forEach(id => {
+                        const idStr = String(id);
+                        deletedLegalizacionIds.add(idStr);
+                        const prevLen = legalizacionesData.length;
+                        legalizacionesData = legalizacionesData.filter(r => String(r.id) !== idStr);
+                        if (legalizacionesData.length !== prevLen) deltaApplied = true;
+                    });
+                }
+                if (signal.deltaRecord && signal.deltaRecord.id) {
+                    const rec = signal.deltaRecord;
+                    const idStr = String(rec.id);
+                    if (!deletedRecordIds.has(idStr)) {
+                        const idx = situacionesData.findIndex(r => String(r.id) === idStr);
+                        if (idx === -1) {
+                            situacionesData.unshift(rec);
+                            deltaApplied = true;
+                        } else if (Number(rec.updatedAt || 0) >= Number(situacionesData[idx].updatedAt || 0)) {
+                            situacionesData[idx] = rec;
+                            deltaApplied = true;
+                        }
+                        recentlyUpdatedRecordIds.add(idStr);
+                        setTimeout(() => recentlyUpdatedRecordIds.delete(idStr), 2400);
+                    }
+                }
+                if (signal.deltaLegalizacion && signal.deltaLegalizacion.id) {
+                    const leg = signal.deltaLegalizacion;
+                    const idStr = String(leg.id);
+                    if (!deletedLegalizacionIds.has(idStr)) {
+                        const idx = legalizacionesData.findIndex(r => String(r.id) === idStr);
+                        if (idx === -1) {
+                            legalizacionesData.unshift(leg);
+                            deltaApplied = true;
+                        } else if (Number(leg.updatedAt || 0) >= Number(legalizacionesData[idx].updatedAt || 0)) {
+                            legalizacionesData[idx] = leg;
+                            deltaApplied = true;
+                        }
+                    }
+                }
+                if (deltaApplied) {
+                    if (Number(signal.revision || 0) > currentStateRevision) currentStateRevision = Number(signal.revision);
+                    if (Number(signal.deployedVersion || 0) > deployedVersionNumber) deployedVersionNumber = Number(signal.deployedVersion);
+                    if (Number(signal.updatedAt || 0) > lastAppliedUpdatedAt) lastAppliedUpdatedAt = Number(signal.updatedAt);
+                    persistStateSnapshotLocally(false);
+                    updateLicenciaturaFilter();
+                    updateGrupoFilter();
+                    updateDashboardStats();
+                    renderTable();
+                    renderLegalizacionTable();
+                    updateServerLiveBadge(true, `En Vivo v${deployedVersionNumber} • ${signal.reason || 'Sincronizado'} (${signal.updatedBy || 'Remoto'})`);
+                }
+                return;
+            }
 
             if (signal.type === 'LIVE_FIELD_DRAFT' && signal.draft) {
                 applyRemoteLiveFieldDraft(signal.draft);
@@ -2185,19 +2267,20 @@
             if (realtimePollTimer) clearInterval(realtimePollTimer);
             const runSyncCycle = async () => {
                 if (isSyncingNow && (Date.now() - syncStartedAt < 2000)) return;
-                if (Date.now() - lastLocalMutationAt < 1600) return;
+                if (Date.now() - lastLocalMutationAt < 600) return;
                 isSyncingNow = true;
                 syncStartedAt = Date.now();
                 try {
-                    await Promise.allSettled([
-                        pollRealtimeBusFallback(),
-                        fetchLatestFromGithubQuietly()
-                    ]);
+                    const socketsHealthy = (mqttWebSocket && mqttWebSocket.readyState === WebSocket.OPEN) ||
+                                           (fastWebSocket && fastWebSocket.readyState === WebSocket.OPEN);
+                    const tasks = [fetchLatestFromGithubQuietly()];
+                    if (!socketsHealthy) tasks.push(pollRealtimeBusFallback());
+                    await Promise.allSettled(tasks);
                 } finally {
                     isSyncingNow = false;
                 }
             };
-            realtimePollTimer = setInterval(runSyncCycle, 1200);
+            realtimePollTimer = setInterval(runSyncCycle, 2500);
             window.addEventListener('focus', runSyncCycle);
             window.addEventListener('online', () => {
                 startRealtimePushStream();
@@ -3031,7 +3114,7 @@
 
             closeLegalizacionModal();
             switchWorkspaceTab('legalizacion');
-            commitGlobalMutation(existingId ? `Legalización actualizada (${alumno})` : `Alumno agregado a legalización (${alumno})`);
+            commitGlobalMutation(existingId ? `Legalización actualizada (${alumno})` : `Alumno agregado a legalización (${alumno})`, null, true, null, payload);
             if (isFirebaseReady && currentUserAuth) {
                 setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'legalizaciones_certificado', legId), payload).catch(() => {});
             }
@@ -3621,7 +3704,7 @@
             if (window.lucide) window.lucide.createIcons();
         }
 
-        function commitGlobalMutation(reason = "Actualización", liveDraft = null, pushToGithubNow = true) {
+        function commitGlobalMutation(reason = "Actualización", liveDraft = null, pushToGithubNow = true, deltaRecord = null, deltaLegalizacion = null) {
             currentStateRevision += 1;
             deployedVersionNumber = Math.max(deployedVersionNumber + 1, currentStateRevision);
             const nowTs = Math.max(Date.now(), lastAppliedUpdatedAt + 1);
@@ -3674,7 +3757,7 @@
             recordDeployAuditEntry(deployedVersionNumber, reason, authorName, 'Live Mesh Instantáneo', 0);
 
             persistStateSnapshotLocally(true);
-            publishRealtimeBusSignal(reason, snap);
+            publishRealtimeBusSignal(reason, snap, deltaRecord, deltaLegalizacion);
             void broadcastServerMutationPulse(reason, mutationId, liveDraft);
             if (pushToGithubNow) {
                 void pushSnapshotToGithub(reason);
@@ -3688,7 +3771,7 @@
             recentlyUpdatedRecordIds.add(String(id));
             setTimeout(() => recentlyUpdatedRecordIds.delete(String(id)), 2500);
             const alumno = situacionesData[idx].alumno || id;
-            commitGlobalMutation(`Estado actualizado (${alumno})`);
+            commitGlobalMutation(`Estado actualizado (${alumno})`, null, true, situacionesData[idx], null);
             if (isFirebaseReady && currentUserAuth && !String(id).startsWith('sample-')) {
                 setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas', String(id)), situacionesData[idx], { merge: true }).catch(() => {});
             }
@@ -3804,7 +3887,7 @@
             if (selectEl) selectEl.dataset.lockedValue = '';
             document.getElementById('record-modal').classList.add('hidden');
 
-            commitGlobalMutation(existingId ? `Registro modificado (${alumno})` : `Nuevo registro (${alumno})`);
+            commitGlobalMutation(existingId ? `Registro modificado (${alumno})` : `Nuevo registro (${alumno})`, null, true, payload, null);
 
             if (isFirebaseReady && currentUserAuth) {
                 try {
