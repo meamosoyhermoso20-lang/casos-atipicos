@@ -3688,7 +3688,7 @@
                         <td class="py-3.5 px-4 text-xs text-slate-700 leading-relaxed">${escapeHtml(rec.accion)}</td>
                         <td class="py-3.5 px-4 text-xs text-slate-700 space-y-2">
                             <p class="leading-relaxed">${escapeHtml(rec.comentario || 'Sin comentario registrado.')}</p>
-                            <select onchange="quickUpdateStatus('${safeId}', this.value)"
+                            <select data-status-record-id="${safeId}" onchange="quickUpdateStatus('${safeId}', this.value)"
                                 class="no-print px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer focus:outline-none ${statusColors[status] || statusColors.pendiente}">
                                 <option value="pendiente" ${status === 'pendiente' ? 'selected' : ''}>⏳ En Seguimiento</option>
                                 <option value="resuelto" ${status === 'resuelto' ? 'selected' : ''}>✅ Resuelto</option>
@@ -3777,6 +3777,10 @@
             recentlyUpdatedRecordIds.add(String(id));
             setTimeout(() => recentlyUpdatedRecordIds.delete(String(id)), 2500);
 
+            // Actualizar inmediatamente las tarjetas superiores y la tabla
+            updateDashboardStats();
+            renderTable();
+
             const statusNames = {
                 pendiente: 'En Seguimiento',
                 resuelto: 'Resuelto',
@@ -3797,25 +3801,30 @@
             showToast(`Estado cambiado a "${statusNames[normalizedStatus]}" y sincronizado.`, "success");
         };
 
+        // Delegación infalible para selectores de estado y botones de acción de la tabla
+        document.addEventListener('change', (ev) => {
+            const sel = ev.target?.closest?.('select[data-status-record-id]');
+            if (sel) {
+                const recId = sel.getAttribute('data-status-record-id');
+                if (recId) window.quickUpdateStatus(recId, sel.value);
+            }
+        });
+
         window.openRecordModal = function(recordId = null) {
             if (sessionRole === 'viewer') {
-                showToast("Tu perfil tiene permiso de Operador de Estado (puedes actualizar estados directamente en la tabla).", "info");
+                showToast("Tu permiso actual solo permite actualizar estados.", "error");
                 return;
             }
             const modal = document.getElementById('record-modal');
             const form = document.getElementById('record-form');
             const title = document.getElementById('record-modal-title');
-            const customInput = document.getElementById('field-licenciatura-custom');
-            const selectEl = document.getElementById('field-licenciatura');
+            const customCareerInput = document.getElementById('field-licenciatura-custom');
+
             form.reset();
-            if (selectEl) {
-                selectEl.value = '';
-                selectEl.dataset.lockedValue = '';
-            }
-            if (customInput) {
-                customInput.classList.add('hidden');
-                customInput.required = false;
-                customInput.value = '';
+            if (customCareerInput) {
+                customCareerInput.classList.add('hidden');
+                customCareerInput.required = false;
+                customCareerInput.value = '';
             }
 
             if (recordId) {
@@ -3834,59 +3843,50 @@
             } else {
                 title.textContent = "Registrar Nueva Situación Atípica";
                 document.getElementById('record-id').value = '';
-                document.getElementById('field-estado').value = 'pendiente';
                 updateRecordCareerSelect('');
+                document.getElementById('field-estado').value = 'pendiente';
             }
+
             modal.classList.remove('hidden');
             if (window.lucide) window.lucide.createIcons();
         };
 
         window.closeRecordModal = function() {
-            const selectEl = document.getElementById('field-licenciatura');
-            if (selectEl) selectEl.dataset.lockedValue = '';
             document.getElementById('record-modal').classList.add('hidden');
-            void window.forceGlobalServerSync(true);
         };
 
-        window.saveRecord = async function(e) {
+        window.saveRecord = function(e) {
             e.preventDefault();
-            if (sessionRole === 'viewer') {
-                showToast("Tu permiso actual solo permite actualizar estados.", "error");
-                closeRecordModal();
-                return;
-            }
+            if (sessionRole === 'viewer') return;
             const existingId = document.getElementById('record-id').value.trim();
             const matricula = document.getElementById('field-matricula').value.trim().toUpperCase();
             const alumno = document.getElementById('field-alumno').value.trim().toUpperCase();
-            const licSelect = document.getElementById('field-licenciatura').value;
-            const licCustom = document.getElementById('field-licenciatura-custom').value.trim();
-            const licenciatura = licSelect === '__custom__' ? licCustom : licSelect;
+            const careerSel = document.getElementById('field-licenciatura').value;
+            const careerCustom = document.getElementById('field-licenciatura-custom').value.trim();
+            const licenciatura = careerSel === '__custom__' ? careerCustom : careerSel;
             const grupo = document.getElementById('field-grupo').value.trim().toUpperCase();
-            const estado = normalizeRecordStatus(document.getElementById('field-estado').value || 'pendiente');
+            const estado = normalizeRecordStatus(document.getElementById('field-estado').value);
             const incidencia = document.getElementById('field-incidencia').value.trim();
             const accion = document.getElementById('field-accion').value.trim();
             const comentario = document.getElementById('field-comentario').value.trim();
 
-            if (!licenciatura) {
-                showToast("Por favor seleccione o escriba una licenciatura.", "error");
+            if (!matricula || !alumno || !licenciatura || !grupo || !incidencia || !accion) {
+                showToast("Completa todos los campos obligatorios.", "error");
                 return;
-            }
-
-            if (licSelect === '__custom__' && licCustom) {
-                deletedCareerNames.delete(licCustom.toLowerCase());
-                systemCareersData.push({ id: 'car-' + Date.now(), name: licCustom });
             }
 
             const recordId = existingId || ('sit-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6));
             deletedRecordIds.delete(String(recordId));
             recentlyUpdatedRecordIds.add(String(recordId));
-            setTimeout(() => recentlyUpdatedRecordIds.delete(String(recordId)), 2500);
+            setTimeout(() => recentlyUpdatedRecordIds.delete(String(recordId)), 2600);
 
+            const existingRec = existingId ? situacionesData.find(r => String(r.id) === String(existingId)) : null;
             const payload = {
                 id: recordId,
+                sortOrder: existingRec?.sortOrder || (situacionesData.length + 1),
                 matricula,
-                alumno,
                 licenciatura,
+                alumno,
                 grupo,
                 estado,
                 incidencia,
@@ -3903,40 +3903,28 @@
                 situacionesData.unshift(payload);
             }
 
-            const selectEl = document.getElementById('field-licenciatura');
-            if (selectEl) selectEl.dataset.lockedValue = '';
-            document.getElementById('record-modal').classList.add('hidden');
-
-            commitGlobalMutation(existingId ? `Registro modificado (${alumno})` : `Nuevo registro (${alumno})`, null, true, payload, null);
+            closeRecordModal();
+            commitGlobalMutation(
+                existingId ? `Expediente actualizado (${alumno})` : `Nuevo expediente (${alumno})`,
+                null,
+                true,
+                payload,
+                null
+            );
 
             if (isFirebaseReady && currentUserAuth) {
-                try {
-                    const batch = writeBatch(db);
-                    batch.set(doc(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas', recordId), payload);
-                    batch.set(doc(db, 'artifacts', appId, 'public', 'data', 'configuracion_sistema', 'global_live_state'), {
-                        mutationId: lastAppliedMutationId,
-                        revision: currentStateRevision,
-                        deployedVersion: deployedVersionNumber,
-                        updatedAt: Date.now()
-                    }, { merge: true });
-                    batch.commit().catch(() => {});
-                } catch (err) {
-                    setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas', recordId), payload).catch(() => {});
-                }
+                setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas', String(recordId)), payload).catch(() => {});
             }
-            showToast(existingId ? "Registro actualizado y sincronizado en vivo." : "Situación registrada y desplegada en vivo.", "success");
+            showToast(existingId ? "Expediente modificado y sincronizado en vivo." : "Situación registrada y sincronizada.", "success");
         };
 
         window.confirmDeleteRecord = function(recordId) {
-            if (sessionRole === 'viewer') {
-                showToast("Tu permiso actual no permite eliminar registros.", "error");
-                return;
-            }
+            if (sessionRole === 'viewer') return;
             const rec = situacionesData.find(r => String(r.id) === String(recordId));
             const label = rec ? `${rec.alumno} (${rec.matricula})` : recordId;
             openConfirmDialog(
                 "¿Eliminar situación atípica?",
-                `Se eliminará permanentemente el registro de ${label} en todos los dispositivos.`,
+                `Se eliminará permanentemente el registro de "${label}" para todos los usuarios.`,
                 async () => {
                     deletedRecordIds.add(String(recordId));
                     selectedRecordIds.delete(String(recordId));
@@ -3945,31 +3933,26 @@
                     if (isFirebaseReady && currentUserAuth) {
                         deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas', String(recordId))).catch(() => {});
                     }
-                    showToast("Registro eliminado y sincronizado globalmente.", "success");
+                    showToast("Registro eliminado y sincronizado.", "success");
                 }
             );
         };
 
         window.confirmDeleteSelectedRecords = function() {
-            if (sessionRole === 'viewer') {
-                showToast("Tu permiso actual no permite eliminar registros.", "error");
-                return;
-            }
+            if (sessionRole === 'viewer' || selectedRecordIds.size === 0) return;
             const idsToDelete = Array.from(selectedRecordIds);
-            if (idsToDelete.length === 0) return;
-
             openConfirmDialog(
-                `¿Eliminar ${idsToDelete.length} registro(s) seleccionado(s)?`,
-                `Se eliminarán permanentemente los ${idsToDelete.length} registros marcados en todos los dispositivos conectados.`,
+                `¿Eliminar ${idsToDelete.length} registro(s) seleccionados?`,
+                "Los registros marcados se eliminarán permanentemente para todos los usuarios.",
                 async () => {
                     const idSet = new Set(idsToDelete);
                     idsToDelete.forEach(id => {
                         deletedRecordIds.add(id);
-                        selectedRecordIds.delete(id);
                         if (isFirebaseReady && currentUserAuth) {
                             deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas', id)).catch(() => {});
                         }
                     });
+                    selectedRecordIds.clear();
                     situacionesData = situacionesData.filter(r => !idSet.has(String(r.id)));
                     commitGlobalMutation(`${idsToDelete.length} registro(s) eliminados`);
                     showToast(`${idsToDelete.length} registro(s) eliminados y sincronizados.`, "success");
