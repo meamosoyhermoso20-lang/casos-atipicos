@@ -178,7 +178,7 @@
             
             <!-- Tarjetas de Resumen (KPIs) -->
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 no-print">
-                <div id="kpi-card-all" onclick="setStatusFilter('all')" title="Clic para ver todas las situaciones"
+                <div id="kpi-card-all" role="button" tabindex="0" onclick="setStatusFilter('all')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setStatusFilter('all');}" title="Clic para ver todas las situaciones"
                     class="bg-white p-4 rounded-2xl border-2 border-indigo-500 ring-2 ring-indigo-500/15 shadow-sm flex items-center justify-between cursor-pointer hover:shadow-md transition-all select-none">
                     <div>
                         <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Total Situaciones</p>
@@ -188,7 +188,7 @@
                         <i data-lucide="layers" class="w-5 h-5"></i>
                     </div>
                 </div>
-                <div id="kpi-card-resuelto" onclick="setStatusFilter('resuelto')" title="Clic para filtrar casos con solución documentada"
+                <div id="kpi-card-resuelto" role="button" tabindex="0" onclick="setStatusFilter('resuelto')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setStatusFilter('resuelto');}" title="Clic para filtrar casos con solución documentada"
                     class="bg-white p-4 rounded-2xl border-2 border-slate-200/80 shadow-sm flex items-center justify-between cursor-pointer hover:border-emerald-300 hover:shadow-md transition-all select-none">
                     <div>
                         <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Con Solución Documentada</p>
@@ -198,7 +198,7 @@
                         <i data-lucide="check-circle-2" class="w-5 h-5"></i>
                     </div>
                 </div>
-                <div id="kpi-card-pendiente" onclick="setStatusFilter('pendiente')" title="Clic para filtrar casos en seguimiento"
+                <div id="kpi-card-pendiente" role="button" tabindex="0" onclick="setStatusFilter('pendiente')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setStatusFilter('pendiente');}" title="Clic para filtrar casos en seguimiento"
                     class="bg-white p-4 rounded-2xl border-2 border-slate-200/80 shadow-sm flex items-center justify-between cursor-pointer hover:border-amber-300 hover:shadow-md transition-all select-none">
                     <div>
                         <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">En Seguimiento</p>
@@ -208,7 +208,7 @@
                         <i data-lucide="clock" class="w-5 h-5"></i>
                     </div>
                 </div>
-                <div id="kpi-card-critica" onclick="setStatusFilter('critica')" title="Clic para filtrar situaciones críticas"
+                <div id="kpi-card-critica" role="button" tabindex="0" onclick="setStatusFilter('critica')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setStatusFilter('critica');}" title="Clic para filtrar situaciones críticas"
                     class="bg-white p-4 rounded-2xl border-2 border-slate-200/80 shadow-sm flex items-center justify-between cursor-pointer hover:border-rose-300 hover:shadow-md transition-all select-none">
                     <div>
                         <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Situación Crítica</p>
@@ -281,7 +281,7 @@
                             <i data-lucide="x-circle" class="w-4 h-4"></i>
                         </button>
                     </div>
-                    <select id="filter-licenciatura" onchange="handleFilterChange()"
+                    <select id="filter-licenciatura" onchange="handleCareerFilterChange()"
                         class="px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500">
                         <option value="">Todas las Licenciaturas (0)</option>
                     </select>
@@ -350,7 +350,7 @@
                         <span id="realtime-activity-text" class="truncate font-medium">Sincronización ultrarrápida en vivo • Todos los usuarios conectados en tiempo real</span>
                     </div>
                     <div class="flex items-center gap-2 shrink-0">
-                        <span id="realtime-channels-badge" onclick="forceGlobalServerSync(false)" title="Haz clic para inspeccionar o reconectar canales WebSockets y Base de Datos Reactiva" class="cursor-pointer inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 hover:bg-emerald-200 transition-colors font-mono font-bold text-[10px]">
+                        <span id="realtime-channels-badge" onclick="openRealtimeMonitorModal()" title="Haz clic para ver el estado en vivo de WebSockets y Base de Datos Reactiva" class="cursor-pointer inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 hover:bg-emerald-200 transition-colors font-mono font-bold text-[10px]">
                             WS+Cloud: Conectando...
                         </span>
                         <span id="realtime-latency-badge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-sky-100 text-sky-800 font-mono font-bold text-[10px]">
@@ -943,6 +943,65 @@
         </div>
     </div>
 
+    <!-- ==================== MODAL: MONITOR DE WEBSOCKETS Y NUBE REACTIVA ==================== -->
+    <div id="realtime-monitor-modal" class="fixed inset-0 z-[65] hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-200">
+            <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <i data-lucide="radio" class="w-5 h-5 text-emerald-400"></i>
+                    <div>
+                        <h3 class="text-sm font-bold">Sincronización en Tiempo Real (WebSockets + Cloud)</h3>
+                        <p class="text-[11px] text-slate-400">Estado activo de canales reactivos y latencia de red</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeRealtimeMonitorModal()" class="text-slate-400 hover:text-white p-1 rounded-lg">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div class="p-6 space-y-4 text-xs">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                        <div class="flex items-center justify-between">
+                            <span class="font-bold text-slate-800">Base Reactiva Cloud</span>
+                            <span id="mon-firestore-status" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">Verificando...</span>
+                        </div>
+                        <p class="text-[11px] text-slate-500">Listeners <code>onSnapshot</code> en tiempo real sobre expedientes, legalizaciones y usuarios.</p>
+                    </div>
+                    <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                        <div class="flex items-center justify-between">
+                            <span class="font-bold text-slate-800">Broker MQTT-WSS</span>
+                            <span id="mon-mqtt-status" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">Conectando...</span>
+                        </div>
+                        <p id="mon-mqtt-broker" class="text-[11px] text-slate-500 truncate">wss://broker.emqx.io:8084/mqtt</p>
+                    </div>
+                    <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                        <div class="flex items-center justify-between">
+                            <span class="font-bold text-slate-800">WebSocket Ntfy-WS</span>
+                            <span id="mon-ntfy-status" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">Conectando...</span>
+                        </div>
+                        <p class="text-[11px] text-slate-500">Flujo push bidireccional de baja latencia entre sesiones abiertas.</p>
+                    </div>
+                    <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                        <div class="flex items-center justify-between">
+                            <span class="font-bold text-slate-800">Métrica de Red</span>
+                            <span id="mon-latency-val" class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-sky-100 text-sky-800">⚡ Activo</span>
+                        </div>
+                        <p id="mon-packets-val" class="text-[11px] text-slate-500">Paquetes TX: 0 • RX: 0</p>
+                    </div>
+                </div>
+                <div class="pt-2 border-t border-slate-100 flex justify-between items-center gap-2">
+                    <button type="button" onclick="forceGlobalServerSync(false); updateRealtimeMonitorUI();" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5">
+                        <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                        <span>Reconectar y Sincronizar Ahora</span>
+                    </button>
+                    <button type="button" onclick="closeRealtimeMonitorModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold">
+                        Cerrar
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- ==================== NOTIFICACIÓN TOAST FLOTANTE ==================== -->
     <div id="toast-container" class="fixed bottom-5 right-5 z-[70] flex flex-col gap-2 pointer-events-none"></div>
 
@@ -971,6 +1030,8 @@
         let mqttOutboxQueue = [];
         let processedEventIds = new Set();
         let lastSyncLatencyMs = 0;
+        let wsPacketsSent = 0;
+        let wsPacketsReceived = 0;
         let outboxPendingSignals = [];
         let pendingChunkBuffers = new Map();
         let db = null;
@@ -1645,7 +1706,6 @@
         // ==================== CANALES REACTIVOS Y WEBSOCKETS EN TIEMPO REAL ====================
         function updateChannelsStatusBadge() {
             const badge = document.getElementById('realtime-channels-badge');
-            if (!badge) return;
             const mqttOk = mqttWebSocket && mqttWebSocket.readyState === WebSocket.OPEN;
             const ntfyOk = fastWebSocket && fastWebSocket.readyState === WebSocket.OPEN;
             const activeList = [];
@@ -1653,14 +1713,69 @@
             if (mqttOk) activeList.push('MQTT-WSS');
             if (ntfyOk) activeList.push('Ntfy-WS');
             if (activeList.length === 0) activeList.push('Mesh-WS');
-            badge.textContent = `● ${activeList.join(' + ')}`;
-            badge.className = (mqttOk || ntfyOk || isFirebaseReady)
-                ? "cursor-pointer inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 hover:bg-emerald-200 transition-colors font-mono font-bold text-[10px]"
-                : "cursor-pointer inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-100 text-amber-800 hover:bg-amber-200 transition-colors font-mono font-bold text-[10px]";
+            if (badge) {
+                badge.textContent = `● ${activeList.join(' + ')}`;
+                badge.className = (mqttOk || ntfyOk || isFirebaseReady)
+                    ? "cursor-pointer inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 hover:bg-emerald-200 transition-colors font-mono font-bold text-[10px]"
+                    : "cursor-pointer inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-100 text-amber-800 hover:bg-amber-200 transition-colors font-mono font-bold text-[10px]";
+            }
+            updateRealtimeMonitorUI();
         }
+
+        function updateRealtimeMonitorUI() {
+            const fsEl = document.getElementById('mon-firestore-status');
+            const mqttEl = document.getElementById('mon-mqtt-status');
+            const mqttBrokerEl = document.getElementById('mon-mqtt-broker');
+            const ntfyEl = document.getElementById('mon-ntfy-status');
+            const latEl = document.getElementById('mon-latency-val');
+            const pktEl = document.getElementById('mon-packets-val');
+            const mqttOk = mqttWebSocket && mqttWebSocket.readyState === WebSocket.OPEN;
+            const ntfyOk = fastWebSocket && fastWebSocket.readyState === WebSocket.OPEN;
+
+            if (fsEl) {
+                fsEl.textContent = isFirebaseReady ? 'Conectado (onSnapshot)' : 'Modo WebSocket Mesh';
+                fsEl.className = isFirebaseReady
+                    ? 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800'
+                    : 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800';
+            }
+            if (mqttEl) {
+                mqttEl.textContent = mqttOk ? 'WSS Conectado' : 'Reconectando...';
+                mqttEl.className = mqttOk
+                    ? 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800'
+                    : 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800';
+            }
+            if (mqttBrokerEl) {
+                mqttBrokerEl.textContent = MQTT_BROKER_WSS_URLS[mqttBrokerIndex % MQTT_BROKER_WSS_URLS.length];
+            }
+            if (ntfyEl) {
+                ntfyEl.textContent = ntfyOk ? 'WS Conectado' : 'Reconectando...';
+                ntfyEl.className = ntfyOk
+                    ? 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800'
+                    : 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800';
+            }
+            if (latEl) {
+                latEl.textContent = lastSyncLatencyMs > 0 ? `⚡ ${lastSyncLatencyMs} ms` : '⚡ Tiempo real';
+            }
+            if (pktEl) {
+                pktEl.textContent = `Paquetes TX: ${wsPacketsSent} • RX: ${wsPacketsReceived} • En línea: ${connectedPeersMap.size + 1}`;
+            }
+        }
+        window.updateRealtimeMonitorUI = updateRealtimeMonitorUI;
+
+        window.openRealtimeMonitorModal = function() {
+            updateRealtimeMonitorUI();
+            document.getElementById('realtime-monitor-modal')?.classList.remove('hidden');
+            if (window.lucide) window.lucide.createIcons();
+        };
+
+        window.closeRealtimeMonitorModal = function() {
+            document.getElementById('realtime-monitor-modal')?.classList.add('hidden');
+        };
 
         function sendFastSignalOverAllChannels(payloadObj) {
             const serialized = JSON.stringify(payloadObj);
+            wsPacketsSent += 1;
+            updateRealtimeMonitorUI();
             if (localBroadcastChannel) {
                 try { localBroadcastChannel.postMessage({ type: 'BUS_SIGNAL', signal: payloadObj }); } catch (e) {}
             }
@@ -1734,6 +1849,8 @@
 
         async function processIncomingBusSignal(signal) {
             if (!signal || typeof signal !== 'object') return;
+            wsPacketsReceived += 1;
+            updateRealtimeMonitorUI();
             if (signal.eventId) {
                 if (processedEventIds.has(signal.eventId)) return;
                 processedEventIds.add(signal.eventId);
@@ -2441,21 +2558,47 @@
             if (activeWorkspaceTab !== 'situaciones') {
                 switchWorkspaceTab('situaciones');
             }
+            const statusCardThemes = {
+                all: "bg-white p-4 rounded-2xl border-2 border-indigo-500 ring-2 ring-indigo-500/15 shadow-sm flex items-center justify-between cursor-pointer hover:shadow-md transition-all select-none",
+                resuelto: "bg-white p-4 rounded-2xl border-2 border-emerald-500 ring-2 ring-emerald-500/15 shadow-sm flex items-center justify-between cursor-pointer hover:shadow-md transition-all select-none",
+                pendiente: "bg-white p-4 rounded-2xl border-2 border-amber-500 ring-2 ring-amber-500/15 shadow-sm flex items-center justify-between cursor-pointer hover:shadow-md transition-all select-none",
+                critica: "bg-white p-4 rounded-2xl border-2 border-rose-500 ring-2 ring-rose-500/15 shadow-sm flex items-center justify-between cursor-pointer hover:shadow-md transition-all select-none"
+            };
             ['all', 'resuelto', 'pendiente', 'critica'].forEach(key => {
                 const card = document.getElementById('kpi-card-' + key);
                 if (!card) return;
                 if (key === status) {
-                    card.className = "bg-white p-4 rounded-2xl border-2 border-indigo-500 ring-2 ring-indigo-500/15 shadow-sm flex items-center justify-between cursor-pointer hover:shadow-md transition-all select-none";
+                    card.className = statusCardThemes[key] || statusCardThemes.all;
                 } else {
                     card.className = "bg-white p-4 rounded-2xl border-2 border-slate-200/80 shadow-sm flex items-center justify-between cursor-pointer hover:border-indigo-300 hover:shadow-md transition-all select-none";
                 }
             });
             updateResetFiltersVisibility();
             renderTable();
+            const tableEl = document.getElementById('situaciones-table');
+            if (tableEl && window.innerWidth < 768) {
+                tableEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
         }
         window.setStatusFilter = setStatusFilter;
 
+        window.handleCareerFilterChange = function() {
+            if (activeWorkspaceTab !== 'situaciones') {
+                switchWorkspaceTab('situaciones');
+            }
+            const grpSel = document.getElementById('filter-grupo');
+            if (grpSel) grpSel.value = '';
+            updateGrupoFilter();
+            updateDashboardStats();
+            updateResetFiltersVisibility();
+            renderTable();
+        };
+
         window.handleFilterChange = function() {
+            if (activeWorkspaceTab !== 'situaciones') {
+                switchWorkspaceTab('situaciones');
+            }
+            updateDashboardStats();
             updateResetFiltersVisibility();
             renderTable();
         };
@@ -2472,7 +2615,9 @@
             // Al buscar por nombre o apellidos, asegurar búsqueda global en todas las licenciaturas
             if (hasQuery && licSel && licSel.value !== '') {
                 licSel.value = '';
+                updateGrupoFilter();
             }
+            updateDashboardStats();
             updateResetFiltersVisibility();
             renderTable();
         };
@@ -2485,6 +2630,7 @@
                 input.focus();
             }
             if (clearBtn) clearBtn.classList.add('hidden');
+            updateDashboardStats();
             updateResetFiltersVisibility();
             renderTable();
         };
@@ -2498,11 +2644,28 @@
                 .trim();
         }
 
+        function normalizeRecordStatus(rawStatus) {
+            const st = normalizeSearchText(rawStatus);
+            if (st === 'resuelto' || st === 'solucionado' || st === 'concluido') return 'resuelto';
+            if (st === 'critica' || st === 'critico' || st === 'urgente') return 'critica';
+            return 'pendiente';
+        }
+
+        function matchesCareerSelection(recordCareer, selectedCareer) {
+            if (!selectedCareer) return true;
+            return normalizeSearchText(recordCareer) === normalizeSearchText(selectedCareer);
+        }
+
         function updateDashboardStats() {
-            const total = situacionesData.length;
-            const solved = situacionesData.filter(r => r.estado === 'resuelto').length;
-            const pending = situacionesData.filter(r => !r.estado || r.estado === 'pendiente').length;
-            const critical = situacionesData.filter(r => r.estado === 'critica').length;
+            const licFilter = document.getElementById('filter-licenciatura')?.value || '';
+            const scopeRecords = licFilter
+                ? situacionesData.filter(r => matchesCareerSelection(r.licenciatura, licFilter))
+                : situacionesData;
+
+            const total = scopeRecords.length;
+            const solved = scopeRecords.filter(r => normalizeRecordStatus(r.estado) === 'resuelto').length;
+            const pending = scopeRecords.filter(r => normalizeRecordStatus(r.estado) === 'pendiente').length;
+            const critical = scopeRecords.filter(r => normalizeRecordStatus(r.estado) === 'critica').length;
 
             const statTotal = document.getElementById('stat-total');
             const statSolved = document.getElementById('stat-solved');
@@ -2550,7 +2713,7 @@
             const careers = getAllCareerNames();
             select.innerHTML = `<option value="">Todas las Licenciaturas (${situacionesData.length})</option>`;
             careers.forEach(name => {
-                const count = situacionesData.filter(r => r.licenciatura === name).length;
+                const count = situacionesData.filter(r => matchesCareerSelection(r.licenciatura, name)).length;
                 const opt = document.createElement('option');
                 opt.value = name;
                 opt.textContent = `${name} (${count})`;
@@ -2563,7 +2726,11 @@
             const select = document.getElementById('filter-grupo');
             if (!select) return;
             const current = select.value;
-            const grupos = Array.from(new Set(situacionesData.map(r => r.grupo).filter(Boolean))).sort();
+            const licFilter = document.getElementById('filter-licenciatura')?.value || '';
+            const scopeRecords = licFilter
+                ? situacionesData.filter(r => matchesCareerSelection(r.licenciatura, licFilter))
+                : situacionesData;
+            const grupos = Array.from(new Set(scopeRecords.map(r => r.grupo).filter(Boolean))).sort();
             select.innerHTML = `<option value="">Todos los Grupos</option>`;
             grupos.forEach(g => {
                 const opt = document.createElement('option');
@@ -2571,7 +2738,8 @@
                 opt.textContent = g;
                 select.appendChild(opt);
             });
-            if (current) select.value = current;
+            if (current && grupos.includes(current)) select.value = current;
+            else select.value = '';
         }
 
         function updateRecordCareerSelect(selectedValue = '') {
@@ -3337,11 +3505,11 @@
 
             const filtered = situacionesData.filter(item => {
                 if (activeStatusFilter !== 'all') {
-                    const st = item.estado || 'pendiente';
+                    const st = normalizeRecordStatus(item.estado);
                     if (st !== activeStatusFilter) return false;
                 }
-                if (licFilter && item.licenciatura !== licFilter) return false;
-                if (grpFilter && item.grupo !== grpFilter) return false;
+                if (licFilter && !matchesCareerSelection(item.licenciatura, licFilter)) return false;
+                if (grpFilter && normalizeSearchText(item.grupo) !== normalizeSearchText(grpFilter)) return false;
                 if (queryTokens.length > 0) {
                     const hay = normalizeSearchText([
                         item.matricula,
@@ -3360,13 +3528,27 @@
             lastFilteredRecordIds = filtered.map(r => String(r.id));
             updateBulkDeleteToolbar();
 
-            document.getElementById('table-counter-badge').textContent = `Mostrando ${filtered.length} de ${situacionesData.length} registros`;
+            const statusDescriptor = {
+                all: '',
+                resuelto: ' • Resueltos',
+                pendiente: ' • En Seguimiento',
+                critica: ' • Situación Crítica'
+            }[activeStatusFilter] || '';
+            const scopeTotal = licFilter
+                ? situacionesData.filter(r => matchesCareerSelection(r.licenciatura, licFilter)).length
+                : situacionesData.length;
+            document.getElementById('table-counter-badge').textContent = `Mostrando ${filtered.length} de ${scopeTotal} registros${statusDescriptor}`;
 
             const careerPill = document.getElementById('active-career-count-pill');
             const careerPillText = document.getElementById('active-career-count-text');
-            if (licFilter) {
+            if (licFilter || activeStatusFilter !== 'all') {
                 careerPill.classList.remove('hidden');
-                careerPillText.textContent = `${licFilter}: ${filtered.length}`;
+                const parts = [];
+                if (licFilter) parts.push(licFilter);
+                if (activeStatusFilter === 'resuelto') parts.push('Con Solución');
+                if (activeStatusFilter === 'pendiente') parts.push('En Seguimiento');
+                if (activeStatusFilter === 'critica') parts.push('Situación Crítica');
+                careerPillText.textContent = `${parts.join(' • ')}: ${filtered.length}`;
             } else {
                 careerPill.classList.add('hidden');
             }
@@ -3625,7 +3807,19 @@
             commitGlobalMutation(existingId ? `Registro modificado (${alumno})` : `Nuevo registro (${alumno})`);
 
             if (isFirebaseReady && currentUserAuth) {
-                setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas', recordId), payload).catch(() => {});
+                try {
+                    const batch = writeBatch(db);
+                    batch.set(doc(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas', recordId), payload);
+                    batch.set(doc(db, 'artifacts', appId, 'public', 'data', 'configuracion_sistema', 'global_live_state'), {
+                        mutationId: lastAppliedMutationId,
+                        revision: currentStateRevision,
+                        deployedVersion: deployedVersionNumber,
+                        updatedAt: Date.now()
+                    }, { merge: true });
+                    batch.commit().catch(() => {});
+                } catch (err) {
+                    setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas', recordId), payload).catch(() => {});
+                }
             }
             showToast(existingId ? "Registro actualizado y sincronizado en vivo." : "Situación registrada y desplegada en vivo.", "success");
         };
