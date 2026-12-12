@@ -3645,7 +3645,7 @@
             emptyState.classList.add('hidden');
 
             tbody.innerHTML = filtered.map((rec, idx) => {
-                const status = rec.estado || 'pendiente';
+                const status = normalizeRecordStatus(rec.estado);
                 const statusColors = {
                     pendiente: 'bg-amber-50 text-amber-800 border-amber-200',
                     resuelto: 'bg-emerald-50 text-emerald-800 border-emerald-200',
@@ -3767,15 +3767,34 @@
         window.quickUpdateStatus = async function(id, newStatus) {
             const idx = situacionesData.findIndex(r => String(r.id) === String(id));
             if (idx === -1) return;
-            situacionesData[idx] = { ...situacionesData[idx], estado: newStatus, updatedAt: Date.now() };
+            const normalizedStatus = normalizeRecordStatus(newStatus);
+            const updatedRecord = {
+                ...situacionesData[idx],
+                estado: normalizedStatus,
+                updatedAt: Date.now()
+            };
+            situacionesData[idx] = updatedRecord;
             recentlyUpdatedRecordIds.add(String(id));
             setTimeout(() => recentlyUpdatedRecordIds.delete(String(id)), 2500);
-            const alumno = situacionesData[idx].alumno || id;
-            commitGlobalMutation(`Estado actualizado (${alumno})`, null, true, situacionesData[idx], null);
+
+            const statusNames = {
+                pendiente: 'En Seguimiento',
+                resuelto: 'Resuelto',
+                critica: 'Situación Crítica'
+            };
+            const alumno = updatedRecord.alumno || id;
+            commitGlobalMutation(
+                `Estado: ${statusNames[normalizedStatus] || normalizedStatus} (${alumno})`,
+                null,
+                true,
+                updatedRecord,
+                null
+            );
+
             if (isFirebaseReady && currentUserAuth && !String(id).startsWith('sample-')) {
-                setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas', String(id)), situacionesData[idx], { merge: true }).catch(() => {});
+                setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'situaciones_atipicas', String(id)), updatedRecord, { merge: true }).catch(() => {});
             }
-            showToast("Estado actualizado y desplegado en todos los usuarios.", "success");
+            showToast(`Estado cambiado a "${statusNames[normalizedStatus]}" y sincronizado.`, "success");
         };
 
         window.openRecordModal = function(recordId = null) {
@@ -3808,13 +3827,14 @@
                 document.getElementById('field-alumno').value = rec.alumno || '';
                 updateRecordCareerSelect(rec.licenciatura || '');
                 document.getElementById('field-grupo').value = rec.grupo || '';
-                document.getElementById('field-estado').value = rec.estado || 'pendiente';
+                document.getElementById('field-estado').value = normalizeRecordStatus(rec.estado);
                 document.getElementById('field-incidencia').value = rec.incidencia || '';
                 document.getElementById('field-accion').value = rec.accion || '';
                 document.getElementById('field-comentario').value = rec.comentario || '';
             } else {
                 title.textContent = "Registrar Nueva Situación Atípica";
                 document.getElementById('record-id').value = '';
+                document.getElementById('field-estado').value = 'pendiente';
                 updateRecordCareerSelect('');
             }
             modal.classList.remove('hidden');
@@ -3842,7 +3862,7 @@
             const licCustom = document.getElementById('field-licenciatura-custom').value.trim();
             const licenciatura = licSelect === '__custom__' ? licCustom : licSelect;
             const grupo = document.getElementById('field-grupo').value.trim().toUpperCase();
-            const estado = document.getElementById('field-estado').value || 'pendiente';
+            const estado = normalizeRecordStatus(document.getElementById('field-estado').value || 'pendiente');
             const incidencia = document.getElementById('field-incidencia').value.trim();
             const accion = document.getElementById('field-accion').value.trim();
             const comentario = document.getElementById('field-comentario').value.trim();
