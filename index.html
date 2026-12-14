@@ -580,8 +580,12 @@
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Matrícula *</label>
-                        <input type="text" id="field-matricula" oninput="broadcastLiveFormFields()" required placeholder="Ej. 20241045"
+                        <input type="text" id="field-matricula" oninput="checkDuplicateMatriculaLive(this.value); broadcastLiveFormFields();" required placeholder="Ej. 20241045"
                             class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-mono uppercase focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white">
+                        <div id="duplicate-matricula-alert" class="hidden mt-1.5 p-2 rounded-lg bg-rose-50 border border-rose-200 text-[11px] text-rose-800 font-medium flex items-start gap-1.5">
+                            <i data-lucide="alert-circle" class="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5"></i>
+                            <span id="duplicate-matricula-text"></span>
+                        </div>
                     </div>
                     <div class="sm:col-span-2">
                         <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Nombre Completo del Alumno *</label>
@@ -3712,12 +3716,28 @@
                         <td class="py-3.5 px-4 text-xs text-slate-700 leading-relaxed">${escapeHtml(rec.accion)}</td>
                         <td class="py-3.5 px-4 text-xs text-slate-700 space-y-2">
                             <p class="leading-relaxed">${escapeHtml(rec.comentario || 'Sin comentario registrado.')}</p>
-                            <select data-status-record-id="${safeId}" onchange="quickUpdateStatus('${safeId}', this.value)"
-                                class="no-print px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer focus:outline-none ${statusColors[status] || statusColors.pendiente}">
-                                <option value="pendiente" ${status === 'pendiente' ? 'selected' : ''}>⏳ En Seguimiento</option>
-                                <option value="resuelto" ${status === 'resuelto' ? 'selected' : ''}>✅ Resuelto</option>
-                                <option value="critica" ${status === 'critica' ? 'selected' : ''}>🚨 Crítica</option>
-                            </select>
+                            <div class="no-print flex flex-wrap items-center gap-1.5 pt-1">
+                                <select data-status-record-id="${safeId}" onchange="quickUpdateStatus('${safeId}', this.value)"
+                                    class="px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer focus:outline-none ${statusColors[status] || statusColors.pendiente}">
+                                    <option value="pendiente" ${status === 'pendiente' ? 'selected' : ''}>⏳ En Seguimiento</option>
+                                    <option value="resuelto" ${status === 'resuelto' ? 'selected' : ''}>✅ Resuelto</option>
+                                    <option value="critica" ${status === 'critica' ? 'selected' : ''}>🚨 Crítica</option>
+                                </select>
+                                <div class="inline-flex items-center gap-1 bg-slate-100/90 p-0.5 rounded-lg border border-slate-200" title="Cambio rápido de estatus sin abrir el formulario">
+                                    <button type="button" onclick="quickUpdateStatus('${safeId}', 'pendiente')" title="Marcar En Seguimiento"
+                                        class="px-2 py-0.5 rounded-md text-[10px] font-bold transition-all cursor-pointer ${status === 'pendiente' ? 'bg-amber-500 text-white shadow-sm' : 'text-amber-700 hover:bg-amber-100'}">
+                                        ⏳ Seguimiento
+                                    </button>
+                                    <button type="button" onclick="quickUpdateStatus('${safeId}', 'resuelto')" title="Marcar como Resuelto"
+                                        class="px-2 py-0.5 rounded-md text-[10px] font-bold transition-all cursor-pointer ${status === 'resuelto' ? 'bg-emerald-600 text-white shadow-sm' : 'text-emerald-700 hover:bg-emerald-100'}">
+                                        ✅ Resuelto
+                                    </button>
+                                    <button type="button" onclick="quickUpdateStatus('${safeId}', 'critica')" title="Marcar Situación Crítica"
+                                        class="px-2 py-0.5 rounded-md text-[10px] font-bold transition-all cursor-pointer ${status === 'critica' ? 'bg-rose-600 text-white shadow-sm' : 'text-rose-700 hover:bg-rose-100'}">
+                                        🚨 Crítica
+                                    </button>
+                                </div>
+                            </div>
                         </td>
                         <td class="py-3.5 px-4 text-right sticky right-0 bg-white border-l border-slate-100 no-print whitespace-nowrap">
                             <div class="inline-flex items-center justify-end gap-1">
@@ -3845,8 +3865,14 @@
             const form = document.getElementById('record-form');
             const title = document.getElementById('record-modal-title');
             const customCareerInput = document.getElementById('field-licenciatura-custom');
+            const dupAlert = document.getElementById('duplicate-matricula-alert');
+            const matInput = document.getElementById('field-matricula');
 
             form.reset();
+            if (dupAlert) dupAlert.classList.add('hidden');
+            if (matInput) {
+                matInput.classList.remove('border-rose-500', 'ring-2', 'ring-rose-500/20');
+            }
             if (customCareerInput) {
                 customCareerInput.classList.add('hidden');
                 customCareerInput.required = false;
@@ -3883,6 +3909,35 @@
             document.getElementById('record-modal').classList.add('hidden');
         };
 
+        function findDuplicateMatriculaRecord(matriculaValue, ignoreRecordId = '') {
+            const cleanMat = String(matriculaValue || '').trim().toUpperCase();
+            if (!cleanMat || cleanMat === 'SIN-MAT') return null;
+            return situacionesData.find(r =>
+                String(r.id) !== String(ignoreRecordId || '') &&
+                String(r.matricula || '').trim().toUpperCase() === cleanMat
+            ) || null;
+        }
+
+        window.checkDuplicateMatriculaLive = function(rawVal) {
+            const existingId = document.getElementById('record-id')?.value?.trim() || '';
+            const dupAlert = document.getElementById('duplicate-matricula-alert');
+            const dupText = document.getElementById('duplicate-matricula-text');
+            const matInput = document.getElementById('field-matricula');
+            if (!dupAlert || !dupText || !matInput) return null;
+
+            const duplicate = findDuplicateMatriculaRecord(rawVal, existingId);
+            if (duplicate) {
+                dupText.textContent = `El alumno ya existe: ${duplicate.alumno} (${duplicate.licenciatura} • Grupo ${duplicate.grupo}).`;
+                dupAlert.classList.remove('hidden');
+                matInput.classList.add('border-rose-500', 'ring-2', 'ring-rose-500/20');
+                if (window.lucide) window.lucide.createIcons();
+            } else {
+                dupAlert.classList.add('hidden');
+                matInput.classList.remove('border-rose-500', 'ring-2', 'ring-rose-500/20');
+            }
+            return duplicate;
+        };
+
         window.saveRecord = function(e) {
             e.preventDefault();
             const existingId = document.getElementById('record-id').value.trim();
@@ -3901,6 +3956,14 @@
 
             if (!matricula || !alumno || !licenciatura || !grupo || !incidencia || !accion) {
                 showToast("Completa todos los campos obligatorios.", "error");
+                return;
+            }
+
+            const duplicateRec = findDuplicateMatriculaRecord(matricula, existingId);
+            if (duplicateRec) {
+                window.checkDuplicateMatriculaLive(matricula);
+                document.getElementById('field-matricula')?.focus();
+                showToast(`La matrícula ${matricula} ya está registrada para el alumno ${duplicateRec.alumno}.`, "error");
                 return;
             }
 
