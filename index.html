@@ -127,8 +127,8 @@
         
         <!-- Barra Superior de Navegación -->
         <header class="bg-white border-b border-slate-200 sticky top-0 z-30 no-print">
-            <div class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8">
-                <div class="flex justify-between items-center h-16">
+            <div class="w-full px-3 sm:px-5 lg:px-6">
+                <div class="flex flex-wrap justify-between items-center min-h-[64px] py-2 gap-2">
                     <div class="flex items-center gap-3">
                         <div class="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-sm">
                             <i data-lucide="file-spreadsheet" class="w-5 h-5"></i>
@@ -144,9 +144,9 @@
                         </div>
                     </div>
 
-                    <div class="flex items-center gap-2 sm:gap-3">
+                    <div class="flex flex-wrap items-center gap-2 sm:gap-3">
                         <div id="live-sync-pill" onclick="forceGlobalServerSync(false)" title="Haz clic para forzar sincronización inmediata en vivo"
-                            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 max-w-[280px] sm:max-w-lg select-none cursor-pointer hover:bg-emerald-100 transition-colors">
+                            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 select-none cursor-pointer hover:bg-emerald-100 transition-colors">
                             <span id="live-sync-dot" class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
                             <span id="live-sync-text" class="truncate">Versión Desplegada v<span id="header-deploy-version">1</span> • Sincronizado</span>
                         </div>
@@ -173,7 +173,7 @@
         </header>
 
         <!-- Contenido Principal -->
-        <main class="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+        <main class="flex-1 w-full px-3 sm:px-5 lg:px-6 py-4 space-y-4">
             
             <!-- Tarjetas de Resumen (KPIs) -->
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 no-print">
@@ -375,28 +375,28 @@
                     </div>
                 </div>
 
-                <!-- Tabla Responsiva -->
-                <div class="overflow-x-auto">
+                <!-- Tabla Responsiva a Ancho Completo -->
+                <div class="w-full overflow-x-auto">
                     <table id="situaciones-table" class="w-full text-left border-collapse">
                         <thead>
-                            <tr class="bg-slate-100 border-b border-slate-200 text-[11px] font-bold text-slate-600 uppercase tracking-wider">
-                                <th class="py-3.5 px-3 text-center w-10 no-print">
+                            <tr class="bg-slate-100 border-b border-slate-200 text-[10px] xl:text-[11px] font-bold text-slate-600 uppercase tracking-wider text-center">
+                                <th class="py-2.5 px-2 text-center w-8 no-print">
                                     <input type="checkbox" id="select-all-records-checkbox" onchange="toggleSelectAllVisibleRecords(this.checked)" title="Seleccionar todos los visibles"
                                         class="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer">
                                 </th>
-                                <th class="py-3.5 px-4 text-center w-14">NO.</th>
-                                <th class="py-3.5 px-4 w-28">MATRÍCULA</th>
-                                <th class="py-3.5 px-4 min-w-[180px]">LICENCIATURA</th>
-                                <th class="py-3.5 px-4 min-w-[200px]">NOMBRE DEL ALUMNO</th>
-                                <th class="py-3.5 px-4 min-w-[155px]">TELÉFONO / WHATS</th>
-                                <th class="py-3.5 px-4 text-center w-24">GRUPO</th>
-                                <th class="py-3.5 px-4 min-w-[240px]">INCIDENCIA</th>
-                                <th class="py-3.5 px-4 min-w-[240px]">ACCIÓN REALIZADA</th>
-                                <th class="py-3.5 px-4 min-w-[280px]">COMENTARIO DE SOLUCIÓN DE LA SITUACIÓN ATÍPICA</th>
-                                <th class="py-3.5 px-4 text-right min-w-[140px] sticky right-0 bg-slate-100 border-l border-slate-200 z-10 no-print">MODIFICAR / ACCIONES</th>
+                                <th class="py-2.5 px-2 text-center w-10">NO.</th>
+                                <th class="py-2.5 px-2.5 text-center w-24">MATRÍCULA</th>
+                                <th class="py-2.5 px-2.5 text-center">LICENCIATURA</th>
+                                <th class="py-2.5 px-2.5 text-center">NOMBRE DEL ALUMNO</th>
+                                <th class="py-2.5 px-2.5 text-center">TELÉFONO / WHATS</th>
+                                <th class="py-2.5 px-2 text-center w-16">GRUPO</th>
+                                <th class="py-2.5 px-2.5 text-center">INCIDENCIA</th>
+                                <th class="py-2.5 px-2.5 text-center">ACCIÓN REALIZADA</th>
+                                <th class="py-2.5 px-2.5 text-center min-w-[210px]">COMENTARIO DE SOLUCIÓN DE LA SITUACIÓN ATÍPICA</th>
+                                <th class="py-2.5 px-2.5 text-center no-print">ACCIONES</th>
                             </tr>
                         </thead>
-                        <tbody id="situaciones-tbody" class="divide-y divide-slate-200 text-sm">
+                        <tbody id="situaciones-tbody" class="divide-y divide-slate-200 text-xs">
                             <!-- Filas generadas dinámicamente -->
                         </tbody>
                     </table>
@@ -475,13 +475,13 @@
                     <div class="overflow-x-auto">
                         <table class="w-full text-left border-collapse">
                             <thead>
-                                <tr class="bg-purple-50/70 border-b border-purple-200 text-[11px] font-bold text-purple-900 uppercase tracking-wider">
+                                <tr class="bg-purple-50/70 border-b border-purple-200 text-[11px] font-bold text-purple-900 uppercase tracking-wider text-center">
                                     <th class="py-3.5 px-4 text-center w-16">NO.</th>
-                                    <th class="py-3.5 px-4 min-w-[240px]">NOMBRE DEL ALUMNO</th>
-                                    <th class="py-3.5 px-4 min-w-[220px]">CARRERA / LICENCIATURA</th>
+                                    <th class="py-3.5 px-4 text-center min-w-[240px]">NOMBRE DEL ALUMNO</th>
+                                    <th class="py-3.5 px-4 text-center min-w-[220px]">CARRERA / LICENCIATURA</th>
                                     <th class="py-3.5 px-4 text-center w-28">GRUPO</th>
-                                    <th class="py-3.5 px-4 min-w-[200px]">ENTIDAD DE LEGALIZACIÓN</th>
-                                    <th class="py-3.5 px-4 text-right w-28 no-print">ACCIONES</th>
+                                    <th class="py-3.5 px-4 text-center min-w-[200px]">ENTIDAD DE LEGALIZACIÓN</th>
+                                    <th class="py-3.5 px-4 text-center w-28 no-print">ACCIONES</th>
                                 </tr>
                             </thead>
                             <tbody id="legalizacion-tbody" class="divide-y divide-slate-200 text-sm">
@@ -3711,42 +3711,42 @@
                 const waText = encodeURIComponent(`Hola ${rec.alumno || ''}, te contactamos de Control Escolar respecto a tu situación académica.`);
                 const phoneHtml = waDigits.length >= 10
                     ? `<a href="https://wa.me/${waDigits}?text=${waText}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" title="Abrir chat en WhatsApp con ${escapeHtml(rec.alumno)}"
-                        class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-mono text-xs font-semibold transition-colors">
+                        class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-mono text-[11px] font-semibold transition-colors whitespace-nowrap">
                         <i data-lucide="message-circle" class="w-3.5 h-3.5 text-emerald-600 shrink-0"></i>
                         <span>${escapeHtml(rawPhone)}</span>
                     </a>`
                     : (rawPhone
-                        ? `<span class="font-mono text-xs text-slate-600">${escapeHtml(rawPhone)}</span>`
-                        : `<span class="text-[11px] text-slate-400 italic">Sin teléfono</span>`);
+                        ? `<span class="font-mono text-[11px] text-slate-600 whitespace-nowrap">${escapeHtml(rawPhone)}</span>`
+                        : `<span class="text-[11px] text-slate-400 italic whitespace-nowrap">Sin teléfono</span>`);
                 return `
                     <tr class="hover:bg-slate-50/90 transition-colors align-top ${highlightClass}">
-                        <td class="py-3.5 px-3 text-center no-print">${checkboxHtml}</td>
-                        <td class="py-3.5 px-4 text-center font-semibold text-slate-500">${idx + 1}</td>
-                        <td class="py-3.5 px-4 font-mono font-bold text-indigo-700 text-xs">${escapeHtml(rec.matricula)}</td>
-                        <td class="py-3.5 px-4 text-xs font-medium text-slate-700">${escapeHtml(rec.licenciatura)}</td>
-                        <td class="py-3.5 px-4 font-semibold text-slate-900 text-xs"><div>${escapeHtml(rec.alumno)}</div>${liveEditorBadge}</td>
-                        <td class="py-3.5 px-4 whitespace-nowrap">${phoneHtml}</td>
-                        <td class="py-3.5 px-4 text-center">
-                            <span class="inline-flex px-2.5 py-0.5 rounded-lg bg-slate-100 text-slate-700 font-mono text-xs font-semibold">
+                        <td class="py-2.5 px-2 text-center no-print">${checkboxHtml}</td>
+                        <td class="py-2.5 px-2 text-center font-semibold text-slate-500">${idx + 1}</td>
+                        <td class="py-2.5 px-2.5 font-mono font-bold text-indigo-700 text-xs whitespace-nowrap">${escapeHtml(rec.matricula)}</td>
+                        <td class="py-2.5 px-2.5 text-xs font-medium text-slate-700 break-words">${escapeHtml(rec.licenciatura)}</td>
+                        <td class="py-2.5 px-2.5 font-semibold text-slate-900 text-xs break-words"><div>${escapeHtml(rec.alumno)}</div>${liveEditorBadge}</td>
+                        <td class="py-2.5 px-2.5">${phoneHtml}</td>
+                        <td class="py-2.5 px-2 text-center whitespace-nowrap">
+                            <span class="inline-flex px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 font-mono text-xs font-semibold">
                                 ${escapeHtml(rec.grupo)}
                             </span>
                         </td>
-                        <td class="py-3.5 px-4 text-xs text-slate-700 leading-relaxed">${escapeHtml(rec.incidencia)}</td>
-                        <td class="py-3.5 px-4 text-xs text-slate-700 leading-relaxed">${escapeHtml(rec.accion)}</td>
-                        <td class="py-3.5 px-4 text-xs text-slate-700 space-y-2.5">
-                            <div class="no-print flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
-                                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 shrink-0">Estatus rápido:</span>
+                        <td class="py-2.5 px-2.5 text-xs text-slate-700 leading-snug break-words">${escapeHtml(rec.incidencia)}</td>
+                        <td class="py-2.5 px-2.5 text-xs text-slate-700 leading-snug break-words">${escapeHtml(rec.accion)}</td>
+                        <td class="py-2.5 px-2.5 text-xs text-slate-700 space-y-2">
+                            <div class="no-print flex flex-wrap items-center justify-between gap-1.5 pb-1.5 border-b border-slate-100">
+                                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 shrink-0">Estatus:</span>
                                 <select data-status-record-id="${safeId}" onchange="quickUpdateStatus('${safeId}', this.value)" aria-label="Cambiar estatus de situación atípica"
-                                    class="flex-1 min-w-[165px] px-2.5 py-1.5 rounded-xl border-2 text-xs font-bold shadow-xs cursor-pointer transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500 ${statusColors[status] || statusColors.pendiente}">
+                                    class="flex-1 min-w-[140px] px-2 py-1 rounded-lg border-2 text-[11px] font-bold shadow-xs cursor-pointer transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500 ${statusColors[status] || statusColors.pendiente}">
                                     <option value="pendiente" ${status === 'pendiente' ? 'selected' : ''}>⏳ En Seguimiento</option>
                                     <option value="critica" ${status === 'critica' ? 'selected' : ''}>🚨 Crítico</option>
                                     <option value="resuelto" ${status === 'resuelto' ? 'selected' : ''}>✅ Resuelto</option>
                                     <option value="no_atendido" ${status === 'no_atendido' ? 'selected' : ''}>⚪ No Atendido</option>
                                 </select>
                             </div>
-                            <p class="leading-relaxed">${escapeHtml(rec.comentario || 'Sin comentario registrado.')}</p>
+                            <p class="leading-snug break-words">${escapeHtml(rec.comentario || 'Sin comentario registrado.')}</p>
                         </td>
-                        <td class="py-3.5 px-4 text-right sticky right-0 bg-white border-l border-slate-100 no-print whitespace-nowrap">
+                        <td class="py-2.5 px-2.5 text-right no-print whitespace-nowrap">
                             <div class="inline-flex items-center justify-end gap-1">
                                 ${editBtnHtml}
                             </div>
