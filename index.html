@@ -176,7 +176,7 @@
         <main class="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
             
             <!-- Tarjetas de Resumen (KPIs) -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 no-print">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 no-print">
                 <div id="kpi-card-all" role="button" tabindex="0" onclick="setStatusFilter('all')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setStatusFilter('all');}" title="Clic para ver todas las situaciones"
                     class="bg-white p-4 rounded-2xl border-2 border-indigo-500 ring-2 ring-indigo-500/15 shadow-sm flex items-center justify-between cursor-pointer hover:shadow-md transition-all select-none">
                     <div>
@@ -205,6 +205,16 @@
                     </div>
                     <div class="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
                         <i data-lucide="clock" class="w-5 h-5"></i>
+                    </div>
+                </div>
+                <div id="kpi-card-no_atendido" role="button" tabindex="0" onclick="setStatusFilter('no_atendido')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setStatusFilter('no_atendido');}" title="Clic para filtrar casos no atendidos"
+                    class="bg-white p-4 rounded-2xl border-2 border-slate-200/80 shadow-sm flex items-center justify-between cursor-pointer hover:border-slate-400 hover:shadow-md transition-all select-none">
+                    <div>
+                        <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">No Atendidos</p>
+                        <p id="stat-unattended" class="text-2xl font-bold text-slate-700 mt-1">0</p>
+                    </div>
+                    <div class="w-11 h-11 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center">
+                        <i data-lucide="user-x" class="w-5 h-5"></i>
                     </div>
                 </div>
                 <div id="kpi-card-critica" role="button" tabindex="0" onclick="setStatusFilter('critica')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setStatusFilter('critica');}" title="Clic para filtrar situaciones críticas"
@@ -580,10 +590,10 @@
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Matrícula *</label>
-                        <input type="text" id="field-matricula" oninput="checkDuplicateMatriculaLive(this.value); broadcastLiveFormFields();" required placeholder="Ej. 20241045"
+                        <input type="text" id="field-matricula" oninput="checkDuplicateMatriculaLive(this.value); broadcastLiveFormFields();" onchange="checkDuplicateMatriculaLive(this.value)" onpaste="setTimeout(() => checkDuplicateMatriculaLive(this.value), 10)" required placeholder="Ej. 20241045"
                             class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-mono uppercase focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white">
-                        <div id="duplicate-matricula-alert" class="hidden mt-1.5 p-2 rounded-lg bg-rose-50 border border-rose-200 text-[11px] text-rose-800 font-medium flex items-start gap-1.5">
-                            <i data-lucide="alert-circle" class="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5"></i>
+                        <div id="duplicate-matricula-alert" class="hidden mt-1.5 p-2.5 rounded-xl bg-rose-50 border border-rose-300 text-[11px] text-rose-900 font-semibold flex items-start gap-1.5 shadow-sm">
+                            <i data-lucide="alert-triangle" class="w-4 h-4 text-rose-600 shrink-0 mt-0.5"></i>
                             <span id="duplicate-matricula-text"></span>
                         </div>
                     </div>
@@ -622,6 +632,7 @@
                         <select id="field-estado" onchange="broadcastLiveFormFields()" required
                             class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white">
                             <option value="pendiente">⏳ Pendiente (En seguimiento)</option>
+                            <option value="no_atendido">⚪ No Atendido (Sin atención aún)</option>
                             <option value="resuelto">✅ Resuelto (Concluido)</option>
                             <option value="critica">🚨 Situación Crítica (Atención urgente)</option>
                         </select>
@@ -650,7 +661,7 @@
                     <button type="button" onclick="closeRecordModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-sm font-medium transition-colors">
                         Cancelar
                     </button>
-                    <button type="submit" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-semibold shadow-sm transition-all flex items-center gap-2">
+                    <button type="submit" id="btn-save-record" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl text-sm font-semibold shadow-sm transition-all flex items-center gap-2">
                         <i data-lucide="save" class="w-4 h-4"></i>
                         <span>Guardar Registro</span>
                     </button>
@@ -2657,9 +2668,10 @@
                 all: "bg-white p-4 rounded-2xl border-2 border-indigo-500 ring-2 ring-indigo-500/15 shadow-sm flex items-center justify-between cursor-pointer hover:shadow-md transition-all select-none",
                 resuelto: "bg-white p-4 rounded-2xl border-2 border-emerald-500 ring-2 ring-emerald-500/15 shadow-sm flex items-center justify-between cursor-pointer hover:shadow-md transition-all select-none",
                 pendiente: "bg-white p-4 rounded-2xl border-2 border-amber-500 ring-2 ring-amber-500/15 shadow-sm flex items-center justify-between cursor-pointer hover:shadow-md transition-all select-none",
+                no_atendido: "bg-white p-4 rounded-2xl border-2 border-slate-600 ring-2 ring-slate-500/15 shadow-sm flex items-center justify-between cursor-pointer hover:shadow-md transition-all select-none",
                 critica: "bg-white p-4 rounded-2xl border-2 border-rose-500 ring-2 ring-rose-500/15 shadow-sm flex items-center justify-between cursor-pointer hover:shadow-md transition-all select-none"
             };
-            ['all', 'resuelto', 'pendiente', 'critica'].forEach(key => {
+            ['all', 'resuelto', 'pendiente', 'no_atendido', 'critica'].forEach(key => {
                 const card = document.getElementById('kpi-card-' + key);
                 if (!card) return;
                 if (key === status) {
@@ -2743,6 +2755,7 @@
             const st = normalizeSearchText(rawStatus);
             if (st === 'resuelto' || st === 'solucionado' || st === 'concluido') return 'resuelto';
             if (st === 'critica' || st === 'critico' || st === 'urgente') return 'critica';
+            if (st === 'no_atendido' || st === 'no atendido' || st === 'noatendido' || st === 'sin atender') return 'no_atendido';
             return 'pendiente';
         }
 
@@ -2760,15 +2773,18 @@
             const total = scopeRecords.length;
             const solved = scopeRecords.filter(r => normalizeRecordStatus(r.estado) === 'resuelto').length;
             const pending = scopeRecords.filter(r => normalizeRecordStatus(r.estado) === 'pendiente').length;
+            const unattended = scopeRecords.filter(r => normalizeRecordStatus(r.estado) === 'no_atendido').length;
             const critical = scopeRecords.filter(r => normalizeRecordStatus(r.estado) === 'critica').length;
 
             const statTotal = document.getElementById('stat-total');
             const statSolved = document.getElementById('stat-solved');
             const statPending = document.getElementById('stat-pending');
+            const statUnattended = document.getElementById('stat-unattended');
             const statCritical = document.getElementById('stat-critical');
             if (statTotal) statTotal.textContent = total;
             if (statSolved) statSolved.textContent = solved;
             if (statPending) statPending.textContent = pending;
+            if (statUnattended) statUnattended.textContent = unattended;
             if (statCritical) statCritical.textContent = critical;
 
             // Contadores independientes del Padrón de Legalización de Certificado
@@ -3628,6 +3644,7 @@
                 all: '',
                 resuelto: ' • Resueltos',
                 pendiente: ' • En Seguimiento',
+                no_atendido: ' • No Atendidos',
                 critica: ' • Situación Crítica'
             }[activeStatusFilter] || '';
             const scopeTotal = licFilter
@@ -3643,6 +3660,7 @@
                 if (licFilter) parts.push(licFilter);
                 if (activeStatusFilter === 'resuelto') parts.push('Con Solución');
                 if (activeStatusFilter === 'pendiente') parts.push('En Seguimiento');
+                if (activeStatusFilter === 'no_atendido') parts.push('No Atendidos');
                 if (activeStatusFilter === 'critica') parts.push('Situación Crítica');
                 careerPillText.textContent = `${parts.join(' • ')}: ${filtered.length}`;
             } else {
@@ -3661,6 +3679,7 @@
                 const status = normalizeRecordStatus(rec.estado);
                 const statusColors = {
                     pendiente: 'bg-amber-50 text-amber-800 border-amber-200',
+                    no_atendido: 'bg-slate-100 text-slate-800 border-slate-300',
                     resuelto: 'bg-emerald-50 text-emerald-800 border-emerald-200',
                     critica: 'bg-rose-50 text-rose-800 border-rose-200'
                 };
@@ -3714,30 +3733,18 @@
                         </td>
                         <td class="py-3.5 px-4 text-xs text-slate-700 leading-relaxed">${escapeHtml(rec.incidencia)}</td>
                         <td class="py-3.5 px-4 text-xs text-slate-700 leading-relaxed">${escapeHtml(rec.accion)}</td>
-                        <td class="py-3.5 px-4 text-xs text-slate-700 space-y-2">
-                            <p class="leading-relaxed">${escapeHtml(rec.comentario || 'Sin comentario registrado.')}</p>
-                            <div class="no-print flex flex-wrap items-center gap-1.5 pt-1">
-                                <select data-status-record-id="${safeId}" onchange="quickUpdateStatus('${safeId}', this.value)"
-                                    class="px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer focus:outline-none ${statusColors[status] || statusColors.pendiente}">
+                        <td class="py-3.5 px-4 text-xs text-slate-700 space-y-2.5">
+                            <div class="no-print flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 shrink-0">Estatus rápido:</span>
+                                <select data-status-record-id="${safeId}" onchange="quickUpdateStatus('${safeId}', this.value)" aria-label="Cambiar estatus de situación atípica"
+                                    class="flex-1 min-w-[165px] px-2.5 py-1.5 rounded-xl border-2 text-xs font-bold shadow-xs cursor-pointer transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500 ${statusColors[status] || statusColors.pendiente}">
                                     <option value="pendiente" ${status === 'pendiente' ? 'selected' : ''}>⏳ En Seguimiento</option>
+                                    <option value="critica" ${status === 'critica' ? 'selected' : ''}>🚨 Crítico</option>
                                     <option value="resuelto" ${status === 'resuelto' ? 'selected' : ''}>✅ Resuelto</option>
-                                    <option value="critica" ${status === 'critica' ? 'selected' : ''}>🚨 Crítica</option>
+                                    <option value="no_atendido" ${status === 'no_atendido' ? 'selected' : ''}>⚪ No Atendido</option>
                                 </select>
-                                <div class="inline-flex items-center gap-1 bg-slate-100/90 p-0.5 rounded-lg border border-slate-200" title="Cambio rápido de estatus sin abrir el formulario">
-                                    <button type="button" onclick="quickUpdateStatus('${safeId}', 'pendiente')" title="Marcar En Seguimiento"
-                                        class="px-2 py-0.5 rounded-md text-[10px] font-bold transition-all cursor-pointer ${status === 'pendiente' ? 'bg-amber-500 text-white shadow-sm' : 'text-amber-700 hover:bg-amber-100'}">
-                                        ⏳ Seguimiento
-                                    </button>
-                                    <button type="button" onclick="quickUpdateStatus('${safeId}', 'resuelto')" title="Marcar como Resuelto"
-                                        class="px-2 py-0.5 rounded-md text-[10px] font-bold transition-all cursor-pointer ${status === 'resuelto' ? 'bg-emerald-600 text-white shadow-sm' : 'text-emerald-700 hover:bg-emerald-100'}">
-                                        ✅ Resuelto
-                                    </button>
-                                    <button type="button" onclick="quickUpdateStatus('${safeId}', 'critica')" title="Marcar Situación Crítica"
-                                        class="px-2 py-0.5 rounded-md text-[10px] font-bold transition-all cursor-pointer ${status === 'critica' ? 'bg-rose-600 text-white shadow-sm' : 'text-rose-700 hover:bg-rose-100'}">
-                                        🚨 Crítica
-                                    </button>
-                                </div>
                             </div>
+                            <p class="leading-relaxed">${escapeHtml(rec.comentario || 'Sin comentario registrado.')}</p>
                         </td>
                         <td class="py-3.5 px-4 text-right sticky right-0 bg-white border-l border-slate-100 no-print whitespace-nowrap">
                             <div class="inline-flex items-center justify-end gap-1">
@@ -3829,6 +3836,7 @@
 
             const statusNames = {
                 pendiente: 'En Seguimiento',
+                no_atendido: 'No Atendido',
                 resuelto: 'Resuelto',
                 critica: 'Situación Crítica'
             };
@@ -3867,12 +3875,14 @@
             const customCareerInput = document.getElementById('field-licenciatura-custom');
             const dupAlert = document.getElementById('duplicate-matricula-alert');
             const matInput = document.getElementById('field-matricula');
+            const saveBtn = document.getElementById('btn-save-record');
 
             form.reset();
             if (dupAlert) dupAlert.classList.add('hidden');
             if (matInput) {
                 matInput.classList.remove('border-rose-500', 'ring-2', 'ring-rose-500/20');
             }
+            if (saveBtn) saveBtn.disabled = false;
             if (customCareerInput) {
                 customCareerInput.classList.add('hidden');
                 customCareerInput.required = false;
@@ -3923,17 +3933,20 @@
             const dupAlert = document.getElementById('duplicate-matricula-alert');
             const dupText = document.getElementById('duplicate-matricula-text');
             const matInput = document.getElementById('field-matricula');
+            const saveBtn = document.getElementById('btn-save-record');
             if (!dupAlert || !dupText || !matInput) return null;
 
             const duplicate = findDuplicateMatriculaRecord(rawVal, existingId);
             if (duplicate) {
-                dupText.textContent = `El alumno ya existe: ${duplicate.alumno} (${duplicate.licenciatura} • Grupo ${duplicate.grupo}).`;
+                dupText.textContent = `⚠️ El alumno ya existe: ${duplicate.alumno} • ${duplicate.licenciatura} • Grupo ${duplicate.grupo}. No se permite duplicar matrícula.`;
                 dupAlert.classList.remove('hidden');
                 matInput.classList.add('border-rose-500', 'ring-2', 'ring-rose-500/20');
+                if (saveBtn) saveBtn.disabled = true;
                 if (window.lucide) window.lucide.createIcons();
             } else {
                 dupAlert.classList.add('hidden');
                 matInput.classList.remove('border-rose-500', 'ring-2', 'ring-rose-500/20');
+                if (saveBtn) saveBtn.disabled = false;
             }
             return duplicate;
         };
@@ -4575,6 +4588,7 @@
         window.exportToCSV = function() {
             const statusLabels = {
                 pendiente: 'En Seguimiento',
+                no_atendido: 'No Atendido',
                 resuelto: 'Resuelto',
                 critica: 'Situación Crítica'
             };
@@ -4690,7 +4704,8 @@
 
         function normalizeImportedStatus(rawStatus) {
             const s = normalizeHeaderKey(rawStatus);
-            if (s.includes('resuelto') || s.includes('solucionado') || s.includes('concluido') || s.includes('atendido') || s === 'si') return 'resuelto';
+            if (s.includes('resuelto') || s.includes('solucionado') || s.includes('concluido') || s.includes('atendido') && !s.includes('noatendido') || s === 'si') return 'resuelto';
+            if (s.includes('noatendido') || s.includes('sinatender') || s === 'no') return 'no_atendido';
             if (s.includes('critica') || s.includes('critico') || s.includes('urgente') || s.includes('baja')) return 'critica';
             return 'pendiente';
         }
