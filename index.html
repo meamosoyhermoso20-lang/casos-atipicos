@@ -1025,7 +1025,9 @@
             isInitializingFirestore = true;
             try {
                 if (typeof __firebase_config === 'undefined' || !__firebase_config) {
-                    updateConnectionUI(false, 'Configuración Firebase no disponible');
+                    updateConnectionUI(false, 'Entorno sin __firebase_config');
+                    const monUid = document.getElementById('mon-uid-val');
+                    if (monUid) monUid.textContent = 'UID: Falta configurar Firebase en el entorno (__firebase_config)';
                     return;
                 }
 
@@ -1063,9 +1065,10 @@
                 }
             } catch (err) {
                 console.error('Error inicializando Firebase:', err);
-                const msg = err?.code === 'auth/configuration-not-found'
-                    ? 'Habilita Authentication en Firebase'
-                    : (err?.message || 'Error de conexión');
+                let msg = err?.message || 'Error de conexión';
+                if (err?.code === 'auth/configuration-not-found') msg = 'Habilita Authentication en Firebase';
+                else if (err?.code === 'auth/operation-not-allowed') msg = 'Habilita inicio anónimo en Firebase Auth';
+                else if (err?.code === 'auth/invalid-api-key') msg = 'API Key de Firebase inválida';
                 updateConnectionUI(false, msg);
                 showToast(`Error de conexión con Firebase: ${msg}`, 'error');
             } finally {
