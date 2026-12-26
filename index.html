@@ -858,13 +858,14 @@
         import { getFirestore, collection, doc, setDoc, updateDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
         const ADMIN_PASSWORD = "12";
-        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const appId = typeof __app_id !== 'undefined' && __app_id ? __app_id : 'default-app-id';
 
+        let app = null;
         let db = null;
         let auth = null;
         let currentUserAuth = null;
         let isFirebaseReady = false;
-
+        let isInitializingFirestore = false;
         let sessionRole = null;
         let sessionUser = null;
         let activeWorkspaceTab = 'situaciones';
@@ -952,15 +953,16 @@
         function attachFirestoreListeners() {
             unsubscribers.forEach(u => { try { u(); } catch (e) {} });
             unsubscribers = [];
-            if (!db || !auth || !auth.currentUser) return;
+            if (!db || !auth || !currentUserAuth) return;
 
             const handleListenerError = (colName, err) => {
                 if (err?.code === 'permission-denied') {
                     console.warn(`Permiso denegado en la colección "${colName}". Verifica las reglas de seguridad de Firestore.`);
-                    updateConnectionUI(false, `Sin permiso en ${colName}`);
+                    updateConnectionUI(false, `Permiso denegado en ${colName}`);
                     return;
                 }
                 console.error(`Error en ${colName}:`, err);
+                updateConnectionUI(false, `Error de sincronización en ${colName}`);
             };
 
             // 1. situaciones_atipicas
@@ -1019,32 +1021,55 @@
         }
 
         async function initFirestore() {
+            if (isInitializingFirestore) return;
+            isInitializingFirestore = true;
             try {
                 if (typeof __firebase_config === 'undefined' || !__firebase_config) {
-                    updateConnectionUI(false, 'Configuración Firebase no encontrada');
+                    updateConnectionUI(false, 'Configuración Firebase no disponible');
                     return;
                 }
-                const firebaseConfig = JSON.parse(__firebase_config);
-                const app = initializeApp(firebaseConfig);
-                auth = getAuth(app);
-                db = getFirestore(app);
 
-                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-                    const cred = await signInWithCustomToken(auth, __initial_auth_token);
-                    currentUserAuth = cred.user;
-                } else {
-                    const cred = await signInAnonymously(auth);
-                    currentUserAuth = cred.user;
+                const firebaseConfig = typeof __firebase_config === 'string'
+                    ? JSON.parse(__firebase_config)
+                    : __firebase_config;
+
+                if (!firebaseConfig || !firebaseConfig.projectId) {
+                    updateConnectionUI(false, 'Configuración Firebase incompleta');
+                    return;
                 }
+
+                if (!app) {
+                    app = initializeApp(firebaseConfig);
+                    auth = getAuth(app);
+                    db = getFirestore(app);
+                }
+
+                if (!auth.currentUser) {
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        const cred = await signInWithCustomToken(auth, __initial_auth_token);
+                        currentUserAuth = cred.user;
+                    } else {
+                        const cred = await signInAnonymously(auth);
+                        currentUserAuth = cred.user;
+                    }
+                } else {
+                    currentUserAuth = auth.currentUser;
+                }
+
                 isFirebaseReady = Boolean(currentUserAuth);
-                updateConnectionUI(isFirebaseReady, 'Firestore conectado');
+                updateConnectionUI(isFirebaseReady, isFirebaseReady ? 'Firestore conectado' : 'Sin autenticación');
                 if (isFirebaseReady) {
                     attachFirestoreListeners();
                 }
             } catch (err) {
                 console.error('Error inicializando Firebase:', err);
-                updateConnectionUI(false, 'Error de conexión');
-                showToast('No se pudo conectar a Firebase Firestore.', 'error');
+                const msg = err?.code === 'auth/configuration-not-found'
+                    ? 'Habilita Authentication en Firebase'
+                    : (err?.message || 'Error de conexión');
+                updateConnectionUI(false, msg);
+                showToast(`Error de conexión con Firebase: ${msg}`, 'error');
+            } finally {
+                isInitializingFirestore = false;
             }
         }
         window.reconnectFirestore = initFirestore;
